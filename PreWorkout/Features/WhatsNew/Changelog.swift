@@ -37,6 +37,10 @@ enum Changelog {
     }
 
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "0.1.14", date: "2026-12-02", items: [
+            .big("scalemass", "Lista i wykres wagi działają znowu jak wcześniej: bez uzupełniania pustych dni i bez zmian w lukach",
+                 "The weight list and chart work as they did before: no empty days filled in, and no changes to how gaps are handled"),
+        ]),
         ChangelogEntry(version: "0.1.13", date: "2026-12-02", items: [
             .big("stopwatch", "Timer serii i sesji liczy dalej, kiedy przejdziesz do innego ćwiczenia. Na ekranie widać, gdzie leci, i możesz wrócić jednym tapnięciem",
                  "The set and session timer keeps running when you switch exercises. A chip shows where it is running, and a tap takes you back"),
