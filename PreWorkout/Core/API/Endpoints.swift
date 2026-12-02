@@ -324,9 +324,22 @@ extension APIClient {
         return exercise
     }
 
+    /// Exercises this account hid from the live workout picker.
+    func hiddenExerciseIds() async throws -> [String] {
+        let list: HiddenExercisesResponse = try await get("/exercises/hidden")
+        return list.ids
+    }
+
+    func setExerciseHidden(_ exerciseId: String, hidden: Bool) async throws {
+        let _: HiddenExerciseState = try await send("PUT", "/exercises/\(seg(exerciseId))/hidden", body: ["hidden": hidden])
+    }
+
     /// Only unused custom exercises can be deleted (409 otherwise: archive instead).
     func deleteExercise(_ exerciseId: String) async throws {
         try await sendNoContent("DELETE", "/exercises/\(seg(exerciseId))")
         invalidate(["exercises"])
     }
 }
+
+private struct HiddenExercisesResponse: Decodable { let ids: [String] }
+private struct HiddenExerciseState: Decodable { let hidden: Bool }

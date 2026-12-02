@@ -27,7 +27,8 @@ private struct LiveStartView: View {
     @Environment(LiveStore.self) private var live
     @Environment(AppState.self) private var appState
     @Environment(ExerciseStore.self) private var library
-    @State private var recent: [WorkoutSummary] = []
+    @State private var previous: [WorkoutSummary] = []
+    @State private var showPrevious = false
     @State private var loadingId: String?
     @State private var error: String?
     @State private var pulse = false
@@ -73,15 +74,34 @@ private struct LiveStartView: View {
                         .frame(maxWidth: 300)
                         .padding(.top, 16)
 
-                    if !recent.isEmpty {
+                    restPicker
+                        .frame(maxWidth: 460)
+                        .padding(.top, 28)
+
+                    if let last = previous.first {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Powtórz trening").lvCaps()
-                            ForEach(recent) { w in
-                                repeatRow(w)
+                            repeatRow(last)
+                            if previous.count > 1 {
+                                Button {
+                                    live.tap()
+                                    showPrevious = true
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "clock.arrow.circlepath")
+                                        Text("Poprzednie")
+                                    }
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(LV.muted)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 44)
+                                }
+                                .buttonStyle(LVPress(scale: 0.97))
+                                .disabled(loadingId != nil)
                             }
                         }
                         .frame(maxWidth: 460)
-                        .padding(.top, 40)
+                        .padding(.top, 28)
                     }
                     if let error {
                         Text(verbatim: error).font(.footnote).foregroundStyle(LV.danger).padding(.top, 12)
@@ -95,9 +115,72 @@ private struct LiveStartView: View {
         .foregroundStyle(LV.text)
         .preferredColorScheme(.dark)
         .task { await loadRecent() }
+        .sheet(isPresented: $showPrevious) { previousSheet }
         .onAppear {
             withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { pulse = true }
         }
+    }
+
+    /// Default rest for the new workout (same setting as the one in the workout menu).
+    private var restPicker: some View {
+        @Bindable var store = live
+        return HStack(spacing: 12) {
+            Image(systemName: "timer")
+                .font(.system(size: 16, weight: .bold))
+                .frame(width: 40, height: 40)
+                .background(LV.ice.opacity(0.18), in: Circle())
+                .foregroundStyle(LV.ice)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Domyślna przerwa").font(.system(size: 16, weight: .semibold))
+                Text("Dla nowych ćwiczeń w tym treningu.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(LV.muted)
+            }
+            Spacer(minLength: 8)
+            Picker(selection: $store.defaultRest) {
+                ForEach(Self.restPresets(including: store.defaultRest), id: \.self) { sec in
+                    Text(verbatim: Clock.text(Double(sec))).tag(sec)
+                }
+            } label: {
+                Text("Domyślna przerwa")
+            }
+            .pickerStyle(.menu)
+            .tint(LV.text)
+        }
+        .padding(12)
+        .lvGlass(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private static func restPresets(including current: Int) -> [Int] {
+        Array(Set([30, 45, 60, 75, 90, 120, 150, 180, 240, 300, current])).sorted()
+    }
+
+    private var previousSheet: some View {
+        NavigationStack {
+            List(previous) { w in
+                Button {
+                    showPrevious = false
+                    Task { await repeatWorkout(w) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: w.title.isEmpty ? w.exerciseNames.prefix(3).joined(separator: ", ") : w.title)
+                            .font(.system(size: 16, weight: .semibold))
+                            .lineLimit(1)
+                        Text(verbatim: "\(DayString.short(w.date)) · \(w.exerciseNames.prefix(4).joined(separator: ", "))")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .tint(.primary)
+            }
+            .navigationTitle("Poprzednie treningi")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { showPrevious = false } }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 
     private func repeatRow(_ w: WorkoutSummary) -> some View {
@@ -135,11 +218,16 @@ private struct LiveStartView: View {
 
     private func loadRecent() async {
         let person = appState.activePersonId
-        if recent.isEmpty, let cached: [WorkoutSummary] = DiskCache.read("workouts", person: person) {
-            recent = Array(cached.filter { $0.exerciseCount > 0 }.sorted { $0.date > $1.date }.prefix(3))
+        if previous.isEmpty, let cached: [WorkoutSummary] = DiskCache.read("workouts", person: person) {
+            previous = Self.repeatable(cached)
         }
         guard let list = try? await APIClient.shared.workouts(person: person) else { return }
-        recent = Array(list.filter { $0.exerciseCount > 0 }.sorted { $0.date > $1.date }.prefix(3))
+        previous = Self.repeatable(list)
+    }
+
+    /// Workouts with exercises, newest first (the last 40 are enough to repeat).
+    private static func repeatable(_ list: [WorkoutSummary]) -> [WorkoutSummary] {
+        Array(list.filter { $0.exerciseCount > 0 }.sorted { $0.date > $1.date }.prefix(40))
     }
 
     /// Same exercises, order, supersets and set count; the first working set

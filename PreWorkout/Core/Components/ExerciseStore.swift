@@ -17,12 +17,40 @@ final class ExerciseStore {
         didSet { UserDefaults.standard.set(Array(hiddenDatasets).sorted(), forKey: Self.hiddenKey) }
     }
 
+    /// Exercises this account hid from the live workout picker (synced with the server).
+    private(set) var hiddenIds: Set<String> {
+        didSet { UserDefaults.standard.set(Array(hiddenIds).sorted(), forKey: Self.hiddenIdsKey) }
+    }
+
     private static let hiddenKey = "preworkout.exercises.hiddenDatasets"
+    private static let hiddenIdsKey = "preworkout.exercises.hiddenIds"
     private let api: APIClient
 
     init(api: APIClient = .shared) {
         self.api = api
         hiddenDatasets = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenKey) ?? [])
+        hiddenIds = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenIdsKey) ?? [])
+    }
+
+    // MARK: Hidden exercises
+
+    func isHidden(_ id: String) -> Bool { hiddenIds.contains(id) }
+
+    /// Hides or shows an exercise for this account. Updates the list right away and
+    /// puts it back if the server refuses.
+    func setHidden(_ id: String, hidden: Bool) async throws {
+        let before = hiddenIds
+        if hidden { hiddenIds.insert(id) } else { hiddenIds.remove(id) }
+        do {
+            try await api.setExerciseHidden(id, hidden: hidden)
+        } catch {
+            hiddenIds = before
+            throw error
+        }
+    }
+
+    private func loadHidden() async {
+        if let ids = try? await api.hiddenExerciseIds() { hiddenIds = Set(ids) }
     }
 
     // MARK: Datasets
@@ -66,6 +94,7 @@ final class ExerciseStore {
             set(try await api.exercises())
             error = nil
             loaded = true
+            await loadHidden()
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
@@ -86,6 +115,7 @@ final class ExerciseStore {
         byId = [:]
         loaded = false
         error = nil
+        hiddenIds = []
         if clearPreferences {
             hiddenDatasets = []
         }

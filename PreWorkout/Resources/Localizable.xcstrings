@@ -852,6 +852,16 @@
         }
       }
     },
+    "Dla nowych ćwiczeń w tym treningu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For new exercises in this workout."
+          }
+        }
+      }
+    },
     "Do 30 aliasów, każdy do 80 znaków.": {
       "localizations": {
         "en": {
@@ -2615,6 +2625,26 @@
         }
       }
     },
+    "Poprzednie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous"
+          }
+        }
+      }
+    },
+    "Poprzednie treningi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous workouts"
+          }
+        }
+      }
+    },
     "Porzucić ten trening?": {
       "localizations": {
         "en": {
@@ -3534,6 +3564,36 @@
         }
       }
     },
+    "Ukryj ćwiczenie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide exercise"
+          }
+        }
+      }
+    },
+    "Ukryte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden"
+          }
+        }
+      }
+    },
+    "Ukryte ćwiczenie nie pojawia się w wyborze ćwiczenia podczas treningu na żywo. Na liście ćwiczeń zostaje widoczne z oznaczeniem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A hidden exercise does not appear in the exercise picker during a live workout. It stays in the exercise list, marked as hidden."
+          }
+        }
+      }
+    },
     "Umiarkowane ćwiczenia 6–7 dni w tygodniu lub intensywne 3–4 dni": {
       "localizations": {
         "en": {
@@ -3570,6 +3630,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Settings"
+          }
+        }
+      }
+    },
+    "Ustawienia treningu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workout settings"
           }
         }
       }
@@ -4981,16 +5051,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Great job"
-          }
-        }
-      }
-    },
-    "Źródła": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sources"
           }
         }
       }

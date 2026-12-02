@@ -64,7 +64,7 @@ struct LiveWorkoutView: View {
         }
         .sheet(isPresented: $picking) {
             if addGroupId != nil {
-                ExercisePickerView { exercise in
+                ExercisePickerView(excludeHidden: true) { exercise in
                     add(exercise, mode: .superset)
                 }
             } else {
@@ -72,7 +72,7 @@ struct LiveWorkoutView: View {
                 // dismissed and AddPlacementSheet was presented next; that
                 // transition aborts in UIKeyboardLayoutGuide when search is up
                 // (TestFlight 0.1.6 builds 29 and 31).
-                ExercisePickerView { _ in } placement: { exercise in
+                ExercisePickerView(excludeHidden: true, onPick: { _ in }) { exercise in
                     AddPlacementSheet(
                         exerciseName: exercise.name,
                         currentName: live.session?.currentExercise.map { live.name(of: $0) } ?? "",
@@ -232,7 +232,6 @@ struct LiveWorkoutView: View {
     private func menu(_ session: LiveSession) -> some View {
         @Bindable var store = live
         return Menu {
-            Button("Zakończ trening", systemImage: "flag.checkered") { requestFinish() }
             Button("Lista ćwiczeń", systemImage: "list.number") { sheet = .queue }
             if let e = session.currentExercise {
                 let index = session.current
@@ -248,27 +247,36 @@ struct LiveWorkoutView: View {
                 }
                 .pickerStyle(.menu)
             }
-            Divider()
-            Picker(selection: $store.defaultRest) {
-                ForEach([30, 45, 60, 75, 90, 120, 150, 180, 240, 300], id: \.self) { sec in
-                    Text(verbatim: Clock.text(Double(sec))).tag(sec)
+            Menu {
+                Picker(selection: $store.defaultRest) {
+                    ForEach(Self.restChoices(including: store.defaultRest).filter { $0 > 0 }, id: \.self) { sec in
+                        Text(verbatim: Clock.text(Double(sec))).tag(sec)
+                    }
+                } label: {
+                    Label("Domyślna przerwa", systemImage: "timer")
                 }
-            } label: {
-                Label("Domyślna przerwa", systemImage: "timer")
-            }
-            .pickerStyle(.menu)
-            Toggle(isOn: $store.haptics) { Label("Wibracje", systemImage: "iphone.radiowaves.left.and.right") }
-            Toggle(isOn: $store.sound) { Label("Dźwięk na koniec przerwy", systemImage: "speaker.wave.2") }
-            Picker(selection: $store.defaultTimerMode) {
-                ForEach(TimedSetMode.allCases) { mode in
-                    Text(verbatim: mode.title).tag(mode)
+                .pickerStyle(.menu)
+                Toggle(isOn: $store.haptics) { Label("Wibracje", systemImage: "iphone.radiowaves.left.and.right") }
+                Toggle(isOn: $store.sound) { Label("Dźwięk na koniec przerwy", systemImage: "speaker.wave.2") }
+                Picker(selection: $store.defaultTimerMode) {
+                    ForEach(TimedSetMode.allCases) { mode in
+                        Text(verbatim: mode.title).tag(mode)
+                    }
+                } label: {
+                    Label("Domyślny tryb timera", systemImage: "stopwatch")
                 }
+                .pickerStyle(.menu)
             } label: {
-                Label("Domyślny tryb timera", systemImage: "stopwatch")
+                Label("Ustawienia treningu", systemImage: "gearshape")
             }
-            .pickerStyle(.menu)
-            Divider()
-            Button("Porzuć trening", systemImage: "trash", role: .destructive) { confirmDiscard = true }
+            // Ending the workout: Finish and Discard sit together at the bottom,
+            // Discard is destructive and asks for confirmation.
+            Section {
+                Button("Zakończ trening", systemImage: "flag.checkered") { requestFinish() }
+            }
+            Section {
+                Button("Porzuć trening", systemImage: "trash", role: .destructive) { confirmDiscard = true }
+            }
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 17, weight: .semibold))

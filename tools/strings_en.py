@@ -163,7 +163,6 @@ EN = {
     "Ćwiczenie nie może wskazywać samego siebie.": "An exercise can't link to itself.",
     "Łatwiejsze": "Easier",
     "Średniozaawansowany": "Intermediate",
-    "Źródła": "Sources",
     "%@ kcal · B %@ g · T %@ g · W %@ g": "%@ kcal · P %@ g · F %@ g · C %@ g",
     "%@ kcal": "%@ kcal",
     "Aktywny": "Active",
@@ -478,6 +477,13 @@ EN = {
     "Po czasie": "Overtime",
     "Start odliczania": "Start countdown",
     "Czas odliczania": "Countdown time",
+    "Poprzednie": "Previous",
+    "Poprzednie treningi": "Previous workouts",
+    "Dla nowych ćwiczeń w tym treningu.": "For new exercises in this workout.",
+    "Ukryj ćwiczenie": "Hide exercise",
+    "Ukryte": "Hidden",
+    "Ukryte ćwiczenie nie pojawia się w wyborze ćwiczenia podczas treningu na żywo. Na liście ćwiczeń zostaje widoczne z oznaczeniem.": "A hidden exercise does not appear in the exercise picker during a live workout. It stays in the exercise list, marked as hidden.",
+    "Ustawienia treningu": "Workout settings",
     "Wróć do działającego timera": "Return to the running timer",
 
 }

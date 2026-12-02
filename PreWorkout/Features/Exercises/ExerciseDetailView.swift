@@ -52,6 +52,7 @@ struct ExerciseDetailView: View {
                         }
                         if exercise.isCustom { Tag("Własne", color: .purple) }
                         if exercise.archived { Tag("Archiwum", color: .secondary) }
+                        if store.isHidden(exercise.id) { Tag("Ukryte", color: .secondary) }
                     }
                 }
                 .padding(.vertical, 4)
@@ -124,15 +125,15 @@ struct ExerciseDetailView: View {
                 Section("Opis") { MarkdownText(text: exercise.description) }
             }
 
-            let links = sourceLinks(exercise)
-            if !links.isEmpty {
-                Section("Źródła") {
-                    ForEach(links) { link in
-                        Link(destination: link.url) {
-                            LabeledContent(link.title, value: link.detail)
-                        }
-                    }
+            Section {
+                Toggle(isOn: Binding(
+                    get: { store.isHidden(exercise.id) },
+                    set: { value in Task { await setHidden(exercise, value) } }
+                )) {
+                    Label("Ukryj ćwiczenie", systemImage: "eye.slash")
                 }
+            } footer: {
+                Text("Ukryte ćwiczenie nie pojawia się w wyborze ćwiczenia podczas treningu na żywo. Na liście ćwiczeń zostaje widoczne z oznaczeniem.")
             }
         }
         .refreshable { await refresh() }
@@ -156,25 +157,6 @@ struct ExerciseDetailView: View {
         } message: {
             Text("Ćwiczenia użytego w planach lub treningach nie da się usunąć – możesz je zarchiwizować w edycji.")
         }
-    }
-
-    private struct SourceLink: Identifiable {
-        let url: URL
-        let title: String
-        let detail: String
-        var id: URL { url }
-    }
-
-    private func sourceLinks(_ exercise: Exercise) -> [SourceLink] {
-        var result: [SourceLink] = exercise.links.compactMap { link in
-            URL(string: link.url).map { SourceLink(url: $0, title: link.source, detail: link.type) }
-        }
-        if let raw = exercise.sourceUrl, let url = URL(string: raw), !result.contains(where: { $0.url == url }) {
-            result.append(SourceLink(url: url, title: exercise.source ?? url.host() ?? raw,
-                                     detail: exercise.sourceLicense ?? ""))
-        }
-        var seen = Set<URL>()
-        return result.filter { seen.insert($0.url).inserted }
     }
 
     /// Easier exercises (prev links) first, then this one, then harder (next links).
@@ -210,6 +192,14 @@ struct ExerciseDetailView: View {
             loadError = nil
         } catch {
             if !Task.isCancelled && store.byId[exerciseId] == nil { loadError = error.localizedDescription }
+        }
+    }
+
+    private func setHidden(_ exercise: Exercise, _ hidden: Bool) async {
+        do {
+            try await store.setHidden(exercise.id, hidden: hidden)
+        } catch {
+            actionError = error.localizedDescription
         }
     }
 

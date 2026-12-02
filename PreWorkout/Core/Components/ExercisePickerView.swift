@@ -8,6 +8,8 @@ import UIKit
 struct ExercisePickerView<Placement: View>: View {
     let onPick: (Exercise) -> Void
     let placement: ((Exercise) -> Placement)?
+    /// Live workout: exercises the user hid do not show up (also not in search).
+    let excludeHidden: Bool
 
     @Environment(ExerciseStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -18,17 +20,20 @@ struct ExercisePickerView<Placement: View>: View {
     @State private var placing: Exercise?
     @State private var reportedEmptyQuery: String?
 
-    init(onPick: @escaping (Exercise) -> Void) where Placement == EmptyView {
+    init(excludeHidden: Bool = false, onPick: @escaping (Exercise) -> Void) where Placement == EmptyView {
         self.onPick = onPick
         self.placement = nil
+        self.excludeHidden = excludeHidden
     }
 
     init(
+        excludeHidden: Bool = false,
         onPick: @escaping (Exercise) -> Void = { _ in },
         @ViewBuilder placement: @escaping (Exercise) -> Placement
     ) {
         self.onPick = onPick
         self.placement = placement
+        self.excludeHidden = excludeHidden
     }
 
     var body: some View {
@@ -85,7 +90,7 @@ struct ExercisePickerView<Placement: View>: View {
             list = (results ?? localMatches).filter(store.isEnabled)
         }
         var seen = Set<String>()
-        return list.filter { seen.insert($0.id).inserted }
+        return list.filter { seen.insert($0.id).inserted && !(excludeHidden && store.isHidden($0.id)) }
     }
 
     private var localMatches: [Exercise] {
@@ -153,14 +158,24 @@ struct ExercisePickerView<Placement: View>: View {
 /// Library row: name, category · difficulty, custom / archived tags.
 struct ExerciseRow: View {
     let exercise: Exercise
+    @Environment(ExerciseStore.self) private var store
 
     var body: some View {
+        let hidden = store.isHidden(exercise.id)
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Text(exercise.name)
-                    .foregroundStyle(exercise.archived ? .secondary : .primary)
+                    .foregroundStyle(exercise.archived || hidden ? .secondary : .primary)
                 if exercise.isCustom { Tag("Własne") }
                 if exercise.archived { Tag("Archiwum", color: .secondary) }
+                if hidden {
+                    Label("Ukryte", systemImage: "eye.slash")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.secondary.opacity(0.15), in: Capsule())
+                        .foregroundStyle(.secondary)
+                }
             }
             HStack(spacing: 4) {
                 Text(Labels.category(exercise.category))
