@@ -91,7 +91,8 @@ def main() -> int:
             if processing in {"VALID", "FAILED", "INVALID"}:
                 break
         else:
-            print(f"Build not listed yet (HTTP {status})")
+            n = len((payload or {}).get("data") or [])
+            print(f"Build not listed yet (HTTP {status}, {n} rows)")
         time.sleep(30)
         token = jwt_token(os.environ["ASC_ISSUER_ID"], os.environ["ASC_KEY_ID"], os.environ["ASC_KEY_P8"])
 
@@ -107,18 +108,24 @@ def main() -> int:
         print("Failed to list localizations", status, file=sys.stderr)
         return 1
     loc = next((x for x in locs.get("data", []) if x["attributes"].get("locale") == "en-US"), None)
-    body = {
-        "data": {
-            "type": "betaBuildLocalizations",
-            "attributes": {"whatsNew": notes, "locale": "en-US"},
-        }
-    }
     if loc:
-        body["data"]["id"] = loc["id"]
+        body = {
+            "data": {
+                "type": "betaBuildLocalizations",
+                "id": loc["id"],
+                "attributes": {"whatsNew": notes},
+            }
+        }
         status, payload = request(token, "PATCH", f"/v1/betaBuildLocalizations/{loc['id']}", body)
     else:
-        body["data"]["relationships"] = {
-            "build": {"data": {"type": "builds", "id": build_id}}
+        body = {
+            "data": {
+                "type": "betaBuildLocalizations",
+                "attributes": {"whatsNew": notes, "locale": "en-US"},
+                "relationships": {
+                    "build": {"data": {"type": "builds", "id": build_id}}
+                },
+            }
         }
         status, payload = request(token, "POST", "/v1/betaBuildLocalizations", body)
     if status not in {200, 201}:
