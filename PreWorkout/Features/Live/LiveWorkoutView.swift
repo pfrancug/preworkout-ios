@@ -816,7 +816,7 @@ struct LiveWorkoutView: View {
 
     @ViewBuilder
     private func sessionDock(_ session: LiveSession, now: Double, mood: LiveMood) -> some View {
-        if let e = session.currentExercise {
+        if session.currentExercise != nil {
         let index = session.current
         let elapsed = session.sessionElapsed(at: index, now: now)
         let canFinish = elapsed >= 1
