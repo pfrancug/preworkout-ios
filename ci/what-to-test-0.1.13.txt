@@ -1,0 +1,9 @@
+Live set/session timer keeps running when you switch exercises. Only one timer can be active; a chip shows the running exercise and a tap jumps back to it. The timer also keeps time in the background and after the app is restored.
+
+The weight list shows every day from your first entry through today, including days with no measurement ("No measurement"). The chart no longer connects points across empty months.
+
+On the live start screen, Repeat a workout shows only the last workout, with a Previous button for earlier ones. A default rest picker sits between Start and Repeat a workout (the same remembered setting as in the workout menu).
+
+Exercise details: the Sources section is removed. You can hide an exercise so it no longer appears in the live workout picker or its search. Hidden exercises stay in the exercise list with a Hidden badge and can be unhidden from details.
+
+The live workout menu groups Finish and Discard together (Discard is destructive and asks for confirmation). Rest, haptics, sound and timer mode are in a Workout settings submenu.

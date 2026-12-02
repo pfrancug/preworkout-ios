@@ -1,0 +1,43 @@
+name: TestFlight notes
+
+# Sets English "What to Test" notes on a processed TestFlight build.
+# Secrets: the same ASC_* and BUNDLE_ID keys as the iOS upload workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Marketing version (e.g. 0.1.13)
+        required: true
+        type: string
+      build:
+        description: Build number
+        required: true
+        type: string
+      notes_file:
+        description: Path to the English notes file in the repo
+        required: true
+        type: string
+        default: ci/what-to-test-0.1.13.txt
+
+jobs:
+  notes:
+    name: Set What to Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyJWT
+        run: pip install "PyJWT[crypto]==2.10.1"
+      - name: Set notes
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
+          MARKETING_VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ inputs.build }}
+          NOTES_FILE: ${{ inputs.notes_file }}
+        run: python ci/set_testflight_notes.py
