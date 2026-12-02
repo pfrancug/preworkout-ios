@@ -512,16 +512,6 @@
         }
       }
     },
-    "Brak pomiaru": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No weigh-in"
-          }
-        }
-      }
-    },
     "Brak pomiarów wagi": {
       "localizations": {
         "en": {
@@ -2291,16 +2281,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Waiting to sync: %lld"
-          }
-        }
-      }
-    },
-    "Odcinek": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Segment"
           }
         }
       }

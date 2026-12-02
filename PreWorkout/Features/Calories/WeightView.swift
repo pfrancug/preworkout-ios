@@ -11,7 +11,7 @@ struct WeightView: View {
     @State private var error: String?
     @State private var health = HealthWeightSync.shared
     @State private var loaded = false
-    @State private var visibleEntryCount = 14
+    @State private var visibleEntryCount = 10
 
     private var weighIns: [DiaryRow] {
         rows.filter(\.hasAnyWeight)
@@ -22,11 +22,6 @@ struct WeightView: View {
         guard let start = range.startDate else { return weighIns }
         let key = DayString.string(from: start)
         return weighIns.filter { $0.date >= key }
-    }
-
-    /// Every local day from the earliest stored entry through today, including empty days.
-    private var dayList: [DiaryRow] {
-        filledDiaryDays(rows, through: Date())
     }
 
     var body: some View {
@@ -65,24 +60,27 @@ struct WeightView: View {
             }
 
             Section {
-                ForEach(Array(dayList.reversed().prefix(visibleEntryCount))) { row in
-                    Button {
-                        editor = WeightEditor(row: row)
-                    } label: {
-                        WeightEntryRow(row: row)
-                    }
-                    .foregroundStyle(.primary)
-                    .swipeActions {
-                        if row.hasAnyWeight {
+                if weighIns.isEmpty {
+                    Text("Brak pomiarów wagi")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(weighIns.reversed().prefix(visibleEntryCount))) { row in
+                        Button {
+                            editor = WeightEditor(row: row)
+                        } label: {
+                            WeightEntryRow(row: row)
+                        }
+                        .foregroundStyle(.primary)
+                        .swipeActions {
                             Button("Usuń", systemImage: "trash", role: .destructive) {
                                 pendingDelete = row
                             }
                         }
                     }
-                }
-                if dayList.count > visibleEntryCount {
-                    Button("Pokaż więcej") {
-                        visibleEntryCount += 30
+                    if weighIns.count > visibleEntryCount {
+                        Button("Pokaż więcej") {
+                            visibleEntryCount += 20
+                        }
                     }
                 }
             } header: {
@@ -239,23 +237,21 @@ struct WeightView: View {
 
                 Chart {
                     if range.granularity != .day, data.count >= 2 {
-                        ForEach(contiguousSegments(data)) { item in
+                        ForEach(data) { bucket in
                             AreaMark(
-                                x: .value(String(localized: "Data"), item.bucket.date),
-                                yStart: .value(String(localized: "Waga"), item.bucket.low),
-                                yEnd: .value(String(localized: "Waga"), item.bucket.high),
-                                series: .value(String(localized: "Odcinek"), item.segment)
+                                x: .value(String(localized: "Data"), bucket.date),
+                                yStart: .value(String(localized: "Waga"), bucket.low),
+                                yEnd: .value(String(localized: "Waga"), bucket.high)
                             )
                             .interpolationMethod(.monotone)
                             .foregroundStyle(Color.accentColor.opacity(0.15))
                         }
                     }
                     if data.count >= 2 {
-                        ForEach(contiguousSegments(data)) { item in
+                        ForEach(data) { bucket in
                             LineMark(
-                                x: .value(String(localized: "Data"), item.bucket.date),
-                                y: .value(String(localized: "Waga"), item.bucket.trend),
-                                series: .value(String(localized: "Odcinek"), item.segment)
+                                x: .value(String(localized: "Data"), bucket.date),
+                                y: .value(String(localized: "Waga"), bucket.trend)
                             )
                             .interpolationMethod(.monotone)
                             .lineStyle(StrokeStyle(lineWidth: 2))
@@ -349,24 +345,6 @@ struct WeightView: View {
         if let first = buckets.first?.date, first < start { start = first }
         if let last = buckets.last?.date, last > end { end = last }
         return min(start, end)...max(start, end)
-    }
-
-    /// Break the line when two buckets are not neighbours, so a July point
-    /// and a December point are not connected across the empty months.
-    private func contiguousSegments(_ data: [WeightBucket]) -> [SegmentedWeightBucket] {
-        let calendar = Calendar.current
-        var segment = 0
-        var previous: Date?
-        return data.map { bucket in
-            if let previous {
-                let expected = range.granularity.nextStart(after: previous, calendar: calendar)
-                if let expected, bucket.date > expected {
-                    segment += 1
-                }
-            }
-            previous = bucket.date
-            return SegmentedWeightBucket(bucket: bucket, segment: segment)
-        }
     }
 
     private func chartSummary(_ data: [WeightBucket]) -> (label: String, kg: Double) {
@@ -532,10 +510,6 @@ private struct WeightEntryRow: View {
                 if let kg = row.importedWeight {
                     weightValue(kg, source: .health)
                 }
-                if !row.hasAnyWeight {
-                    Text("Brak pomiaru")
-                        .foregroundStyle(.secondary)
-                }
             }
         }
         .padding(.vertical, 2)
@@ -584,23 +558,6 @@ private enum WeightGranularity {
             return calendar.dateInterval(of: .month, for: day)?.start ?? calendar.startOfDay(for: day)
         }
     }
-
-    func nextStart(after start: Date, calendar: Calendar) -> Date? {
-        switch self {
-        case .day:
-            return calendar.date(byAdding: .day, value: 1, to: start)
-        case .week:
-            return calendar.date(byAdding: .weekOfYear, value: 1, to: start)
-        case .month:
-            return calendar.date(byAdding: .month, value: 1, to: start)
-        }
-    }
-}
-
-private struct SegmentedWeightBucket: Identifiable {
-    var id: Date { bucket.date }
-    var bucket: WeightBucket
-    var segment: Int
 }
 
 private struct WeightBucket: Identifiable {
@@ -714,41 +671,4 @@ private struct WeightEditorSheet: View {
         }
         .presentationDetents([.medium])
     }
-}
-
-
-/// Display-only days from the earliest stored entry through today. Empty days are not saved.
-private func filledDiaryDays(_ rows: [DiaryRow], through end: Date) -> [DiaryRow] {
-    let calendar = Calendar.current
-    let today = calendar.startOfDay(for: end)
-    let start: Date
-    if let firstKey = rows.map({ String($0.date.prefix(10)) }).min(),
-       let first = DayString.date(from: firstKey) {
-        let firstDay = calendar.startOfDay(for: first)
-        start = min(firstDay, today)
-    } else {
-        start = today
-    }
-    var byKey: [String: DiaryRow] = [:]
-    for row in rows {
-        byKey[String(row.date.prefix(10))] = row
-    }
-    var result: [DiaryRow] = []
-    var day = start
-    while day <= today {
-        let key = DayString.string(from: day)
-        if let row = byKey[key] {
-            result.append(row)
-        } else {
-            result.append(DiaryRow(id: placeholderDiaryId(key), date: key, weight: nil))
-        }
-        guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
-        day = calendar.startOfDay(for: next)
-    }
-    return result
-}
-
-private func placeholderDiaryId(_ yyyymmdd: String) -> Int {
-    let digits = yyyymmdd.replacingOccurrences(of: "-", with: "")
-    return -(Int(digits) ?? 1)
 }
