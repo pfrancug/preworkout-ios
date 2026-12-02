@@ -1,11 +1,13 @@
 name: iOS
 
 # Builds are manual only (GitHub Actions macOS minutes are limited):
-# - tag v*.*.* -> signed archive + TestFlight upload
+# - tag v*.*.* -> signed archive + TestFlight upload, then notes, the
+#   External Testing group "friends", and Beta App Review if needed
 # - Actions -> iOS -> Run workflow:
-#     upload = true  -> signed archive + TestFlight upload
+#     upload = true  -> signed archive + TestFlight upload (same follow-up)
 #     upload = false -> unsigned compile check only
 # Pushes and pull requests do NOT start any run.
+# To attach an already uploaded build, run "TestFlight distribute".
 # Xcode 27 (iOS 27 SDK) lives on the xcode-27 image, not macos-15/macos-26.
 on:
   push:
@@ -83,6 +85,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.upload)
     runs-on: xcode-27
     timeout-minutes: 45
+    outputs:
+      version: ${{ steps.versions.outputs.version }}
+      build: ${{ steps.versions.outputs.build }}
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -144,14 +149,18 @@ jobs:
           rm -f "$RUNNER_TEMP/dist.p12"
 
       - name: Versions
+        id: versions
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "MARKETING_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            version="${GITHUB_REF_NAME#v}"
           else
-            echo "MARKETING_VERSION=$(grep -E 'MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*\"(.*)\".*/\1/')" >> "$GITHUB_ENV"
+            version=$(grep -E 'MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*\"(.*)\".*/\1/')
           fi
           # Unique, always increasing build number for TestFlight.
+          echo "MARKETING_VERSION=$version" >> "$GITHUB_ENV"
           echo "BUILD_NUMBER=${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
       - name: Archive (signed)
         run: |
@@ -199,3 +208,28 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP"/AuthKey_*.p8
           security delete-keychain "$RUNNER_TEMP/build.keychain-db" 2>/dev/null || true
+
+  distribute:
+    name: Notes and testers
+    needs: testflight
+    if: success()
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyJWT
+        run: pip install "PyJWT[crypto]==2.10.1"
+      - name: Distribute
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
+          MARKETING_VERSION: ${{ needs.testflight.outputs.version }}
+          BUILD_NUMBER: ${{ needs.testflight.outputs.build }}
+          BETA_GROUP: friends
+        run: python ci/distribute_testflight.py
+

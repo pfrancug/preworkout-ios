@@ -1,7 +1,9 @@
-name: TestFlight notes
+name: TestFlight distribute
 
-# Sets English "What to Test" notes on a processed TestFlight build.
-# Secrets: the same ASC_* and BUNDLE_ID keys as the iOS upload workflow.
+# After a TestFlight upload (or when run by hand): wait for Apple to finish
+# processing the build, set English What to Test notes, add the build to the
+# External Testing group (default: friends), and submit it for Beta App Review
+# when needed. Secrets: the same ASC_* and BUNDLE_ID keys as the iOS upload.
 on:
   workflow_dispatch:
     inputs:
@@ -14,14 +16,24 @@ on:
         required: true
         type: string
       notes_file:
-        description: Path to the English notes file in the repo
-        required: true
+        description: Path to the English notes file (empty = ci/what-to-test-<version>.txt)
+        required: false
         type: string
-        default: ci/what-to-test-0.1.13.txt
+        default: ""
+      group:
+        description: External TestFlight group name
+        required: false
+        type: string
+        default: friends
+      list_groups_only:
+        description: Only list TestFlight groups, do not change the build
+        required: false
+        type: boolean
+        default: false
 
 jobs:
-  notes:
-    name: Set What to Test
+  distribute:
+    name: Notes and testers
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -31,7 +43,7 @@ jobs:
           python-version: "3.12"
       - name: Install PyJWT
         run: pip install "PyJWT[crypto]==2.10.1"
-      - name: Set notes
+      - name: Distribute
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -40,4 +52,6 @@ jobs:
           MARKETING_VERSION: ${{ inputs.version }}
           BUILD_NUMBER: ${{ inputs.build }}
           NOTES_FILE: ${{ inputs.notes_file }}
-        run: python ci/set_testflight_notes.py
+          BETA_GROUP: ${{ inputs.group || 'friends' }}
+          LIST_GROUPS_ONLY: ${{ inputs.list_groups_only }}
+        run: python ci/distribute_testflight.py
