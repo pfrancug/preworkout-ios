@@ -102,7 +102,7 @@ struct TimedSetHero: View {
     var timedJustFinished = false
 
     private var mode: TimedSetMode { live.timerMode(for: exercise.item.exerciseId) }
-    private var running: PhaseTimer? { session.setTimer }
+    private var running: PhaseTimer? { session.setTimer(ownedBy: exercise.item.id) }
     private var targetDraft: Double {
         live.countdownPrefill(for: exercise, field: field)
     }

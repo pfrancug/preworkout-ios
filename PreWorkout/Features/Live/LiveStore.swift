@@ -316,7 +316,7 @@ final class LiveStore {
         guard key != scheduledSetTimer else { return }
         scheduledSetTimer = key
         let body: String
-        if let e = s.currentExercise {
+        if let e = s.setTimerExercise ?? s.currentExercise {
             body = String(localized: "\(name(of: e)). Kontynuuj albo zatrzymaj serię.")
         } else {
             body = String(localized: "Kontynuuj albo zatrzymaj serię.")
@@ -349,11 +349,16 @@ final class LiveStore {
         }
         var exercise = String(localized: "Brak ćwiczeń")
         var detail = ""
-        if let e = s.currentExercise {
+        let shown = s.setTimerExercise ?? s.currentExercise
+        if let e = shown {
             exercise = name(of: e)
-            let n = e.item.sets.count + 1
-            let total = max(e.plannedSets, n)
-            detail = String(localized: "Seria \(n) z \(total)")
+            if e.item.isSession {
+                detail = String(localized: "Sesja")
+            } else {
+                let n = e.item.sets.count + 1
+                let total = max(e.plannedSets, n)
+                detail = String(localized: "Seria \(n) z \(total)")
+            }
         }
         var setStopwatchStart: Date?
         var setCountdownEnd: Date?

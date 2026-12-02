@@ -19,18 +19,23 @@ struct PhaseTimer: Codable, Hashable, Sendable {
     /// overtime. When false, the timer always counts up (an optional
     /// target is only a goal).
     var countsDown: Bool
+    /// Workout exercise (`WorkoutExercise.id`) this timer belongs to.
+    /// nil on drafts saved before this field existed — treated as the
+    /// current exercise when the session is restored.
+    var itemId: String?
 
     private enum CodingKeys: String, CodingKey {
-        case startedAt, pausedElapsed, targetSec, alerted, countsDown
+        case startedAt, pausedElapsed, targetSec, alerted, countsDown, itemId
     }
 
-    init(startedAt: Double, targetSec: Double?, countsDown: Bool = false) {
+    init(startedAt: Double, targetSec: Double?, countsDown: Bool = false, itemId: String? = nil) {
         self.startedAt = startedAt
         let clamped = targetSec.map { Limits.durationSeconds.clamp($0) }.flatMap { $0 >= 1 ? $0 : nil }
         self.targetSec = clamped
         self.pausedElapsed = nil
         self.alerted = false
         self.countsDown = countsDown && clamped != nil
+        self.itemId = itemId
     }
 
     init(from decoder: Decoder) throws {
@@ -40,6 +45,17 @@ struct PhaseTimer: Codable, Hashable, Sendable {
         targetSec = try c.decodeIfPresent(Double.self, forKey: .targetSec)
         alerted = try c.decodeIfPresent(Bool.self, forKey: .alerted) ?? false
         countsDown = try c.decodeIfPresent(Bool.self, forKey: .countsDown) ?? false
+        itemId = try c.decodeIfPresent(String.self, forKey: .itemId)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(startedAt, forKey: .startedAt)
+        try c.encodeIfPresent(pausedElapsed, forKey: .pausedElapsed)
+        try c.encodeIfPresent(targetSec, forKey: .targetSec)
+        try c.encode(alerted, forKey: .alerted)
+        try c.encode(countsDown, forKey: .countsDown)
+        try c.encodeIfPresent(itemId, forKey: .itemId)
     }
 
     func elapsed(_ now: Double) -> Double {

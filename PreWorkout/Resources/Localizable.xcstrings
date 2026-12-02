@@ -3954,6 +3954,16 @@
         }
       }
     },
+    "Wróć do działającego timera": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to the running timer"
+          }
+        }
+      }
+    },
     "Wróć do niego": {
       "localizations": {
         "en": {

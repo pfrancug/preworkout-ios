@@ -478,6 +478,7 @@ EN = {
     "Po czasie": "Overtime",
     "Start odliczania": "Start countdown",
     "Czas odliczania": "Countdown time",
+    "Wróć do działającego timera": "Return to the running timer",
 
 }
 

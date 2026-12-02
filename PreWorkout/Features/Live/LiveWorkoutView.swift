@@ -223,6 +223,7 @@ struct LiveWorkoutView: View {
             if !session.exercises.isEmpty {
                 LVSegments(session: session, mood: mood)
             }
+            runningTimerChip(session, now: now)
         }
         .padding(.horizontal, 16)
         .padding(.top, 6)
@@ -443,7 +444,7 @@ struct LiveWorkoutView: View {
     }
 
     private func comboHero(_ session: LiveSession, _ e: LiveExercise, index: Int, now: Double) -> some View {
-        let running = session.setTimer
+        let running = session.setTimer(ownedBy: e.item.id)
         let mode = live.timerMode(for: e.item.exerciseId)
         return VStack(spacing: 14) {
             TimerModePicker(mode: comboModeBinding(e), enabled: running == nil)
@@ -473,9 +474,9 @@ struct LiveWorkoutView: View {
                     }
                 },
                 onToggleTimer: mode == .manual ? nil : { stepIndex, field in
-                    if let timed = timedStep, timed.index == stepIndex, session.setTimer != nil {
+                    if let timed = timedStep, timed.index == stepIndex, session.setTimer(ownedBy: e.item.id) != nil {
                         live.update { s, t in
-                            let seconds = Double(s.setTimer?.recordedSeconds(t) ?? 1)
+                            let seconds = Double(s.setTimer(ownedBy: e.item.id)?.recordedSeconds(t) ?? 1)
                             guard s.exercises.indices.contains(index) else { return }
                             var steps = s.exercises[index].pending.steps
                             if steps.indices.contains(stepIndex) {
@@ -483,7 +484,7 @@ struct LiveWorkoutView: View {
                                 s.exercises[index].pending.steps = steps
                                 s.exercises[index].pending.applySteps(sequence: s.exercises[index].item.sequence)
                             }
-                            s.setTimer = nil
+                            s.clearSetTimer(ownedBy: e.item.id)
                         }
                         timedStep = nil
                     } else {
@@ -494,6 +495,7 @@ struct LiveWorkoutView: View {
                         if countsDown, let target {
                             live.setCountdownTarget(target, for: e.item.exerciseId)
                         }
+                        if jumpToForeignTimerIfNeeded() { return }
                         timedStep = (index: stepIndex, field: field)
                         live.update { s, t in s.startSetTimer(t, target: target, countsDown: countsDown) }
                     }
@@ -624,14 +626,15 @@ struct LiveWorkoutView: View {
     @ViewBuilder
     private func sessionStage(_ session: LiveSession, now: Double) -> some View {
         if let e = session.currentExercise {
-        let elapsed = Double(e.pending.durationSeconds ?? 0) + (session.setTimer?.elapsed(now) ?? 0)
+        let elapsed = session.sessionElapsed(at: session.current, now: now)
         SessionStage(
             name: live.name(of: e),
             elapsed: elapsed,
-            running: session.setTimer != nil,
+            running: session.setTimer(ownedBy: e.item.id) != nil,
             attempts: e.pending.attempts ?? 0,
             note: e.pending.notes,
             onStart: {
+                if jumpToForeignTimerIfNeeded() { return }
                 live.tap()
                 live.update { s, t in s.startSessionClock(t) }
             },
@@ -640,6 +643,7 @@ struct LiveWorkoutView: View {
                 live.update { s, t in s.pauseSessionClock(t) }
             },
             onResume: {
+                if jumpToForeignTimerIfNeeded() { return }
                 live.tap()
                 live.update { s, t in s.startSessionClock(t) }
             },
@@ -814,7 +818,7 @@ struct LiveWorkoutView: View {
     private func sessionDock(_ session: LiveSession, now: Double, mood: LiveMood) -> some View {
         if let e = session.currentExercise {
         let index = session.current
-        let elapsed = Double(e.pending.durationSeconds ?? 0) + (session.setTimer?.elapsed(now) ?? 0)
+        let elapsed = session.sessionElapsed(at: index, now: now)
         let canFinish = elapsed >= 1
         VStack(spacing: 6) {
             HStack(alignment: .center, spacing: 22) {
@@ -823,7 +827,6 @@ struct LiveWorkoutView: View {
                     forward = true
                     live.update { s, t in
                         guard s.exercises.indices.contains(index) else { return }
-                        s.setTimer = nil
                         s.skipExercise(index)
                     }
                 }
@@ -852,7 +855,7 @@ struct LiveWorkoutView: View {
         if let e = session.currentExercise {
         let index = session.current
         let field = timerField(e)
-        let running = session.setTimer != nil
+        let running = session.setTimer(ownedBy: e.item.id) != nil
         let mode = field != nil ? live.timerMode(for: e.item.exerciseId) : nil
         let needsStart = field != nil && !running && timedKey != stopKey(e) && mode != .manual
         let setNumber = e.item.sets.count + 1
@@ -964,7 +967,53 @@ struct LiveWorkoutView: View {
         )
     }
 
+    /// If a timer is already running on another exercise, jump there instead of starting a second one.
+    @discardableResult
+    private func jumpToForeignTimerIfNeeded() -> Bool {
+        guard let session = live.session,
+              let index = session.setTimerOwnerIndex,
+              index != session.current else { return false }
+        forward = index > session.current
+        live.tap()
+        live.update { s, _ in s.goTo(index) }
+        return true
+    }
+
+    @ViewBuilder
+    private func runningTimerChip(_ session: LiveSession, now: Double) -> some View {
+        if let index = session.setTimerOwnerIndex,
+           index != session.current,
+           session.exercises.indices.contains(index),
+           let timer = session.setTimer {
+            let e = session.exercises[index]
+            Button {
+                forward = index > session.current
+                live.tap()
+                live.update { s, _ in s.goTo(index) }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: timer.countsDown ? "timer" : "stopwatch")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(live.name(of: e))
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                    Text(verbatim: Clock.text(timer.displaySeconds(now)))
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                }
+                .foregroundStyle(timer.isOvertime(now) ? LV.gold : LV.text)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .lvGlass(Capsule())
+            }
+            .buttonStyle(LVPress(scale: 0.96))
+            .accessibilityLabel(Text("Wróć do działającego timera"))
+            .accessibilityValue(Text(verbatim: "\(live.name(of: e)), \(Clock.text(timer.displaySeconds(now)))"))
+        }
+    }
+
     private func startSetTimer(_ e: LiveExercise, field: LiveSession.TimerField?) {
+        if jumpToForeignTimerIfNeeded() { return }
         live.tap()
         let mode = live.timerMode(for: e.item.exerciseId)
         if mode == .countdown {
@@ -981,8 +1030,8 @@ struct LiveWorkoutView: View {
         guard let e = live.session?.exercises[safe: index] else { return }
         let field = timerField(e)
         live.update { s, t in
-            if e.item.sequence.count > 1, let timed = timedStep, s.setTimer != nil {
-                let seconds = Double(s.setTimer?.recordedSeconds(t) ?? 1)
+            if e.item.sequence.count > 1, let timed = timedStep, s.setTimer(ownedBy: e.item.id) != nil {
+                let seconds = Double(s.setTimer(ownedBy: e.item.id)?.recordedSeconds(t) ?? 1)
                 if s.exercises.indices.contains(index) {
                     var steps = s.exercises[index].pending.steps
                     if steps.indices.contains(timed.index) {
@@ -990,9 +1039,9 @@ struct LiveWorkoutView: View {
                         s.exercises[index].pending.steps = steps
                         s.exercises[index].pending.applySteps(sequence: s.exercises[index].item.sequence)
                     }
-                    s.setTimer = nil
+                    s.clearSetTimer(ownedBy: e.item.id)
                 }
-            } else if let field, s.setTimer != nil {
+            } else if let field, s.setTimer(ownedBy: e.item.id) != nil {
                 s.stopSetTimer(t, field: field)
             }
             s.logSet(t)

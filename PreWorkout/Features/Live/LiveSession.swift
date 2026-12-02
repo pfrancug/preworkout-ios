@@ -212,6 +212,43 @@ struct LiveSession: Codable, Hashable {
     func elapsedMs(_ now: Double) -> Double { max(0, (pausedAt ?? now) - startedAt - pausedMs) }
     var currentExercise: LiveExercise? { exercises.indices.contains(current) ? exercises[current] : nil }
 
+    /// True when `setTimer` belongs to this workout exercise.
+    /// A draft without `itemId` is treated as belonging to the current exercise.
+    func isSetTimer(for itemId: String) -> Bool {
+        guard let t = setTimer else { return false }
+        if let id = t.itemId { return id == itemId }
+        return currentExercise?.item.id == itemId
+    }
+
+    func setTimer(ownedBy itemId: String) -> PhaseTimer? {
+        isSetTimer(for: itemId) ? setTimer : nil
+    }
+
+    /// Index of the exercise that owns the running set/session timer.
+    var setTimerOwnerIndex: Int? {
+        guard let t = setTimer else { return nil }
+        if let id = t.itemId {
+            return exercises.firstIndex(where: { $0.item.id == id })
+        }
+        return exercises.indices.contains(current) ? current : nil
+    }
+
+    var setTimerExercise: LiveExercise? {
+        guard let i = setTimerOwnerIndex, exercises.indices.contains(i) else { return nil }
+        return exercises[i]
+    }
+
+    /// Elapsed session time for an exercise: parked pending plus a running clock, if it belongs here.
+    func sessionElapsed(at index: Int, now: Double) -> Double {
+        guard exercises.indices.contains(index) else { return 0 }
+        let parked = Double(exercises[index].pending.durationSeconds ?? 0)
+        return parked + (setTimer(ownedBy: exercises[index].item.id)?.elapsed(now) ?? 0)
+    }
+
+    mutating func clearSetTimer(ownedBy itemId: String) {
+        if isSetTimer(for: itemId) { setTimer = nil }
+    }
+
     mutating func pause(_ now: Double) {
         guard pausedAt == nil else { return }
         pausedAt = now
@@ -252,29 +289,25 @@ struct LiveSession: Codable, Hashable {
         exercises[index].status = .active
         if exercises[index].startedAt == nil { exercises[index].startedAt = now }
         exercises[index].finishedAt = nil
-        if index != current {
-            parkSessionClock(now)
-            setTimer = nil
-        }
         current = index
     }
 
     mutating func goTo(_ index: Int) {
         guard index != current, !exercises.isEmpty else { return }
-        parkSessionClock()
         current = clamp(index)
-        setTimer = nil
     }
 
     mutating func finishExercise(_ index: Int, _ now: Double) {
         guard exercises.indices.contains(index) else { return }
+        clearSetTimer(ownedBy: exercises[index].item.id)
         exercises[index].status = exercises[index].item.sets.isEmpty ? .skipped : .done
         exercises[index].finishedAt = now
-        if let target = nextOpenIndex(after: index) { goTo(target) } else { setTimer = nil }
+        if let target = nextOpenIndex(after: index) { goTo(target) }
     }
 
     mutating func skipExercise(_ index: Int) {
         guard exercises.indices.contains(index) else { return }
+        clearSetTimer(ownedBy: exercises[index].item.id)
         exercises[index].status = .skipped
         if index == current, let target = nextOpenIndex(after: index) { goTo(target) }
     }
@@ -292,7 +325,6 @@ struct LiveSession: Codable, Hashable {
         guard exercises.indices.contains(index) else { return }
         reopenExercise(index)
         exercises[index].plannedSets = max(exercises[index].plannedSets, 1)
-        if index != current { setTimer = nil }
         current = index
     }
 
@@ -301,7 +333,6 @@ struct LiveSession: Codable, Hashable {
         guard exercises.indices.contains(index) else { return }
         reopenExercise(index)
         exercises[index].plannedSets = exercises[index].item.sets.count + 1
-        if index != current { setTimer = nil }
         current = index
     }
 
@@ -318,7 +349,7 @@ struct LiveSession: Codable, Hashable {
         let removed = exercises.remove(at: index)
         let next = index < current ? current - 1 : min(current, exercises.count - 1)
         if rest?.itemId == removed.item.id { rest = nil }
-        if index == current { setTimer = nil }
+        clearSetTimer(ownedBy: removed.item.id)
         current = max(0, next)
     }
 
@@ -480,7 +511,7 @@ struct LiveSession: Codable, Hashable {
         var nextPending = set
         nextPending.notes = ""
         exercises[index].pending = nextPending
-        setTimer = nil
+        clearSetTimer(ownedBy: e.item.id)
 
         if let g = e.item.groupId {
             let members = exercises.indices.filter { exercises[$0].item.groupId == g && exercises[$0].isOpen }
@@ -500,15 +531,10 @@ struct LiveSession: Codable, Hashable {
         }
     }
 
-    /// If the current exercise is a running session, freeze its elapsed time into pending.
-    mutating func parkSessionClock(_ now: Double? = nil) {
-        guard currentExercise?.item.isSession == true, setTimer != nil else { return }
-        pauseSessionClock(now ?? Date().timeIntervalSince1970)
-    }
-
-    /// Stops the session clock and adds the elapsed seconds to the pending duration.
+    /// Stops the session clock on the current exercise and adds the elapsed seconds to the pending duration.
     mutating func pauseSessionClock(_ now: Double) {
-        guard exercises.indices.contains(current), let timer = setTimer else { return }
+        guard exercises.indices.contains(current),
+              let timer = setTimer(ownedBy: exercises[current].item.id) else { return }
         let extra = timer.elapsed(now).safeSeconds
         exercises[current].pending.durationSeconds = (exercises[current].pending.durationSeconds ?? 0) + extra
         setTimer = nil
@@ -516,9 +542,12 @@ struct LiveSession: Codable, Hashable {
 
     mutating func startSessionClock(_ now: Double) {
         guard exercises.indices.contains(current) else { return }
+        let itemId = exercises[current].item.id
+        if setTimer != nil, !isSetTimer(for: itemId) { return }
+        if isSetTimer(for: itemId) { return }
         closeRest(now)
         if exercises[current].startedAt == nil { exercises[current].startedAt = now }
-        setTimer = LiveSetTimer(startedAt: now, targetSec: nil, countsDown: false)
+        setTimer = LiveSetTimer(startedAt: now, targetSec: nil, countsDown: false, itemId: itemId)
     }
 
     /// Saves the session as one duration set (no rest) and moves on.
@@ -526,9 +555,9 @@ struct LiveSession: Codable, Hashable {
         guard exercises.indices.contains(index) else { return }
         closeRest(now)
         var seconds = exercises[index].pending.durationSeconds ?? 0
-        if let timer = setTimer { seconds += timer.elapsed(now).safeSeconds }
+        if let timer = setTimer(ownedBy: exercises[index].item.id) { seconds += timer.elapsed(now).safeSeconds }
         seconds = max(1, seconds)
-        setTimer = nil
+        clearSetTimer(ownedBy: exercises[index].item.id)
         var set = exercises[index].pending
         set.durationSeconds = seconds
         set.reps = nil
@@ -572,19 +601,22 @@ struct LiveSession: Codable, Hashable {
     }
 
     mutating func startSetTimer(_ now: Double, target: Double?, countsDown: Bool = false) {
+        guard let itemId = currentExercise?.item.id else { return }
+        if setTimer != nil, !isSetTimer(for: itemId) { return }
         closeRest(now)
-        setTimer = LiveSetTimer(startedAt: now, targetSec: target, countsDown: countsDown)
+        setTimer = LiveSetTimer(startedAt: now, targetSec: target, countsDown: countsDown, itemId: itemId)
     }
 
-    /// Stops the set timer and puts the actual elapsed time into the pending set.
+    /// Stops the set timer and puts the actual elapsed time into the pending set of its owner.
     mutating func stopSetTimer(_ now: Double, field: TimerField) {
         guard let t = setTimer else { return }
         let seconds = t.recordedSeconds(now)
+        let index = setTimerOwnerIndex ?? current
         setTimer = nil
-        guard exercises.indices.contains(current) else { return }
+        guard exercises.indices.contains(index) else { return }
         switch field {
-        case .hold: exercises[current].pending.holdSeconds = Double(seconds)
-        case .duration: exercises[current].pending.durationSeconds = seconds
+        case .hold: exercises[index].pending.holdSeconds = Double(seconds)
+        case .duration: exercises[index].pending.durationSeconds = seconds
         }
     }
 
@@ -598,6 +630,9 @@ struct LiveSession: Codable, Hashable {
         timerField: TimerField? = nil,
         comboStep: (index: Int, field: SetField)? = nil
     ) {
+        if let owner = setTimerOwnerIndex, exercises.indices.contains(owner), owner != current {
+            current = owner
+        }
         guard exercises.indices.contains(current) else {
             rest = nil
             setTimer = nil
@@ -605,7 +640,7 @@ struct LiveSession: Codable, Hashable {
         }
         let index = current
         if exercises[index].item.isSession {
-            let elapsed = Double(exercises[index].pending.durationSeconds ?? 0) + (setTimer?.elapsed(now) ?? 0)
+            let elapsed = sessionElapsed(at: index, now: now)
             if elapsed >= 1 {
                 finishSession(index, now)
             } else {
