@@ -37,6 +37,18 @@ enum Changelog {
     }
 
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "0.1.13", date: "2026-12-02", items: [
+            .big("stopwatch", "Timer serii i sesji liczy dalej, kiedy przejdziesz do innego ćwiczenia. Na ekranie widać, gdzie leci, i możesz wrócić jednym tapnięciem",
+                 "The set and session timer keeps running when you switch exercises. A chip shows where it is running, and a tap takes you back"),
+            .big("calendar", "Lista wagi pokazuje każdy dzień od pierwszego wpisu, także puste. Wykres nie łączy już pomiarów przez miesiące bez danych",
+                 "The weight list shows every day from your first entry, including empty ones. The chart no longer connects measurements across months without data"),
+            .big("arrow.counterclockwise", "Na starcie treningu widać ostatni trening do powtórzenia, listę poprzednich i wybór domyślnej przerwy",
+                 "The live start screen shows your last workout to repeat, a list of earlier ones, and a default rest picker"),
+            .small("eye.slash", "W szczegółach ćwiczenia możesz je ukryć, żeby nie pojawiało się w wyborze podczas treningu na żywo",
+                   "In exercise details you can hide an exercise so it no longer appears in the live workout picker"),
+            .small("ellipsis", "W menu treningu „Zakończ” i „Porzuć” są teraz obok siebie, a ustawienia trafiły do osobnej grupy",
+                   "In the workout menu, Finish and Discard now sit together, and the settings moved into their own group"),
+        ]),
         ChangelogEntry(version: "0.1.7", date: "2026-11-26", items: [
             .big("calendar", "Kalendarz ma teraz własną zakładkę: widok miesiąca i tygodnia, aktywności i notatki do dni",
                  "The calendar has its own tab: month and week views, activities and day notes"),
