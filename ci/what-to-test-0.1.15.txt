@@ -1,0 +1,5 @@
+Black launch screen: with the system in light mode, open the app and confirm there is no white flash before the dark UI appears.
+
+Battery saver is on by default in Settings. Start a live workout and confirm the decorative background gradient fades to black. Turn the toggle off, start (or continue) a workout, and confirm the gradient stays. Turn it back on and confirm the gradient fades out again. After you finish or discard the workout, the gradient should return on the live start screen.
+
+Keep screen on during workout is also on by default. Start a workout and confirm the screen does not dim or lock while the app is in the foreground. Switch the app to the background and confirm the normal auto-lock can kick in. Turn the toggle off and confirm the screen can sleep during a workout as usual.

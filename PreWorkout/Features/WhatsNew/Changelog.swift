@@ -37,7 +37,7 @@ enum Changelog {
     }
 
     static let entries: [ChangelogEntry] = [
-        ChangelogEntry(version: "0.1.15", date: nil, items: [
+        ChangelogEntry(version: "0.1.15", date: "2026-12-03", items: [
             .big("battery.100percent", "Oszczędzanie baterii (włączone domyślnie) podczas treningu płynnie gasi gradient tła na czarny ekran",
                  "Battery saver (on by default) fades the background gradient to black during a workout"),
             .big("sun.max", "Możesz zostawić ekran włączony na czas treningu — też włączone domyślnie",
