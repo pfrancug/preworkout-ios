@@ -37,6 +37,14 @@ enum Changelog {
     }
 
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "0.1.15", date: nil, items: [
+            .big("battery.100percent", "Oszczędzanie baterii (włączone domyślnie) podczas treningu płynnie gasi gradient tła na czarny ekran",
+                 "Battery saver (on by default) fades the background gradient to black during a workout"),
+            .big("sun.max", "Możesz zostawić ekran włączony na czas treningu — też włączone domyślnie",
+                 "You can keep the screen on during a workout — also on by default"),
+            .small("iphone", "Czarny ekran startowy, żeby przy jasnym motywie systemu nie mignęło białe tło",
+                   "A black launch screen, so the app no longer flashes white when the system is in light mode"),
+        ]),
         ChangelogEntry(version: "0.1.14", date: "2026-12-02", items: [
             .big("scalemass", "Lista i wykres wagi działają znowu jak wcześniej: bez uzupełniania pustych dni i bez zmian w lukach",
                  "The weight list and chart work as they did before: no empty days filled in, and no changes to how gaps are handled"),

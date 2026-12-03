@@ -10,6 +10,7 @@ struct LiveFinishView: View {
     /// Set once the server has the workout: the screen is on its way out.
     @State private var done = false
     @State private var error: String?
+    @AppStorage(AppSettings.batterySaverKey) private var batterySaver = true
 
     var body: some View {
         if let session = live.session {
@@ -129,7 +130,7 @@ struct LiveFinishView: View {
         }
         .scrollContentBackground(.hidden)
         .scrollClipDisabled()
-        .background { LiveAmbient(mood: .done) }
+        .background { LiveAmbient(mood: .done, lightsOff: batterySaver) }
         .safeAreaInset(edge: .top, spacing: 0) {
             keepTrainingBar
         }

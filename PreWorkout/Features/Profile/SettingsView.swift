@@ -11,12 +11,16 @@ struct SettingsView: View {
     @State private var linkedFeedback = false
     @State private var error: String?
     @State private var appleRunner = AppleSignInRunner()
+    @AppStorage(AppSettings.batterySaverKey) private var batterySaver = true
+    @AppStorage(AppSettings.keepScreenOnKey) private var keepScreenOn = true
 
     var body: some View {
         Form {
             accountSection
             languageSection
             liveWorkoutSection
+            batterySection
+            screenOnSection
             appSection
             logoutSection
             deleteSection
@@ -110,6 +114,23 @@ struct SettingsView: View {
         } footer: {
             Text("Używany, gdy ćwiczenie nie ma jeszcze zapamiętanego trybu.")
         }
+    }
+
+    private var batterySection: some View {
+        Section {
+            Toggle("Oszczędzanie baterii", isOn: $batterySaver)
+        } footer: {
+            Text("Podczas treningu tło płynnie zmienia się na czarne, bez gradientu.")
+        }
+    }
+
+    private var screenOnSection: some View {
+        Section {
+            Toggle("Nie usypiaj ekranu podczas treningu", isOn: $keepScreenOn)
+        } footer: {
+            Text("Ekran zostaje włączony, dopóki trening trwa i aplikacja jest na pierwszym planie.")
+        }
+        .onChange(of: keepScreenOn) { _, _ in live.refreshIdleTimer() }
     }
 
     private var appSection: some View {

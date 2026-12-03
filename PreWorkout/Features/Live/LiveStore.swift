@@ -14,8 +14,10 @@ import UserNotifications
 final class LiveStore {
     private(set) var session: LiveSession?
     private(set) var personId: String?
-    /// The live tab is on screen (keeps the display awake while training).
-    var presented = false { didSet { updateIdleTimer() } }
+    /// The live tab is on screen.
+    var presented = false
+    /// The scene is in the foreground. The idle timer is only disabled then.
+    private var appActive = true { didSet { updateIdleTimer() } }
 
     var defaultRest: Int {
         didSet { UserDefaults.standard.set(defaultRest, forKey: Keys.defaultRest) }
@@ -202,6 +204,14 @@ final class LiveStore {
         afterChange()
     }
 
+    func setAppActive(_ active: Bool) {
+        appActive = active
+    }
+
+    func refreshIdleTimer() {
+        updateIdleTimer()
+    }
+
     func unload() {
         personId = nil
         session = nil
@@ -242,7 +252,8 @@ final class LiveStore {
     }
 
     private func updateIdleTimer() {
-        UIApplication.shared.isIdleTimerDisabled = presented && session != nil && session?.isPaused == false
+        let keepOn = AppSettings.bool(forKey: AppSettings.keepScreenOnKey, default: true)
+        UIApplication.shared.isIdleTimerDisabled = keepOn && appActive && session != nil
     }
 
     /// Fires the end-of-rest / set-timer-target signal once while the app is open.

@@ -65,21 +65,26 @@ enum LiveMood: Equatable {
 }
 
 /// Two slow blobs of mood-coloured light behind everything.
+/// `lightsOff` fades the blobs away and switches the stage to pure black (#000).
 struct LiveAmbient: View {
     let mood: LiveMood
+    var lightsOff: Bool = false
     @State private var drift = false
 
     var body: some View {
         ZStack {
-            LV.bg
+            lightsOff ? Color.black : LV.bg
             RadialGradient(colors: [mood.glow.opacity(0.22), .clear], center: UnitPoint(x: 0.3, y: 0.18), startRadius: 0, endRadius: 320)
                 .offset(x: drift ? 14 : -14, y: drift ? 10 : -8)
+                .opacity(lightsOff ? 0 : 1)
             RadialGradient(colors: [mood.glow2.opacity(0.16), .clear], center: UnitPoint(x: 0.75, y: 0.86), startRadius: 0, endRadius: 360)
                 .offset(x: drift ? -12 : 12, y: drift ? -10 : 10)
+                .opacity(lightsOff ? 0 : 1)
         }
         .blur(radius: 28)
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.9), value: mood)
+        .animation(.easeInOut(duration: 0.8), value: lightsOff)
         .onAppear {
             withAnimation(.easeInOut(duration: 18).repeatForever(autoreverses: true)) { drift = true }
         }

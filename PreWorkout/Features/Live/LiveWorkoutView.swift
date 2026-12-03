@@ -19,6 +19,9 @@ struct LiveWorkoutView: View {
     /// Exercise + set the stopwatch was just stopped for (orb turns into "done").
     @State private var timedKey: String?
     @State private var timedStep: (index: Int, field: SetField)?
+    @AppStorage(AppSettings.batterySaverKey) private var batterySaver = true
+    /// Starts false so the ambient gradient can fade to black when a workout begins.
+    @State private var hideAmbient = false
 
     enum SheetKind: Identifiable {
         case log(LiveLogSheet.Mode, index: Int, setIndex: Int)
@@ -48,6 +51,8 @@ struct LiveWorkoutView: View {
             .navigationDestination(isPresented: $finishing) { LiveFinishView() }
         }
         .preferredColorScheme(.dark)
+        .onAppear { hideAmbient = batterySaver }
+        .onChange(of: batterySaver) { _, on in hideAmbient = on }
         .task {
             await library.loadIfNeeded()
             ensureSteps()
@@ -130,7 +135,7 @@ struct LiveWorkoutView: View {
         let md = mood(session, st)
         let key = "\(st.rawValue)-\(session.currentExercise?.id ?? "")-\(session.rest?.startedAt ?? 0)"
         return ZStack {
-            LiveAmbient(mood: md)
+            LiveAmbient(mood: md, lightsOff: hideAmbient)
             VStack(spacing: 0) {
                 header(session, now: now, mood: md)
                 Group {

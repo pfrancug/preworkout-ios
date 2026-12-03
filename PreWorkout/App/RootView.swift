@@ -29,7 +29,11 @@ struct RootView: View {
     private var content: some View {
         switch appState.phase {
         case .checking:
-            ProgressView()
+            ZStack {
+                Color.black.ignoresSafeArea()
+                ProgressView()
+                    .tint(.white)
+            }
         case .needsLogin:
             LoginView()
         case .offline(let message):

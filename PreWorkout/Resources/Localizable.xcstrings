@@ -1272,6 +1272,16 @@
         }
       }
     },
+    "Ekran zostaje włączony, dopóki trening trwa i aplikacja jest na pierwszym planie.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The screen stays on while a workout is in progress and the app is in the foreground."
+          }
+        }
+      }
+    },
     "Eksplozywne": {
       "localizations": {
         "en": {
@@ -2102,6 +2112,16 @@
         }
       }
     },
+    "Nie usypiaj ekranu podczas treningu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep screen on during workout"
+          }
+        }
+      }
+    },
     "Nie zapisano zmiany": {
       "localizations": {
         "en": {
@@ -2385,6 +2405,16 @@
         }
       }
     },
+    "Oszczędzanie baterii": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery saver"
+          }
+        }
+      }
+    },
     "Partner": {
       "localizations": {
         "en": {
@@ -2481,6 +2511,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enter the server address."
+          }
+        }
+      }
+    },
+    "Podczas treningu tło płynnie zmienia się na czarne, bez gradientu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "During a workout, the background fades to black and the gradient turns off."
           }
         }
       }
