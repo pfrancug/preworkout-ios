@@ -5,8 +5,11 @@ name: iOS
 #   External Testing group "friends", and Beta App Review if needed
 # - Actions -> iOS -> Run workflow:
 #     upload = true  -> signed archive + TestFlight upload (same follow-up)
-#     upload = false -> unsigned compile check only
-# Pushes and pull requests do NOT start any run.
+#     upload = false, sign = false -> unsigned compile check only
+#     upload = false, sign = true  -> signed archive and export, no upload
+# Signing uses the Apple Distribution certificate stored in
+# DIST_CERT_P12_BASE64 / DIST_CERT_PASSWORD, with automatic provisioning
+# profiles. Pushes and pull requests do NOT start any run.
 # To attach an already uploaded build, run "TestFlight distribute".
 # Xcode 27 (iOS 27 SDK) lives on the xcode-27 image, not macos-15/macos-26.
 on:
@@ -15,9 +18,13 @@ on:
   workflow_dispatch:
     inputs:
       upload:
-        description: 'Upload to TestFlight (false = unsigned compile check only)'
+        description: 'Upload to TestFlight (false = compile or signed archive check)'
         type: boolean
         default: true
+      sign:
+        description: 'When not uploading: signed archive and export, no TestFlight'
+        type: boolean
+        default: false
 
 # A newer run for the same ref cancels the older one.
 concurrency:
@@ -30,7 +37,7 @@ env:
 jobs:
   build:
     name: Compile check
-    if: github.event_name == 'workflow_dispatch' && !inputs.upload
+    if: github.event_name == 'workflow_dispatch' && !inputs.upload && !inputs.sign
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -80,14 +87,11 @@ jobs:
           plutil -p "$APP/en.lproj/Localizable.strings" | head -5
           /usr/libexec/PlistBuddy -c 'Print :CFBundleLocalizations' "$APP/Info.plist"
 
-  testflight:
-    name: Archive and upload to TestFlight
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.upload)
+  signed-archive:
+    name: Signed archive (no upload)
+    if: github.event_name == 'workflow_dispatch' && !inputs.upload && inputs.sign
     runs-on: xcode-27
     timeout-minutes: 45
-    outputs:
-      version: ${{ steps.versions.outputs.version }}
-      build: ${{ steps.versions.outputs.build }}
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -97,14 +101,13 @@ jobs:
       API_BASE_URL: ${{ secrets.API_BASE_URL }}
       DIST_CERT_P12_BASE64: ${{ secrets.DIST_CERT_P12_BASE64 }}
       DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
     steps:
       - uses: actions/checkout@v5
 
       - name: Check secrets
         run: |
           missing=0
-          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 TEAM_ID BUNDLE_ID API_BASE_URL SENTRY_AUTH_TOKEN; do
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 TEAM_ID BUNDLE_ID API_BASE_URL DIST_CERT_P12_BASE64 DIST_CERT_PASSWORD; do
             if [ -z "${!name}" ]; then echo "::error::Missing secret for $name"; missing=1; fi
           done
           exit $missing
@@ -132,14 +135,12 @@ jobs:
           printf '%s' "$ASC_KEY_P8" > "$KEY_PATH"
           echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
 
-      # Optional: only when you prefer your own distribution certificate over
-      # Xcode cloud signing. Skipped when the secret is empty.
-      - name: Import distribution certificate (optional)
-        if: env.DIST_CERT_P12_BASE64 != ''
+      - name: Import distribution certificate
         run: |
+          set -euo pipefail
           KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
           KEYCHAIN_PASSWORD="$(uuidgen)"
-          echo "$DIST_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          printf '%s' "$DIST_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
@@ -147,6 +148,130 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           rm -f "$RUNNER_TEMP/dist.p12"
+          security find-identity -v -p codesigning "$KEYCHAIN"
+          if ! security find-identity -v -p codesigning "$KEYCHAIN" | grep -q "Apple Distribution"; then
+            echo "::error::No Apple Distribution identity in the keychain"
+            exit 1
+          fi
+
+      - name: Versions
+        run: |
+          version=$(grep -E 'MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*\"(.*)\".*/\1/')
+          echo "MARKETING_VERSION=$version" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - name: Archive (signed)
+        run: |
+          xcodebuild archive -quiet \
+            -project PreWorkout.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/PreWorkout.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            APP_BUNDLE_ID="$BUNDLE_ID" \
+            API_BASE_URL="$API_BASE_URL" \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+
+      - name: Export (no upload)
+        run: |
+          sed "s/TEAM_ID_PLACEHOLDER/$TEAM_ID/; s/<string>upload<\/string>/<string>export<\/string>/" \
+            ci/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/PreWorkout.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          ls -la "$RUNNER_TEMP/export"
+          echo "Signed archive/export succeeded for PreWorkout $MARKETING_VERSION ($BUILD_NUMBER), not uploaded." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8
+          rm -f "$RUNNER_TEMP"/dist.p12
+          security delete-keychain "$RUNNER_TEMP/build.keychain-db" 2>/dev/null || true
+
+  testflight:
+    name: Archive and upload to TestFlight
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.upload)
+    runs-on: xcode-27
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.versions.outputs.version }}
+      build: ${{ steps.versions.outputs.build }}
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
+      API_BASE_URL: ${{ secrets.API_BASE_URL }}
+      DIST_CERT_P12_BASE64: ${{ secrets.DIST_CERT_P12_BASE64 }}
+      DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check secrets
+        run: |
+          missing=0
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 TEAM_ID BUNDLE_ID API_BASE_URL SENTRY_AUTH_TOKEN DIST_CERT_P12_BASE64 DIST_CERT_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::Missing secret for $name"; missing=1; fi
+          done
+          exit $missing
+
+      - name: Select Xcode 27
+        run: |
+          if [ -d /Applications/Xcode_27.2.app ]; then
+            sudo xcode-select -s /Applications/Xcode_27.2.app
+          elif [ -d /Applications/Xcode_27.1.app ]; then
+            sudo xcode-select -s /Applications/Xcode_27.1.app
+          elif [ -d /Applications/Xcode_27.app ]; then
+            sudo xcode-select -s /Applications/Xcode_27.app
+          fi
+          xcodebuild -version
+          xcodebuild -showsdks | grep -E 'iphoneos|iOS' || true
+
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: App Store Connect API key
+        run: |
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s' "$ASC_KEY_P8" > "$KEY_PATH"
+          echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+
+      - name: Import distribution certificate
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          printf '%s' "$DIST_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/dist.p12" -P "$DIST_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/dist.p12"
+          security find-identity -v -p codesigning "$KEYCHAIN"
+          if ! security find-identity -v -p codesigning "$KEYCHAIN" | grep -q "Apple Distribution"; then
+            echo "::error::No Apple Distribution identity in the keychain"
+            exit 1
+          fi
 
       - name: Versions
         id: versions
@@ -175,6 +300,7 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
             APP_BUNDLE_ID="$BUNDLE_ID" \
             API_BASE_URL="$API_BASE_URL" \
@@ -207,6 +333,7 @@ jobs:
         if: always()
         run: |
           rm -f "$RUNNER_TEMP"/AuthKey_*.p8
+          rm -f "$RUNNER_TEMP"/dist.p12
           security delete-keychain "$RUNNER_TEMP/build.keychain-db" 2>/dev/null || true
 
   distribute:
@@ -232,4 +359,3 @@ jobs:
           BUILD_NUMBER: ${{ needs.testflight.outputs.build }}
           BETA_GROUP: friends
         run: python ci/distribute_testflight.py
-

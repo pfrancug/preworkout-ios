@@ -1,0 +1,64 @@
+name: Create distribution certificate
+
+# Manual only. Creates an Apple Distribution certificate, stores the .p12
+# and its password as DIST_CERT_P12_BASE64 and DIST_CERT_PASSWORD, and
+# never prints key material.
+# Needs a temporary SECRETS_WRITE_TOKEN secret (a GitHub token that can
+# set repository secrets). Delete that token secret after the run.
+on:
+  workflow_dispatch:
+    inputs:
+      revoke_existing:
+        description: 'Revoke existing distribution certificates (private keys are not stored)'
+        type: boolean
+        default: true
+
+jobs:
+  create:
+    name: Create and store certificate
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      SECRETS_WRITE_TOKEN: ${{ secrets.SECRETS_WRITE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyJWT
+        run: pip install "PyJWT[crypto]==2.10.1"
+
+      - name: Check secrets
+        run: |
+          missing=0
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 SECRETS_WRITE_TOKEN; do
+            if [ -z "${!name}" ]; then echo "::error::Missing secret for $name"; missing=1; fi
+          done
+          exit $missing
+
+      - name: Create certificate and store secrets
+        env:
+          OUT_DIR: ${{ runner.temp }}/distcert
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT_DIR"
+          chmod 700 "$OUT_DIR"
+          extra=()
+          if [ "${{ inputs.revoke_existing }}" = "true" ]; then
+            extra+=(--revoke-existing)
+          fi
+          python ci/create_dist_cert.py --create --out-dir "$OUT_DIR" "${extra[@]}"
+          python -c "from pathlib import Path; print(Path('$OUT_DIR/info.json').read_text())"
+          export GH_TOKEN="$SECRETS_WRITE_TOKEN"
+          /usr/bin/base64 -i "$OUT_DIR/dist.p12" | tr -d '\n' | gh secret set DIST_CERT_P12_BASE64 --repo "$GITHUB_REPOSITORY"
+          gh secret set DIST_CERT_PASSWORD --repo "$GITHUB_REPOSITORY" < "$OUT_DIR/password.txt"
+          echo "Stored DIST_CERT_P12_BASE64 and DIST_CERT_PASSWORD as repository secrets."
+
+      - name: Wipe local key files
+        if: always()
+        run: rm -rf "${{ runner.temp }}/distcert"
