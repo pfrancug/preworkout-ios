@@ -382,6 +382,16 @@
         }
       }
     },
+    "Apple Health": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Health"
+          }
+        }
+      }
+    },
     "Apple nie zwrócił tokenu logowania.": {
       "localizations": {
         "en": {
@@ -512,6 +522,16 @@
         }
       }
     },
+    "Brak danych o mięśniach dla tego treningu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No muscle data for this workout"
+          }
+        }
+      }
+    },
     "Brak pomiarów wagi": {
       "localizations": {
         "en": {
@@ -538,6 +558,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No workouts"
+          }
+        }
+      }
+    },
+    "Brak wpisów w dzienniku.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No diary entries yet."
           }
         }
       }
@@ -658,6 +688,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Target: %@"
+          }
+        }
+      }
+    },
+    "Cele": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goals"
           }
         }
       }
@@ -818,6 +858,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Some datasets are off. Change"
+          }
+        }
+      }
+    },
+    "Dane z %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data from %@"
           }
         }
       }
@@ -1172,12 +1222,32 @@
         }
       }
     },
+    "Dzisiejsze wpisy z dziennika.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's diary entries."
+          }
+        }
+      }
+    },
     "Dziś": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Today"
+          }
+        }
+      }
+    },
+    "Dźwięk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sound"
           }
         }
       }
@@ -1862,6 +1932,16 @@
         }
       }
     },
+    "Mięśnie w tym treningu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muscles worked today"
+          }
+        }
+      }
+    },
     "Mniej": {
       "localizations": {
         "en": {
@@ -1878,6 +1958,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mobility"
+          }
+        }
+      }
+    },
+    "Mój trening": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My workout"
           }
         }
       }
@@ -2285,6 +2375,16 @@
         }
       }
     },
+    "Objętość": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume"
+          }
+        }
+      }
+    },
     "Objętość kg": {
       "localizations": {
         "en": {
@@ -2355,6 +2455,16 @@
         }
       }
     },
+    "Ogólne": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General"
+          }
+        }
+      }
+    },
     "Opis": {
       "localizations": {
         "en": {
@@ -2391,6 +2501,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Person"
+          }
+        }
+      }
+    },
+    "Ostatnie 12 tygodni": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 12 weeks"
           }
         }
       }
@@ -2775,6 +2895,16 @@
         }
       }
     },
+    "Połączono": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected"
+          }
+        }
+      }
+    },
     "Połączono z Apple ID": {
       "localizations": {
         "en": {
@@ -2787,6 +2917,26 @@
     },
     "PreWorkout": {
       "shouldTranslate": false
+    },
+    "Preferencje": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferences"
+          }
+        }
+      }
+    },
+    "Preferencje: język, trening na żywo, ekran i bateria. Ogólne: konto, Apple Health, informacje o aplikacji.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferences: language, live workout, screen and battery. General: account, Apple Health, app info."
+          }
+        }
+      }
     },
     "Profil": {
       "localizations": {
@@ -3504,6 +3654,16 @@
         }
       }
     },
+    "Tryb timera jest używany, gdy ćwiczenie nie ma jeszcze zapamiętanego trybu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The timer mode is used when an exercise does not have a remembered mode yet."
+          }
+        }
+      }
+    },
     "Trzymasz": {
       "localizations": {
         "en": {
@@ -3580,6 +3740,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fat"
+          }
+        }
+      }
+    },
+    "Tłuszcze": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fat"
+          }
+        }
+      }
+    },
+    "Udostępnij": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        }
+      }
+    },
+    "Udostępnij trening": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share workout"
           }
         }
       }
@@ -4839,6 +5029,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "sec"
+          }
+        }
+      }
+    },
+    "tydzień z rzędu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "week in a row"
+          }
+        }
+      }
+    },
+    "tygodni z rzędu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "weeks in a row"
           }
         }
       }

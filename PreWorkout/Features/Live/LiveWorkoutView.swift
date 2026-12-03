@@ -964,11 +964,34 @@ struct LiveWorkoutView: View {
             } content: {
                 Image(systemName: "play.fill").font(.system(size: 38)).offset(x: 3)
             }
+            VStack(spacing: 10) {
+                pausedAction("Zakończ trening", icon: "flag.checkered", color: LV.text) {
+                    live.tap()
+                    requestFinish()
+                }
+                pausedAction("Porzuć trening", icon: "trash", color: LV.danger) {
+                    live.tap()
+                    confirmDiscard = true
+                }
+            }
+            .frame(maxWidth: 280)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Material.ultraThinMaterial.opacity(0.9))
         .background(Color.black.opacity(0.55))
         .transition(.opacity)
+    }
+
+    private func pausedAction(_ title: LocalizedStringKey, icon: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(color)
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .lvGlass(Capsule())
+        }
+        .buttonStyle(LVPress(scale: 0.97))
     }
 
     // MARK: Actions

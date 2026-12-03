@@ -105,6 +105,13 @@ struct DiaryRow: Decodable, Identifiable, Hashable {
     var weight: Double?
     var source: DiaryWeightSource
     var healthWeight: Double?
+    var kcal: Double?
+    var protein: Double?
+    var fat: Double?
+    var carbs: Double?
+
+    /// Any logged intake for the day.
+    var hasNutrition: Bool { kcal != nil || protein != nil || fat != nil || carbs != nil }
 
     /// Weight entered in PreWorkout, if any.
     var appWeight: Double? {
@@ -132,7 +139,7 @@ struct DiaryRow: Decodable, Identifiable, Hashable {
     var hasAnyWeight: Bool { hasAppWeight || hasImportedWeight }
 
     private enum CodingKeys: String, CodingKey {
-        case id, date, weight, source, healthWeight
+        case id, date, weight, source, healthWeight, kcal, protein, fat, carbs
     }
 
     init(
@@ -140,8 +147,16 @@ struct DiaryRow: Decodable, Identifiable, Hashable {
         date: String,
         weight: Double?,
         source: DiaryWeightSource = .app,
-        healthWeight: Double? = nil
+        healthWeight: Double? = nil,
+        kcal: Double? = nil,
+        protein: Double? = nil,
+        fat: Double? = nil,
+        carbs: Double? = nil
     ) {
+        self.kcal = kcal
+        self.protein = protein
+        self.fat = fat
+        self.carbs = carbs
         self.id = id
         self.date = date
         self.weight = weight
@@ -156,5 +171,9 @@ struct DiaryRow: Decodable, Identifiable, Hashable {
         weight = c.lenientDouble(.weight, Limits.bodyWeightKg)
         source = (try? c.decodeIfPresent(DiaryWeightSource.self, forKey: .source)) ?? .app
         healthWeight = c.lenientDouble(.healthWeight, Limits.bodyWeightKg)
+        kcal = c.lenientDouble(.kcal, Limits.goalKcal)
+        protein = c.lenientDouble(.protein, Limits.goalMacroGrams)
+        fat = c.lenientDouble(.fat, Limits.goalMacroGrams)
+        carbs = c.lenientDouble(.carbs, Limits.goalMacroGrams)
     }
 }

@@ -5,6 +5,7 @@ struct ProfileView: View {
     @State private var whatsNew = WhatsNewStore.shared
     @Environment(AppState.self) private var appState
     @State private var state: LoadState<UserSettings> = .idle
+    @State private var goal: NutritionGoal?
 
     var body: some View {
         @Bindable var appState = appState
@@ -38,32 +39,33 @@ struct ProfileView: View {
 
                 Section {
                     NavigationLink {
-                        SettingsView()
+                        CalculatorView()
                     } label: {
-                        IconRow("Ustawienia", icon: "gearshape")
-                    }
-                    NavigationLink {
-                        WhatsNewView()
-                    } label: {
-                        IconRow("Co nowego", icon: "sparkles", badge: whatsNew.hasUnseen)
+                        IconRow("Cel dzienny", icon: "target", value: goalSummary)
                     }
                 } header: {
-                    Text("Aplikacja")
+                    Text("Cele")
+                }
+
+                if let account = appState.account {
+                    Section {
+                        if let email = account.email, !email.isEmpty {
+                            LabeledContent("E-mail", value: email)
+                        }
+                        if account.appleLinked {
+                            Label("Połączono z Apple ID", systemImage: "checkmark.circle.fill")
+                        }
+                    } header: {
+                        Text("Konto")
+                    }
                 }
 
                 Section {
-                    if let privacy = URL(string: "https://preworkout.fit/privacy") {
-                        Link(destination: privacy) {
-                            IconRow("Polityka prywatności", icon: "hand.raised", external: true)
-                        }
+                    NavigationLink {
+                        SettingsView()
+                    } label: {
+                        IconRow("Ustawienia", icon: "gearshape", badge: whatsNew.hasUnseen)
                     }
-                    if let support = URL(string: "https://preworkout.fit/support") {
-                        Link(destination: support) {
-                            IconRow("Wsparcie", icon: "questionmark.circle", external: true)
-                        }
-                    }
-                } header: {
-                    Text("Informacje")
                 }
             }
             .navigationTitle("Profil")
@@ -102,6 +104,13 @@ struct ProfileView: View {
         }
     }
 
+    private var goalSummary: String {
+        guard let goal, goal.kcal != nil || goal.protein != nil || goal.fat != nil || goal.carbs != nil else {
+            return String(localized: "Brak celu")
+        }
+        return GoalFormat.summary(goal.kcal, goal.protein, goal.fat, goal.carbs)
+    }
+
     private func displayName(_ settings: UserSettings) -> String {
         let name = settings.displayName
         if !name.isEmpty { return name }
@@ -113,6 +122,8 @@ struct ProfileView: View {
         if state.value == nil, let cached: UserSettings = DiskCache.read("settings", person: person) {
             state = .loaded(cached)
         }
+        if goal == nil, let cached: NutritionGoal = DiskCache.read("goals", person: person) { goal = cached }
+        Task { goal = try? await APIClient.shared.goal(person: person) }
         do {
             state = .loaded(try await APIClient.shared.settings(person: person))
         } catch {

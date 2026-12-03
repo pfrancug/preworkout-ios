@@ -266,13 +266,13 @@ struct WeightView: View {
                             )
                             .symbolSize(point.source == .app ? 22 : 16)
                             .foregroundStyle(by: .value(String(localized: "Źródło"), point.sourceTitle))
-                            .symbol(by: .value(String(localized: "Źródło"), point.sourceTitle))
+                            .symbol(Circle())
                         }
                     }
                 }
                 .chartForegroundStyleScale([
                     String(localized: "Aplikacja"): Color.accentColor,
-                    String(localized: "Health"): Color.pink,
+                    String(localized: "Health"): Color.cyan,
                 ])
                 .chartYScale(domain: yDomain(for: data))
                 .chartXScale(domain: xDomain)
@@ -538,8 +538,8 @@ private struct WeightSourceBadge: View {
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background((source == .app ? Color.accentColor : Color.pink).opacity(0.15))
-            .foregroundStyle(source == .app ? Color.accentColor : Color.pink)
+            .background((source == .app ? Color.accentColor : Color.cyan).opacity(0.15))
+            .foregroundStyle(source == .app ? Color.accentColor : Color.cyan)
             .clipShape(Capsule())
             .accessibilityHidden(true)
     }
