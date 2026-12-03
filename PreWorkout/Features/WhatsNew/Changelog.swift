@@ -37,6 +37,20 @@ enum Changelog {
     }
 
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "0.1.16", date: "2026-12-03", items: [
+            .big("square.and.arrow.up", "Po treningu możesz udostępnić kartę: mapę mięśni, serię tygodni z heatmapą albo same czas i objętość. To samo jest przy starych treningach",
+                 "After a workout you can share a card: a muscle map, a weekly streak with a heatmap, or just time and volume. The same option is on past workouts"),
+            .big("gearshape", "Profil to Twoje dane, cele i konto. Ustawienia dzielą się na Preferencje (trening, język, bateria) i Ogólne (konto, Health, informacje)",
+                 "Profile is your data, goals and account. Settings split into Preferences (workout, language, battery) and General (account, Health, about)"),
+            .big("flame", "W zakładce Ciało widać kalorie, białko, węglowodany i tłuszcze z dziennika, razem z celem dnia",
+                 "The Body tab shows calories, protein, carbs and fat from your diary, along with your daily goal"),
+            .small("chart.xyaxis.line", "Na wykresie wagi pomiary z Health są cyjanowymi kropkami, nie krzyżykami",
+                   "On the weight chart, Health measurements are cyan dots instead of crosses"),
+            .small("pause.circle", "Na pauzie treningu możesz go zakończyć albo porzucić, nie tylko wznowić",
+                   "When a live workout is paused, you can finish or discard it, not just resume"),
+            .small("chevron.down", "Na podsumowaniu treningu przycisk Zapisz nie chowa się już pod paskiem zakładek",
+                   "On the workout summary, the Save button no longer hides under the tab bar"),
+        ]),
         ChangelogEntry(version: "0.1.15", date: "2026-12-03", items: [
             .big("battery.100percent", "Oszczędzanie baterii (włączone domyślnie) podczas treningu płynnie gasi gradient tła na czarny ekran",
                  "Battery saver (on by default) fades the background gradient to black during a workout"),

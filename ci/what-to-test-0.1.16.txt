@@ -1,0 +1,11 @@
+Profile and Settings: Profile should show your data, goals and account. Settings should open a hub with Preferences (language, timer, rest, haptics, sound, battery saver, keep screen on) and General (Apple account, Health, What's new, version, privacy, support, sign out, delete account).
+
+Body tab: the Nutrition section should show calories, protein, carbs and fat from the diary (eaten / goal, or eaten only). No Health sync for these.
+
+Weight chart: Health points should be cyan dots (not X marks). App points stay orange. The legend and list badges should match.
+
+Paused live workout: under Resume you should see Finish workout and Discard workout. Discard should ask for confirmation.
+
+Workout summary: you should be able to scroll to the Save workout button; it should sit above the tab bar without the scroll glitching.
+
+Share: on the summary and on a past workout in history, open Share workout and swipe between three cards (body map of muscles worked, weekly streak + 12-week heatmap, minimal time and volume). Share should send the selected card. On a past workout, the streak and heatmap should be as of that workout's date, with that day outlined (not today).
