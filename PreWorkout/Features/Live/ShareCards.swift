@@ -10,7 +10,8 @@ struct ShareData {
     let muscles: [MuscleGroup: Double]
     /// YYYY-MM-DD -> workouts that day (history plus this workout).
     let workoutDays: [String: Int]
-    let today: Date
+    /// The day the card is “as of”: today on a live finish, the workout date in history.
+    let asOf: Date
 }
 
 enum ShareStats {
@@ -25,9 +26,9 @@ enum ShareStats {
     }
 
     /// Consecutive weeks (Monday start) with at least one workout, ending this week.
-    static func streakWeeks(days: [String: Int], today: Date) -> Int {
+    static func streakWeeks(days: [String: Int], asOf: Date) -> Int {
         let starts = Set(days.keys.compactMap { DayString.date(from: $0) }.map(weekStart))
-        var cursor = weekStart(today)
+        var cursor = weekStart(asOf)
         var count = 0
         while starts.contains(cursor) {
             count += 1
@@ -75,7 +76,8 @@ private struct CardFrame<Content: View>: View {
 }
 
 private func shareCaption(_ d: ShareData) -> String {
-    var parts = [d.dayText, d.duration]
+    var parts = [d.dayText]
+    if !d.duration.isEmpty { parts.append(d.duration) }
     if d.volume > 0 { parts.append("\(d.volume.short(0)) kg") }
     return parts.joined(separator: " · ")
 }
@@ -198,7 +200,7 @@ struct StreakCard: View {
     private let weeks = 12
 
     var body: some View {
-        let streak = ShareStats.streakWeeks(days: data.workoutDays, today: data.today)
+        let streak = ShareStats.streakWeeks(days: data.workoutDays, asOf: data.asOf)
         CardFrame(caption: data.dayText) {
             VStack(spacing: 18) {
                 VStack(spacing: 2) {
@@ -222,27 +224,27 @@ struct StreakCard: View {
 
     private var heatmap: some View {
         let calendar = ShareStats.calendar
-        let start = calendar.date(byAdding: .weekOfYear, value: -(weeks - 1), to: ShareStats.weekStart(data.today)) ?? data.today
-        let todayKey = DayString.string(from: data.today)
+        let start = calendar.date(byAdding: .weekOfYear, value: -(weeks - 1), to: ShareStats.weekStart(data.asOf)) ?? data.asOf
+        let asOfKey = DayString.string(from: data.asOf)
         return HStack(spacing: 4) {
             ForEach(0..<weeks, id: \.self) { week in
                 VStack(spacing: 4) {
                     ForEach(0..<7, id: \.self) { day in
-                        cell(calendar.date(byAdding: .day, value: week * 7 + day, to: start), todayKey: todayKey)
+                        cell(calendar.date(byAdding: .day, value: week * 7 + day, to: start), asOfKey: asOfKey)
                     }
                 }
             }
         }
     }
 
-    private func cell(_ date: Date?, todayKey: String) -> some View {
+    private func cell(_ date: Date?, asOfKey: String) -> some View {
         let key = date.map { DayString.string(from: $0) } ?? ""
-        let future = (date ?? .distantPast) > data.today && key != todayKey
+        let future = (date ?? .distantPast) > data.asOf && key != asOfKey
         let count = data.workoutDays[key] ?? 0
         let fill: Color = future ? .clear : (count == 0 ? Color.white.opacity(0.07) : LV.ember.opacity(count == 1 ? 0.6 : 1))
         return RoundedRectangle(cornerRadius: 5, style: .continuous)
             .fill(fill)
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(key == todayKey ? Color.white : Color.clear, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(key == asOfKey ? Color.white : Color.clear, lineWidth: 1.5))
             .frame(width: 22, height: 22)
     }
 }
@@ -255,7 +257,9 @@ struct MinimalCard: View {
     var body: some View {
         CardFrame(caption: data.dayText) {
             VStack(spacing: 26) {
-                stat(data.duration, "Czas")
+                if !data.duration.isEmpty {
+                    stat(data.duration, "Czas")
+                }
                 if data.volume > 0 {
                     stat("\(data.volume.short(0)) kg", "Objętość")
                 }
@@ -283,7 +287,16 @@ struct MinimalCard: View {
 // MARK: Share sheet (swipe between cards, share the selected one)
 
 struct ShareCardsSheet: View {
-    let session: LiveSession
+    enum Source {
+        case live(LiveSession)
+        case saved(Workout)
+    }
+
+    let source: Source
+
+    init(session: LiveSession) { source = .live(session) }
+    init(workout: Workout) { source = .saved(workout) }
+
     @Environment(ExerciseStore.self) private var library
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -336,17 +349,34 @@ struct ShareCardsSheet: View {
     }
 
     private func load() async {
+        let date: String
+        let duration: String
+        let items: [(id: String, sets: [WorkoutSet])]
+        let includeUnsaved: Bool
+        switch source {
+        case .live(let session):
+            date = session.date
+            duration = Clock.elapsed(session.elapsedMs(LiveSession.nowMs))
+            items = session.exercises.map { (id: $0.item.exerciseId, sets: $0.item.sets) }
+            includeUnsaved = true
+        case .saved(let workout):
+            date = workout.date
+            duration = workout.durationMin.map { Clock.text(Double($0) * 60) } ?? ""
+            items = workout.exercises.map { (id: $0.exerciseId, sets: $0.sets) }
+            includeUnsaved = false
+        }
+
         let person = appState.activePersonId
         var days: [String: Int] = [:]
         let cached: [WorkoutSummary]? = DiskCache.read("workouts", person: person)
         let list = (try? await APIClient.shared.workouts(person: person)) ?? cached ?? []
         for workout in list { days[String(workout.date.prefix(10)), default: 0] += 1 }
-        days[session.date, default: 0] += 1
+        if includeUnsaved { days[date, default: 0] += 1 }
 
         var raw: [MuscleGroup: Double] = [:]
-        for exercise in session.exercises {
-            let sets = exercise.item.sets.filter { !$0.isWarmup }.count
-            guard sets > 0, let info = library.byId[exercise.item.exerciseId] else { continue }
+        for item in items {
+            let sets = item.sets.filter { !$0.isWarmup }.count
+            guard sets > 0, let info = library.byId[item.id] else { continue }
             for (group, weight) in MuscleMap.weights(muscles: info.muscles, primary: info.musclesPrimary) {
                 raw[group, default: 0] += weight * Double(sets)
             }
@@ -354,16 +384,17 @@ struct ShareCardsSheet: View {
         let top = raw.values.max() ?? 0
         let muscles: [MuscleGroup: Double] = top > 0 ? raw.mapValues { $0 / top } : [:]
 
-        let volume = session.exercises.flatMap { $0.item.sets }
+        let volume = items.flatMap(\.sets)
             .filter { !$0.isWarmup }
             .reduce(0.0) { $0 + Double($1.reps ?? 0) * ($1.weightKg ?? 0) }
+        let asOf = DayString.date(from: String(date.prefix(10))) ?? Date()
         let built = ShareData(
-            dayText: DayString.dayLong(session.date),
-            duration: Clock.elapsed(session.elapsedMs(LiveSession.nowMs)),
+            dayText: DayString.dayLong(date),
+            duration: duration,
             volume: volume,
             muscles: muscles,
             workoutDays: days,
-            today: Date()
+            asOf: asOf
         )
         data = built
         render(built)

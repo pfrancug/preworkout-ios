@@ -12,6 +12,7 @@ struct WorkoutDetailView: View {
     @State private var editing = false
     @State private var confirmDelete = false
     @State private var actionError: String?
+    @State private var showShare = false
 
     var body: some View {
         LoadStateView(state: state, retry: load) { workout in
@@ -70,6 +71,14 @@ struct WorkoutDetailView: View {
                     }
                 }
 
+                Section {
+                    Button {
+                        showShare = true
+                    } label: {
+                        IconRow("Udostępnij trening", icon: "square.and.arrow.up")
+                    }
+                }
+
                 if !workout.notes.isEmpty {
                     Section("Notatki") { Text(workout.notes) }
                 }
@@ -79,6 +88,7 @@ struct WorkoutDetailView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
+                        Button("Udostępnij trening", systemImage: "square.and.arrow.up") { showShare = true }
                         Button("Edytuj", systemImage: "pencil") { editing = true }
                         Button("Usuń", systemImage: "trash", role: .destructive) { confirmDelete = true }
                     } label: {
@@ -91,6 +101,9 @@ struct WorkoutDetailView: View {
                     state = .loaded(saved)
                     Task { await onChange() }
                 }
+            }
+            .sheet(isPresented: $showShare) {
+                ShareCardsSheet(workout: workout)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
