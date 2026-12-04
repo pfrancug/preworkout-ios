@@ -59,16 +59,28 @@ struct MainTabView: View {
     @Environment(LiveStore.self) private var live
 
     enum Tab: String {
-        case workouts, calendar, live, body, profile
+        case today, workouts, calendar, body, profile
     }
 
-    /// Survives the re-creation on person switch.
-    @AppStorage("preworkout.tab") private var tab: Tab = .workouts
+    /// Survives the re-creation on person switch; reset to Today at launch.
+    @AppStorage("preworkout.tab") private var tab: Tab = .today
+    /// The running live workout is shown in the first tab instead of Today.
+    @State private var liveOpen = false
     @State private var whatsNew = WhatsNewStore.shared
     private let outbox = Outbox.shared
 
     var body: some View {
         TabView(selection: $tab) {
+            firstTab
+                .tabItem {
+                    if liveActive {
+                        Label("Na żywo", systemImage: "record.circle.fill")
+                    } else {
+                        Label("Dziś", systemImage: "house")
+                    }
+                }
+                .badge(liveActive ? Text(verbatim: "●") : nil)
+                .tag(Tab.today)
             WorkoutsView()
                 .outboxBadge()
                 .tabItem { Label("Treningi", systemImage: "dumbbell") }
@@ -77,10 +89,6 @@ struct MainTabView: View {
                 .outboxBadge()
                 .tabItem { Label("Kalendarz", systemImage: "calendar") }
                 .tag(Tab.calendar)
-            LiveTab()
-                .tabItem { Label("Na żywo", systemImage: live.session != nil ? "record.circle.fill" : "play.circle.fill") }
-                .badge(live.session != nil ? Text(verbatim: "●") : nil)
-                .tag(Tab.live)
             BodyView()
                 .outboxBadge()
                 .tabItem { Label("Ciało", systemImage: "figure.arms.open") }
@@ -104,15 +112,39 @@ struct MainTabView: View {
         } message: {
             Text(outbox.rejectedMessage ?? "")
         }
-        .onChange(of: tab) { _, newTab in
-            live.presented = newTab == .live
+        .onChange(of: tab) { _, _ in live.presented = liveActive && tab == .today }
+        .onChange(of: liveOpen) { _, _ in live.presented = liveActive && tab == .today }
+        .onChange(of: live.session == nil) { _, ended in
+            if ended { liveOpen = false }
         }
         .onChange(of: live.savedCount) { tab = .workouts }
         .task {
             whatsNew.checkOnLaunch()
             live.exerciseName = { [exercises] id in exercises.name(id) }
             await live.load(person: appState.activePersonId)
-            live.presented = tab == .live
+            live.presented = liveActive && tab == .today
+        }
+    }
+
+    private var liveActive: Bool { live.session != nil && liveOpen }
+
+    @ViewBuilder private var firstTab: some View {
+        if liveActive {
+            LiveTab()
+        } else {
+            TodayView(
+                onStart: {
+                    if live.session == nil { live.start() }
+                    liveOpen = true
+                    tab = .today
+                },
+                onResume: {
+                    liveOpen = true
+                    tab = .today
+                },
+                onOpenCalendar: { tab = .calendar }
+            )
+            .outboxBadge()
         }
     }
 }

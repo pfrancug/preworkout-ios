@@ -23,7 +23,7 @@ struct LiveTab: View {
 }
 
 /// Start screen: one big orb to start right away, recent workouts to repeat.
-private struct LiveStartView: View {
+struct LiveStartView: View {
     @Environment(LiveStore.self) private var live
     @Environment(AppState.self) private var appState
     @Environment(ExerciseStore.self) private var library

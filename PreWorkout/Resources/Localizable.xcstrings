@@ -962,6 +962,16 @@
         }
       }
     },
+    "Dni z treningiem w tym tygodniu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workout days this week"
+          }
+        }
+      }
+    },
     "Do 30 aliasów, każdy do 80 znaków.": {
       "localizations": {
         "en": {
@@ -1298,6 +1308,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Today"
+          }
+        }
+      }
+    },
+    "Dziś nic nie wpisano w dzienniku.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing logged in the diary today."
           }
         }
       }
@@ -2352,6 +2372,16 @@
         }
       }
     },
+    "Nie masz jeszcze treningów. Zacznij pierwszy poniżej.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No workouts yet. Start your first one below."
+          }
+        }
+      }
+    },
     "Nie można jeszcze zakończyć": {
       "localizations": {
         "en": {
@@ -2711,6 +2741,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Person"
+          }
+        }
+      }
+    },
+    "Ostatni trening": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last workout"
+          }
+        }
+      }
+    },
+    "Ostatnia aktywność z Health": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latest activity from Health"
+          }
+        }
+      }
+    },
+    "Ostatnie 12 tygodni": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 12 weeks"
           }
         }
       }
@@ -5184,6 +5244,16 @@
         }
       }
     },
+    "Zacznij trening": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start workout"
+          }
+        }
+      }
+    },
     "Zacznij trening w zakładce Na żywo albo dodaj go ręcznie przyciskiem +.": {
       "localizations": {
         "en": {
@@ -5260,6 +5330,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Range"
+          }
+        }
+      }
+    },
+    "Zamknij": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
           }
         }
       }
@@ -5891,6 +5971,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Great job"
+          }
+        }
+      }
+    },
+    "śr. %@ / dzień": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "avg %@ / day"
           }
         }
       }

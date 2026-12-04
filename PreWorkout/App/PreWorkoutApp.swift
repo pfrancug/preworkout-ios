@@ -6,6 +6,8 @@ struct PreWorkoutApp: App {
     init() {
         SentryBootstrap.start()
         Analytics.start()
+        // Every launch opens on the Today tab (the tab is remembered only while the app runs).
+        UserDefaults.standard.removeObject(forKey: "preworkout.tab")
         // Health background delivery wakes the app; observers must exist right after launch.
         HealthSync.shared.startObservers()
     }

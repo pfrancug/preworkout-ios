@@ -571,6 +571,16 @@ EN = {
     "Średnie": "Average",
     "Średnio": "Average",
     "Średnio %@ kroków dziennie (7 dni)": "Average %@ steps per day (7 days)",
+    # Today tab
+    "Dni z treningiem w tym tygodniu": "Workout days this week",
+    "Dziś nic nie wpisano w dzienniku.": "Nothing logged in the diary today.",
+    "Nie masz jeszcze treningów. Zacznij pierwszy poniżej.": "No workouts yet. Start your first one below.",
+    "Zacznij trening": "Start workout",
+    "Zamknij": "Close",
+    "śr. %@ / dzień": "avg %@ / day",
+    "Ostatni trening": "Last workout",
+    "Ostatnia aktywność z Health": "Latest activity from Health",
+    "Ostatnie 12 tygodni": "Last 12 weeks",
 }
 
 # Plural keys: Polish forms (one/few/many/other) and English (one/other).
