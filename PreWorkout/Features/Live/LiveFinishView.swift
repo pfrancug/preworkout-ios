@@ -10,7 +10,6 @@ struct LiveFinishView: View {
     /// Set once the server has the workout: the screen is on its way out.
     @State private var done = false
     @State private var error: String?
-    @State private var showShare = false
     @AppStorage(AppSettings.batterySaverKey) private var batterySaver = true
 
     var body: some View {
@@ -92,15 +91,6 @@ struct LiveFinishView: View {
             }
 
             Section {
-                Button {
-                    showShare = true
-                } label: {
-                    IconRow("Udostępnij trening", icon: "square.and.arrow.up")
-                }
-                .disabled(saving || done)
-            }
-
-            Section {
                 TextField("Dodaj tytuł", text: binding(\.title, ""))
                     .maxLength(binding(\.title, ""), 120)
                 Picker(selection: binding(\.rpe, nil)) {
@@ -145,7 +135,6 @@ struct LiveFinishView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             keepTrainingBar
         }
-        .sheet(isPresented: $showShare) { ShareCardsSheet(session: session) }
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.visible, for: .tabBar)
         .preferredColorScheme(.dark)

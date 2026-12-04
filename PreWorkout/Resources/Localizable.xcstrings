@@ -522,16 +522,6 @@
         }
       }
     },
-    "Brak danych o mięśniach dla tego treningu": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No muscle data for this workout"
-          }
-        }
-      }
-    },
     "Brak pomiarów wagi": {
       "localizations": {
         "en": {
@@ -1932,16 +1922,6 @@
         }
       }
     },
-    "Mięśnie w tym treningu": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Muscles worked today"
-          }
-        }
-      }
-    },
     "Mniej": {
       "localizations": {
         "en": {
@@ -1958,16 +1938,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mobility"
-          }
-        }
-      }
-    },
-    "Mój trening": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "My workout"
           }
         }
       }
@@ -2501,16 +2471,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Person"
-          }
-        }
-      }
-    },
-    "Ostatnie 12 tygodni": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last 12 weeks"
           }
         }
       }
@@ -3750,26 +3710,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fat"
-          }
-        }
-      }
-    },
-    "Udostępnij": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Share"
-          }
-        }
-      }
-    },
-    "Udostępnij trening": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Share workout"
           }
         }
       }
@@ -5029,26 +4969,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "sec"
-          }
-        }
-      }
-    },
-    "tydzień z rzędu": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "week in a row"
-          }
-        }
-      }
-    },
-    "tygodni z rzędu": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "weeks in a row"
           }
         }
       }
