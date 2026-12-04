@@ -65,8 +65,12 @@ targets:
         TelemetryDeckAppID: 12CA1782-5485-4ACC-835B-DC410468BA9F
         TelemetryDeckNamespace: com.hotcode
         NSSupportsLiveActivities: true
-        NSHealthShareUsageDescription: PreWorkout odczytuje wagę z aplikacji Health, żeby pokazać historię i trzymać ją w zgodzie z dziennikiem.
-        NSHealthUpdateUsageDescription: PreWorkout zapisuje wagę do aplikacji Health, gdy dodasz lub zmienisz pomiar w dzienniku.
+        NSHealthShareUsageDescription: PreWorkout odczytuje z aplikacji Health wagę, kalorie, makro, kroki i treningi, żeby pokazać je w historii i trzymać w zgodzie z dziennikiem.
+        NSHealthUpdateUsageDescription: PreWorkout zapisuje do aplikacji Health wagę, kalorie, makro i czas treningów z dziennika.
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - $(PRODUCT_BUNDLE_IDENTIFIER).health-refresh
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)

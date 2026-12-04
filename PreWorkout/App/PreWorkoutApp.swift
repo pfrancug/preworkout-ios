@@ -6,6 +6,8 @@ struct PreWorkoutApp: App {
     init() {
         SentryBootstrap.start()
         Analytics.start()
+        // Health background delivery wakes the app; observers must exist right after launch.
+        HealthSync.shared.startObservers()
     }
 
     @State private var appState = AppState()
@@ -26,13 +28,22 @@ struct PreWorkoutApp: App {
                     live.setAppActive(scenePhase == .active)
                     Outbox.shared.start()
                     await appState.bootstrap()
+                    await HealthSync.shared.sync(reason: "launch")
                 }
+        }
+        .backgroundTask(.appRefresh(HealthSync.refreshTaskId)) {
+            await HealthSync.shared.backgroundRefresh()
         }
         .onChange(of: scenePhase) { _, phase in
             live.setAppActive(phase == .active)
             if phase == .active {
                 Outbox.shared.flush()
-                Task { await HealthWeightSync.shared.resumeIfNeeded(person: appState.activePersonId) }
+                Task {
+                    await HealthSync.shared.requestNewTypesIfNeeded()
+                    await HealthSync.shared.sync(reason: "foreground")
+                }
+            } else if phase == .background {
+                HealthSync.scheduleRefresh()
             }
         }
     }

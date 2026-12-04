@@ -10,12 +10,13 @@ struct WorkoutsView: View {
     @State private var pendingDelete: WorkoutSummary?
     @State private var actionError: String?
     @State private var deleted = 0
+    @State private var healthWorkouts: [HealthWorkout] = []
 
     var body: some View {
         NavigationStack {
             LoadStateView(state: state, retry: load) { workouts in
                 List {
-                    if workouts.isEmpty {
+                    if workouts.isEmpty && healthWorkouts.isEmpty {
                         Section {
                             ContentUnavailableView {
                                 Label("Brak treningów", systemImage: "dumbbell")
@@ -26,15 +27,24 @@ struct WorkoutsView: View {
                     }
                     ForEach(months(workouts)) { group in
                         Section(group.id) {
-                            ForEach(group.items) { workout in
-                                NavigationLink {
-                                    WorkoutDetailView(workoutId: workout.id, onChange: load)
-                                } label: {
-                                    WorkoutRow(workout: workout)
-                                }
-                                .swipeActions {
-                                    Button("Usuń", systemImage: "trash", role: .destructive) {
-                                        pendingDelete = workout
+                            ForEach(group.items) { item in
+                                switch item {
+                                case .app(let workout):
+                                    NavigationLink {
+                                        WorkoutDetailView(workoutId: workout.id, onChange: load)
+                                    } label: {
+                                        WorkoutRow(workout: workout)
+                                    }
+                                    .swipeActions {
+                                        Button("Usuń", systemImage: "trash", role: .destructive) {
+                                            pendingDelete = workout
+                                        }
+                                    }
+                                case .health(let workout):
+                                    NavigationLink {
+                                        HealthWorkoutDetailView(workout: workout)
+                                    } label: {
+                                        HealthWorkoutRow(workout: workout)
                                     }
                                 }
                             }
@@ -43,6 +53,9 @@ struct WorkoutsView: View {
                 }
                 .refreshable { await load() }
                 .onReceive(NotificationCenter.default.publisher(for: .outboxFlushed)) { _ in Task { await load() } }
+                .onReceive(NotificationCenter.default.publisher(for: .healthSyncDidUpdate)) { _ in
+                    Task { await loadHealth() }
+                }
             }
             .navigationTitle("Treningi")
             .toolbar {
@@ -87,24 +100,67 @@ struct WorkoutsView: View {
         }
     }
 
+    /// A history line: a PreWorkout workout or one imported from Apple Health.
+    private enum HistoryItem: Identifiable {
+        case app(WorkoutSummary)
+        case health(HealthWorkout)
+
+        var id: String {
+            switch self {
+            case .app(let workout): return "app-" + workout.id
+            case .health(let workout): return "health-" + workout.uuid
+            }
+        }
+
+        var date: String {
+            switch self {
+            case .app(let workout): return String(workout.date.prefix(10))
+            case .health(let workout): return workout.date
+            }
+        }
+
+        /// Sorts workouts of the same day; Health ones by start time.
+        var sortKey: String {
+            switch self {
+            case .app(let workout): return workout.date
+            case .health(let workout): return workout.date + "T" + workout.start
+            }
+        }
+    }
+
     private struct MonthGroup: Identifiable {
         /// Localized month label (also the section title)
         let id: String
-        var items: [WorkoutSummary]
+        var items: [HistoryItem]
     }
 
     private func months(_ workouts: [WorkoutSummary]) -> [MonthGroup] {
-        let sorted = workouts.sorted { $0.date > $1.date }
+        let all = workouts.map(HistoryItem.app) + healthWorkouts.map(HistoryItem.health)
+        let sorted = all.sorted { ($0.date, $0.sortKey) > ($1.date, $1.sortKey) }
         var result: [MonthGroup] = []
-        for workout in sorted {
-            let month = DayString.month(workout.date)
+        for item in sorted {
+            let month = DayString.month(item.date)
             if result.last?.id == month {
-                result[result.count - 1].items.append(workout)
+                result[result.count - 1].items.append(item)
             } else {
-                result.append(MonthGroup(id: month, items: [workout]))
+                result.append(MonthGroup(id: month, items: [item]))
             }
         }
         return result
+    }
+
+    private func loadHealth() async {
+        let person = appState.activePersonId
+        guard HealthSync.syncPersonId() == person else {
+            healthWorkouts = []
+            return
+        }
+        if healthWorkouts.isEmpty, let cached: [HealthWorkout] = DiskCache.read("health-workouts", person: person) {
+            healthWorkouts = cached
+        }
+        if let list = try? await APIClient.shared.healthWorkouts(person: person) {
+            healthWorkouts = list
+        }
     }
 
     private func load() async {
@@ -114,6 +170,7 @@ struct WorkoutsView: View {
         } else if state.value == nil {
             state = .loading
         }
+        await loadHealth()
         do {
             let list = try await APIClient.shared.workouts(person: person)
             state = .loaded(list)

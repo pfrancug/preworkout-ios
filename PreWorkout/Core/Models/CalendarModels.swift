@@ -61,6 +61,8 @@ struct CalendarItem: Identifiable, Hashable {
     let note: String?
     let workout: WorkoutSummary?
     let entry: CalendarEntry?
+    /// A workout imported from Apple Health (recorded by another app).
+    var healthWorkout: HealthWorkout? = nil
 
     var color: Color { ActivityStyle.color(colorId) }
 

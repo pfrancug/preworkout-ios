@@ -88,6 +88,8 @@ final class HealthWeightSync {
 
     private let store = HKHealthStore()
     private var inFlight: Task<[DiaryRow], Never>?
+    /// Days whose app weight was replaced by Health in this run (their PreWorkout sample is removed).
+    private var replacedDays = Set<String>()
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     private var expireFlag = false
 
@@ -200,6 +202,7 @@ final class HealthWeightSync {
         do {
             let samples = try await loadSamples()
             try checkStop()
+            replacedDays = []
             var patches = importForeign(samples, into: &result)
             if !uploaded.isEmpty {
                 patches.removeAll { uploaded.contains($0.date) }
@@ -229,6 +232,12 @@ final class HealthWeightSync {
 
             if canShare {
                 try await pushDiary(result, person: person, existing: samples)
+                if !replacedDays.isEmpty {
+                    let ids = Set(replacedDays.map { Self.syncIdentifier(person: person, day: $0) })
+                    let ours = samples.filter { ids.contains(($0.metadata?[HKMetadataKeySyncIdentifier] as? String) ?? "") }
+                    if !ours.isEmpty { try await store.delete(ours) }
+                    replacedDays = []
+                }
             }
 
             HealthSyncCheckpointStore.clear(person: person)
@@ -341,11 +350,37 @@ final class HealthWeightSync {
         for (day, kg) in byDay where Limits.bodyWeightKg.contains(kg) {
             if let existing = rows.filter({ String($0.date.prefix(10)) == day && $0.hasAnyWeight })
                 .max(by: { $0.id < $1.id }) {
-                if let imported = existing.importedWeight, abs(imported - kg) < 0.05 {
+                let differsFromApp =
+                    existing.hasAppWeight && abs((existing.appWeight ?? 0) - kg) >= 0.05
+                // "Health" data source priority: the Health reading replaces the app value.
+                let replaceApp = differsFromApp && HealthPriority.current == .health
+                if !replaceApp, let imported = existing.importedWeight, abs(imported - kg) < 0.05 {
                     continue
                 }
-                let protectApp =
-                    existing.hasAppWeight && abs((existing.appWeight ?? 0) - kg) >= 0.05
+                if replaceApp {
+                    var next = existing
+                    next.healthWeight = kg
+                    next.source = .health
+                    next.weight = kg
+                    if let index = rows.firstIndex(where: { $0.id == existing.id && $0.date == existing.date }) {
+                        rows[index] = next
+                    }
+                    replacedDays.insert(day)
+                    // Clearing the app value makes the server fall back to healthWeight (source = health).
+                    patches.append(
+                        DiaryWeightPatch(
+                            id: existing.id > 0 ? existing.id : nil,
+                            date: day,
+                            weight: nil,
+                            source: .app,
+                            healthWeight: kg,
+                            includeWeight: true,
+                            includeHealthWeight: true
+                        )
+                    )
+                    continue
+                }
+                let protectApp = differsFromApp
                 var next = existing
                 next.healthWeight = kg
                 if !protectApp {

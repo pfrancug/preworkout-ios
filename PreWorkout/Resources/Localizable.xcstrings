@@ -31,6 +31,16 @@
         }
       }
     },
+    "%@ · śr. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · avg %@"
+          }
+        }
+      }
+    },
     "%@. Kontynuuj albo zatrzymaj serię.": {
       "localizations": {
         "en": {
@@ -422,12 +432,32 @@
         }
       }
     },
+    "B %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P %@"
+          }
+        }
+      }
+    },
     "BMI": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "BMI"
+          }
+        }
+      }
+    },
+    "Badminton": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Badminton"
           }
         }
       }
@@ -482,6 +512,26 @@
         }
       }
     },
+    "Bieganie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running"
+          }
+        }
+      }
+    },
+    "Boks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boxing"
+          }
+        }
+      }
+    },
     "Brak": {
       "localizations": {
         "en": {
@@ -518,6 +568,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No goal"
+          }
+        }
+      }
+    },
+    "Brak danych o krokach": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No step data"
           }
         }
       }
@@ -758,6 +818,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Core"
+          }
+        }
+      }
+    },
+    "Cross training": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cross training"
           }
         }
       }
@@ -1372,6 +1442,16 @@
         }
       }
     },
+    "Gdy waga, kalorie lub makro w PreWorkout i Health różnią się tego samego dnia: Health – wartości z Health nadpisują PreWorkout. PreWorkout – PreWorkout zastępuje lub usuwa własne wpisy w Health. Zachowaj oba – zapisujemy obie wartości, a dzień dostaje ikonę konfliktu. Wpisów innych aplikacji w Health nie możemy zmienić ani usunąć.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When weight, calories or macros in PreWorkout and Health differ on the same day: Health – Health values overwrite PreWorkout. PreWorkout – PreWorkout replaces or deletes its own entries in Health. Keep both – both values are stored and the day gets a conflict icon. Entries from other apps in Health can't be changed or deleted."
+          }
+        }
+      }
+    },
     "Gdzie dodać?": {
       "localizations": {
         "en": {
@@ -1398,6 +1478,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "End time"
+          }
+        }
+      }
+    },
+    "Golf": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Golf"
           }
         }
       }
@@ -1632,6 +1722,16 @@
         }
       }
     },
+    "Joga": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yoga"
+          }
+        }
+      }
+    },
     "Język": {
       "localizations": {
         "en": {
@@ -1648,6 +1748,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Change the language in iOS Settings › PreWorkout › Language."
+          }
+        }
+      }
+    },
+    "Kajak / SUP": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kayak / SUP"
           }
         }
       }
@@ -1692,6 +1802,16 @@
         }
       }
     },
+    "Kalorie aktywne": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active calories"
+          }
+        }
+      }
+    },
     "Kalorie i cel dzienny": {
       "localizations": {
         "en": {
@@ -1732,6 +1852,16 @@
         }
       }
     },
+    "Kickboxing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kickboxing"
+          }
+        }
+      }
+    },
     "Kobieta": {
       "localizations": {
         "en": {
@@ -1748,6 +1878,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Next movement of the same set, no rest"
+          }
+        }
+      }
+    },
+    "Konflikt z Apple Health": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict with Apple Health"
           }
         }
       }
@@ -1798,6 +1938,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep going or stop the set."
+          }
+        }
+      }
+    },
+    "Koszykówka": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Basketball"
+          }
+        }
+      }
+    },
+    "Kroki": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steps"
+          }
+        }
+      }
+    },
+    "Kroki z aplikacji Health (iPhone i Apple Watch bez podwójnego liczenia). Synchronizują się automatycznie.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steps from the Health app (iPhone and Apple Watch without double counting). They sync automatically."
           }
         }
       }
@@ -1862,6 +2032,16 @@
         }
       }
     },
+    "Maksymalne": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum"
+          }
+        }
+      }
+    },
     "Mało lub brak ćwiczeń": {
       "localizations": {
         "en": {
@@ -1882,6 +2062,16 @@
         }
       }
     },
+    "Miejsce": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location"
+          }
+        }
+      }
+    },
     "Mies.": {
       "localizations": {
         "en": {
@@ -1898,6 +2088,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Month"
+          }
+        }
+      }
+    },
+    "Minimalne": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum"
           }
         }
       }
@@ -1972,6 +2172,16 @@
         }
       }
     },
+    "Na zewnątrz": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outdoor"
+          }
+        }
+      }
+    },
     "Na zmianę z: %@, przerwa po rundzie": {
       "localizations": {
         "en": {
@@ -2032,6 +2242,26 @@
         }
       }
     },
+    "Narciarstwo biegowe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cross-country skiing"
+          }
+        }
+      }
+    },
+    "Narciarstwo zjazdowe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downhill skiing"
+          }
+        }
+      }
+    },
     "Następne po: %@": {
       "localizations": {
         "en": {
@@ -2058,6 +2288,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Up next"
+          }
+        }
+      }
+    },
+    "Następny dzień": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next day"
           }
         }
       }
@@ -2345,16 +2585,6 @@
         }
       }
     },
-    "Objętość": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volume"
-          }
-        }
-      }
-    },
     "Objętość kg": {
       "localizations": {
         "en": {
@@ -2465,12 +2695,32 @@
         }
       }
     },
+    "Orbitrek": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elliptical"
+          }
+        }
+      }
+    },
     "Osoba": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Person"
+          }
+        }
+      }
+    },
+    "Ostatnie dni": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent days"
           }
         }
       }
@@ -2531,6 +2781,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Push"
+          }
+        }
+      }
+    },
+    "Pierwszeństwo danych": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data source priority"
+          }
+        }
+      }
+    },
+    "Pilates": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pilates"
+          }
+        }
+      }
+    },
+    "Piłka nożna": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soccer"
           }
         }
       }
@@ -2725,6 +3005,16 @@
         }
       }
     },
+    "Poprzedni dzień": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous day"
+          }
+        }
+      }
+    },
     "Poprzednie": {
       "localizations": {
         "en": {
@@ -2845,6 +3135,16 @@
         }
       }
     },
+    "Połącz aplikację z Apple Health w ustawieniach, żeby widzieć kroki.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect the app to Apple Health in Settings to see your steps."
+          }
+        }
+      }
+    },
     "Połącz z Apple Health": {
       "localizations": {
         "en": {
@@ -2877,6 +3177,16 @@
     },
     "PreWorkout": {
       "shouldTranslate": false
+    },
+    "PreWorkout to wartości z dziennika, Health to wpisy innych aplikacji z Apple Health. Przy pierwszeństwie „Zachowaj oba” dzień z różnymi wartościami ma ikonę konfliktu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PreWorkout shows your diary values, Health shows entries from other apps in Apple Health. With the “Keep both” priority, a day with different values gets a conflict icon."
+          }
+        }
+      }
     },
     "Preferencje": {
       "localizations": {
@@ -2998,6 +3308,16 @@
         }
       }
     },
+    "Przewyższenie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elevation gain"
+          }
+        }
+      }
+    },
     "Przywróć": {
       "localizations": {
         "en": {
@@ -3044,6 +3364,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sex, age (from your date of birth) and height are used by the calorie calculator."
+          }
+        }
+      }
+    },
+    "Pływanie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swimming"
           }
         }
       }
@@ -3124,6 +3454,26 @@
         }
       }
     },
+    "Rower": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cycling"
+          }
+        }
+      }
+    },
+    "Rozciąganie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stretching"
+          }
+        }
+      }
+    },
     "Rozdziel combo": {
       "localizations": {
         "en": {
@@ -3144,6 +3494,16 @@
         }
       }
     },
+    "Ruchy w wodzie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swim strokes"
+          }
+        }
+      }
+    },
     "Równanie Mifflin-St Jeor jest uważane za najdokładniejsze do obliczania podstawowej przemiany materii (BMR).": {
       "localizations": {
         "en": {
@@ -3160,6 +3520,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Manual"
+          }
+        }
+      }
+    },
+    "Schody": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stairs"
+          }
+        }
+      }
+    },
+    "Schłodzenie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cooldown"
           }
         }
       }
@@ -3264,6 +3644,16 @@
         }
       }
     },
+    "Siatkówka": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volleyball"
+          }
+        }
+      }
+    },
     "Siedzący": {
       "localizations": {
         "en": {
@@ -3280,6 +3670,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gym"
+          }
+        }
+      }
+    },
+    "Skakanka": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jump rope"
+          }
+        }
+      }
+    },
+    "Snowboard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snowboarding"
+          }
+        }
+      }
+    },
+    "Spacer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walking"
           }
         }
       }
@@ -3394,12 +3814,42 @@
         }
       }
     },
+    "Surfing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Surfing"
+          }
+        }
+      }
+    },
+    "Synchronizuj teraz": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync now"
+          }
+        }
+      }
+    },
     "Synchronizuj z Health": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Sync with Health"
+          }
+        }
+      }
+    },
+    "Sztuki walki": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Martial arts"
           }
         }
       }
@@ -3414,12 +3864,32 @@
         }
       }
     },
+    "T %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "F %@"
+          }
+        }
+      }
+    },
     "TDEE = BMR × współczynnik aktywności": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "TDEE = BMR × activity factor"
+          }
+        }
+      }
+    },
+    "Taniec": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dance"
           }
         }
       }
@@ -3444,12 +3914,42 @@
         }
       }
     },
+    "Tempo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pace"
+          }
+        }
+      }
+    },
     "Ten dzień ma wagę z aplikacji i z Health.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "This day has a weight from the app and from Health."
+          }
+        }
+      }
+    },
+    "Tenis": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tennis"
+          }
+        }
+      }
+    },
+    "Tenis stołowy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Table tennis"
           }
         }
       }
@@ -3524,6 +4024,36 @@
         }
       }
     },
+    "Trening core": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core training"
+          }
+        }
+      }
+    },
+    "Trening funkcjonalny": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Functional training"
+          }
+        }
+      }
+    },
+    "Trening interwałowy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interval training"
+          }
+        }
+      }
+    },
     "Trening na żywo": {
       "localizations": {
         "en": {
@@ -3540,6 +4070,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Live workouts. Progress in one place."
+          }
+        }
+      }
+    },
+    "Trening siłowy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strength training"
           }
         }
       }
@@ -3694,6 +4234,16 @@
         }
       }
     },
+    "Tętno": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heart rate"
+          }
+        }
+      }
+    },
     "Tłuszcz": {
       "localizations": {
         "en": {
@@ -3770,6 +4320,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Skill"
+          }
+        }
+      }
+    },
+    "Urządzenie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device"
           }
         }
       }
@@ -4024,6 +4584,26 @@
         }
       }
     },
+    "W %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C %@"
+          }
+        }
+      }
+    },
+    "W pomieszczeniu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indoor"
+          }
+        }
+      }
+    },
     "Waga": {
       "localizations": {
         "en": {
@@ -4050,6 +4630,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weight from the diary: %@."
+          }
+        }
+      }
+    },
+    "Waga, kalorie, makro, kroki i treningi synchronizują się z aplikacją Health w obie strony, automatycznie. Dane z Health nie są nikomu udostępniane i nie służą do reklam.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weight, calories, macros, steps and workouts sync with the Health app both ways, automatically. Health data is never shared with anyone and is not used for advertising."
           }
         }
       }
@@ -4154,6 +4744,16 @@
         }
       }
     },
+    "Wioślarstwo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rowing"
+          }
+        }
+      }
+    },
     "Więcej": {
       "localizations": {
         "en": {
@@ -4210,6 +4810,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Support"
+          }
+        }
+      }
+    },
+    "Wspinaczka": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Climbing"
           }
         }
       }
@@ -4484,6 +5094,16 @@
         }
       }
     },
+    "Wędrówka": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiking"
+          }
+        }
+      }
+    },
     "Węglowodany": {
       "localizations": {
         "en": {
@@ -4554,6 +5174,16 @@
         }
       }
     },
+    "Zachowaj oba": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep both"
+          }
+        }
+      }
+    },
     "Zacznij trening w zakładce Na żywo albo dodaj go ręcznie przyciskiem +.": {
       "localizations": {
         "en": {
@@ -4570,6 +5200,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Imported from Apple Health"
+          }
+        }
+      }
+    },
+    "Zaimportowano z Apple Health. Zmieniaj ten trening w aplikacji, która go zapisała.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported from Apple Health. Edit this workout in the app that recorded it."
           }
         }
       }
@@ -4890,6 +5530,16 @@
     "kg": {
       "shouldTranslate": false
     },
+    "kroków dziennie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "steps per day"
+          }
+        }
+      }
+    },
     "lat": {
       "localizations": {
         "en": {
@@ -5175,12 +5825,52 @@
         }
       }
     },
+    "Łyżwy / rolki": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skating"
+          }
+        }
+      }
+    },
     "Średnia": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Average"
+          }
+        }
+      }
+    },
+    "Średnie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Average"
+          }
+        }
+      }
+    },
+    "Średnio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Average"
+          }
+        }
+      }
+    },
+    "Średnio %@ kroków dziennie (7 dni)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Average %@ steps per day (7 days)"
           }
         }
       }

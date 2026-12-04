@@ -6,6 +6,8 @@ enum AppSettings {
     static let batterySaverKey = "preworkout.batterySaver"
     /// Keep the screen awake while a workout is in progress and the app is active.
     static let keepScreenOnKey = "preworkout.keepScreenOn"
+    /// Which side wins when PreWorkout and Apple Health differ (`HealthPriority`, default keep both).
+    static let healthPriorityKey = "preworkout.healthPriority"
 
     static func bool(forKey key: String, default defaultValue: Bool) -> Bool {
         if let value = UserDefaults.standard.object(forKey: key) as? Bool {

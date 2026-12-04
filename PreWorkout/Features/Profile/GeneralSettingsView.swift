@@ -88,7 +88,10 @@ struct GeneralSettingsView: View {
                     }
                 } else {
                     Button {
-                        Task { _ = await health.requestAccess() }
+                        Task {
+                            _ = await HealthSync.shared.requestAccess()
+                            await HealthSync.shared.sync(reason: "connect")
+                        }
                     } label: {
                         IconRow("Połącz z Apple Health", icon: "heart")
                     }
@@ -97,7 +100,7 @@ struct GeneralSettingsView: View {
             } header: {
                 Text("Apple Health")
             } footer: {
-                Text("Waga jest synchronizowana z aplikacją Health w obie strony. Dane z Health nie są nikomu udostępniane i nie służą do reklam.")
+                Text("Waga, kalorie, makro, kroki i treningi synchronizują się z aplikacją Health w obie strony, automatycznie. Dane z Health nie są nikomu udostępniane i nie służą do reklam.")
             }
         }
     }

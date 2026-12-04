@@ -55,7 +55,7 @@ struct WeightView: View {
                         .disabled(health.busy)
                     }
                 } footer: {
-                    Text("Waga jest synchronizowana z aplikacją Health w obie strony. Dane z Health nie są nikomu udostępniane i nie służą do reklam.")
+                    Text("Waga, kalorie, makro, kroki i treningi synchronizują się z aplikacją Health w obie strony, automatycznie. Dane z Health nie są nikomu udostępniane i nie służą do reklam.")
                 }
             }
 
@@ -388,8 +388,10 @@ struct WeightView: View {
     }
 
     private func connectHealth() async {
-        _ = await health.requestAccess()
+        // Asks for every synced type (weight, nutrition, steps, workouts) in one sheet.
+        _ = await HealthSync.shared.requestAccess()
         await syncHealth()
+        Task { await HealthSync.shared.sync(reason: "connect") }
     }
 
     private func syncHealth() async {
@@ -500,9 +502,21 @@ private struct WeightChartPoint: Identifiable {
 private struct WeightEntryRow: View {
     let row: DiaryRow
 
+    /// App and Health weights of the day differ and the user keeps both.
+    private var hasConflict: Bool {
+        guard HealthPriority.showsConflicts, let app = row.appWeight, let health = row.importedWeight else { return false }
+        return abs(app - health) >= 0.05
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(DayString.label(String(row.date.prefix(10))))
+            HStack {
+                Text(DayString.label(String(row.date.prefix(10))))
+                Spacer()
+                if hasConflict {
+                    HealthConflictIcon()
+                }
+            }
             HStack(spacing: 12) {
                 if let kg = row.appWeight {
                     weightValue(kg, source: .app)

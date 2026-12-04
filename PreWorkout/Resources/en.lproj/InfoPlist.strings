@@ -2,5 +2,5 @@
 "CFBundleDisplayName" = "PreWorkout";
 
 /* HealthKit */
-"NSHealthShareUsageDescription" = "PreWorkout reads your weight from the Health app so it can show your history and keep it in sync with your diary.";
-"NSHealthUpdateUsageDescription" = "PreWorkout writes weight to the Health app when you add or change a measurement in your diary.";
+"NSHealthShareUsageDescription" = "PreWorkout reads weight, calories, macros, steps and workouts from the Health app so it can show them in your history and keep them in sync with your diary.";
+"NSHealthUpdateUsageDescription" = "PreWorkout writes weight, calories, macros and workout durations from your diary to the Health app.";

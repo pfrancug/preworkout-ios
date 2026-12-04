@@ -12,6 +12,7 @@ struct CalendarView: View {
     @State private var anchor = Date()
     @State private var selected = DayString.today
     @State private var workouts: [WorkoutSummary] = []
+    @State private var healthWorkouts: [HealthWorkout] = []
     @State private var entries: CalendarEntries = [:]
     @State private var notes: [String: String] = [:]
     @State private var categories: [ActivityCategory] = []
@@ -67,6 +68,7 @@ struct CalendarView: View {
             .onAppear { Task { await load() } }
             .refreshable { await load() }
             .onReceive(NotificationCenter.default.publisher(for: .outboxFlushed)) { _ in Task { await load() } }
+            .onReceive(NotificationCenter.default.publisher(for: .healthSyncDidUpdate)) { _ in Task { await load() } }
             .onChange(of: mode) { _, _ in
                 anchor = DayString.date(from: selected) ?? Date()
             }
@@ -277,7 +279,13 @@ struct CalendarView: View {
 
     @ViewBuilder
     private func itemRow(_ item: CalendarItem) -> some View {
-        if let workout = item.workout {
+        if let health = item.healthWorkout {
+            NavigationLink {
+                HealthWorkoutDetailView(workout: health)
+            } label: {
+                itemLabel(item)
+            }
+        } else if let workout = item.workout {
             NavigationLink {
                 WorkoutDetailView(workoutId: workout.id)
             } label: {
@@ -427,6 +435,26 @@ struct CalendarView: View {
             )
         }
 
+        for health in healthWorkouts {
+            let start = health.startDate
+            let end = health.endDate
+            result[health.date, default: []].append(
+                CalendarItem(
+                    id: "health-" + health.uuid,
+                    date: health.date,
+                    title: health.title,
+                    symbol: health.symbol,
+                    colorId: nil,
+                    time: start.map { TimeText.string(from: $0) },
+                    timeEnd: end.map { TimeText.string(from: $0) },
+                    note: health.sourceName.isEmpty ? nil : health.sourceName,
+                    workout: nil,
+                    entry: nil,
+                    healthWorkout: health
+                )
+            )
+        }
+
         for key in result.keys {
             result[key]?.sort { ($0.time ?? "99:99", $0.title) < ($1.time ?? "99:99", $1.title) }
         }
@@ -450,6 +478,11 @@ struct CalendarView: View {
         if categories.isEmpty, let cached: [ActivityCategory] = DiskCache.read("categories", person: person) {
             categories = cached
         }
+        let healthPerson = HealthSync.syncPersonId() == person
+        if healthPerson, healthWorkouts.isEmpty,
+           let cached: [HealthWorkout] = DiskCache.read("health-workouts", person: person) {
+            healthWorkouts = cached
+        }
         rebuild()
 
         var failure: String?
@@ -457,6 +490,11 @@ struct CalendarView: View {
         do { entries = try await APIClient.shared.calendarEntries(person: person) } catch { failure = error.localizedDescription }
         do { notes = try await APIClient.shared.calendarNotes(person: person) } catch { failure = error.localizedDescription }
         do { workouts = try await APIClient.shared.workouts(person: person) } catch { failure = error.localizedDescription }
+        if healthPerson {
+            if let list = try? await APIClient.shared.healthWorkouts(person: person) { healthWorkouts = list }
+        } else {
+            healthWorkouts = []
+        }
         rebuild()
         if let failure, !Task.isCancelled, items.isEmpty {
             error = failure

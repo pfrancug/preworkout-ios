@@ -6,6 +6,8 @@ struct PreferencesView: View {
     @Environment(LiveStore.self) private var live
     @AppStorage(AppSettings.batterySaverKey) private var batterySaver = true
     @AppStorage(AppSettings.keepScreenOnKey) private var keepScreenOn = true
+    @AppStorage(AppSettings.healthPriorityKey) private var healthPriority: HealthPriority = .keepBoth
+    @State private var healthSync = HealthSync.shared
 
     var body: some View {
         @Bindable var store = live
@@ -60,9 +62,46 @@ struct PreferencesView: View {
                 Text("Ekran zostaje włączony, dopóki trening trwa i aplikacja jest na pierwszym planie.")
             }
             .onChange(of: keepScreenOn) { _, _ in live.refreshIdleTimer() }
+
+            if HealthSync.isAvailable {
+                healthSection
+            }
         }
         .navigationTitle("Preferencje")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var healthSection: some View {
+        Section {
+            Picker("Pierwszeństwo danych", selection: $healthPriority) {
+                ForEach(HealthPriority.allCases) { priority in
+                    Text(verbatim: priority.title).tag(priority)
+                }
+            }
+            Button {
+                Task { await healthSync.sync(reason: "manual") }
+            } label: {
+                HStack {
+                    Text("Synchronizuj teraz")
+                    Spacer()
+                    if healthSync.busy {
+                        ProgressView()
+                    } else if let last = healthSync.lastSync {
+                        Text(verbatim: last.formatted(date: .abbreviated, time: .shortened))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .disabled(healthSync.busy || !healthSync.isConnected)
+        } header: {
+            Text("Apple Health")
+        } footer: {
+            Text("Gdy waga, kalorie lub makro w PreWorkout i Health różnią się tego samego dnia: Health – wartości z Health nadpisują PreWorkout. PreWorkout – PreWorkout zastępuje lub usuwa własne wpisy w Health. Zachowaj oba – zapisujemy obie wartości, a dzień dostaje ikonę konfliktu. Wpisów innych aplikacji w Health nie możemy zmienić ani usunąć.")
+        }
+        .onChange(of: healthPriority) { _, _ in
+            Task { await healthSync.sync(reason: "priority") }
+        }
     }
 
     private func restPresets(including current: Int) -> [Int] {
