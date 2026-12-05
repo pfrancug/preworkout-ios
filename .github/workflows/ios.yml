@@ -307,12 +307,18 @@ jobs:
 
 
       - name: Upload dSYMs to Sentry
+        continue-on-error: true
         env:
           SENTRY_ORG: piotr-francug
           SENTRY_PROJECT: preworkout-ios
         run: |
           curl -sL https://sentry.io/get-cli/ | bash
-          sentry-cli debug-files upload "$RUNNER_TEMP/PreWorkout.xcarchive"
+          # Sentry CLI v4 installs as `sentry` and drops the `sentry-cli` name.
+          if command -v sentry-cli >/dev/null 2>&1; then
+            sentry-cli debug-files upload "$RUNNER_TEMP/PreWorkout.xcarchive"
+          else
+            sentry debug-files upload "$RUNNER_TEMP/PreWorkout.xcarchive"
+          fi
 
       - name: Export and upload to TestFlight
         run: |
