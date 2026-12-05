@@ -37,7 +37,7 @@ enum Changelog {
     }
 
     static let entries: [ChangelogEntry] = [
-        ChangelogEntry(version: "0.1.18", date: "2026-12-05", items: [
+        ChangelogEntry(version: "0.1.19", date: "2026-12-05", items: [
             .big("house", "Aplikacja otwiera się na zakładce Dziś: kalorie i makro względem celu, kroki, trend wagi, ostatni trening i heatmapa 12 tygodni. Na dole jest przycisk Zacznij trening",
                  "The app opens on the Today tab: calories and macros against your goal, steps, weight trend, last workout and a 12-week heatmap. The Start workout button is at the bottom"),
             .big("heart", "Synchronizacja z Apple Health w obie strony: waga, kalorie, makro, kroki i treningi. Działa automatycznie po otwarciu i w tle",
