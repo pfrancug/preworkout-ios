@@ -1,0 +1,9 @@
+Today tab: after a cold start the app should open on Today (Dziś), not on Start workout. Check calories and macros against your goal (ring and bars), today's steps with a small hourly chart, the 7-day weight trend (latest value and change), the last workout card, and the 12-week heatmap. The Start workout button at the bottom should start a live session and switch the first tab to the live view (labelled Live, with a red dot). If a session is already running, the button should say Back to workout. Repeat a workout should still open the previous start screen (orb, rest length, repeat a past workout).
+
+Apple Health: connect Health if you have not already, and accept the new permission types (nutrition, steps, workouts). After you open the app, weight, calories, macros, steps and workouts should sync both ways automatically. PreWorkout workouts should appear in the Health app with duration only (no calories). Workouts recorded by other apps should appear in history and on the calendar.
+
+Data source priority: in Settings → Preferences, switch between Health, PreWorkout and Keep both. With Keep both, a day where weight or nutrition differs should show a conflict icon. With PreWorkout, only our own entries in Health should be replaced or deleted — entries from other apps must stay. The footnote should say we cannot change other apps' samples.
+
+Steps: open Body → Activity → Steps, or tap the steps card on Today. The Day view should show hourly bars like the Health app, plus a 7-day average. Week and Month should show daily bars and an average.
+
+Sharing: there should be no Share workout button on the workout summary or on a past workout in history.

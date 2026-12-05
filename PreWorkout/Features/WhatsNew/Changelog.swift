@@ -37,9 +37,23 @@ enum Changelog {
     }
 
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "0.1.17", date: "2026-12-05", items: [
+            .big("house", "Aplikacja otwiera się na zakładce Dziś: kalorie i makro względem celu, kroki, trend wagi, ostatni trening i heatmapa 12 tygodni. Na dole jest przycisk Zacznij trening",
+                 "The app opens on the Today tab: calories and macros against your goal, steps, weight trend, last workout and a 12-week heatmap. The Start workout button is at the bottom"),
+            .big("heart", "Synchronizacja z Apple Health w obie strony: waga, kalorie, makro, kroki i treningi. Działa automatycznie po otwarciu i w tle",
+                 "Two-way Apple Health sync: weight, calories, macros, steps and workouts. It runs automatically when you open the app and in the background"),
+            .big("arrow.left.arrow.right", "W Preferencjach wybierzesz, które źródło ma pierwszeństwo: Health, PreWorkout albo Zachowaj oba. Przy Zachowaj oba dzień z różnicą dostaje ikonę konfliktu",
+                 "In Preferences you can choose which source wins: Health, PreWorkout or Keep both. With Keep both, a day with different values gets a conflict icon"),
+            .small("figure.walk", "Kroki mają wykres godzinowy jak w aplikacji Health, plus widoki tygodnia i miesiąca ze średnią",
+                   "Steps have an hourly chart like the Health app, plus week and month views with an average"),
+            .small("dumbbell", "Treningi z Health pojawiają się w historii i kalendarzu. Nasze treningi idą do Health z samym czasem, bez kalorii",
+                   "Health workouts show up in history and the calendar. Our workouts go to Health with duration only, no calories"),
+            .small("play.circle", "Zakładka Na żywo zniknęła z paska. Trening na żywo otwiera się w pierwszej zakładce, a przycisk zmienia się na Wróć do treningu",
+                   "The Live tab is gone from the tab bar. A live workout opens in the first tab, and the button changes to Back to workout"),
+            .small("square.and.arrow.up", "Udostępnianie kart treningu zostało usunięte",
+                   "Workout share cards have been removed"),
+        ]),
         ChangelogEntry(version: "0.1.16", date: "2026-12-03", items: [
-            .big("square.and.arrow.up", "Po treningu możesz udostępnić kartę: mapę mięśni, serię tygodni z heatmapą albo same czas i objętość. To samo jest przy starych treningach",
-                 "After a workout you can share a card: a muscle map, a weekly streak with a heatmap, or just time and volume. The same option is on past workouts"),
             .big("gearshape", "Profil to Twoje dane, cele i konto. Ustawienia dzielą się na Preferencje (trening, język, bateria) i Ogólne (konto, Health, informacje)",
                  "Profile is your data, goals and account. Settings split into Preferences (workout, language, battery) and General (account, Health, about)"),
             .big("flame", "W zakładce Ciało widać kalorie, białko, węglowodany i tłuszcze z dziennika, razem z celem dnia",
