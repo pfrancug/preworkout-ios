@@ -1,0 +1,64 @@
+name: Release
+
+# Tag-driven GitHub Release: pushing a vX.Y.Z tag publishes a GitHub
+# Release whose notes are the matching CHANGELOG.md section. No assets.
+# The iOS/TestFlight build for the same tag still runs in ios.yml.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          tag = os.environ["TAG"]
+          version = tag[1:] if tag.startswith("v") else tag
+          out = "release-notes.md"
+
+          try:
+              text = open("CHANGELOG.md", encoding="utf-8").read()
+          except FileNotFoundError:
+              text = ""
+
+          pattern = re.compile(
+              r"^## \[" + re.escape(version) + r"\][^\n]*\n(.*?)(?=^## \[|\Z)",
+              re.MULTILINE | re.DOTALL,
+          )
+          match = pattern.search(text)
+          if match and match.group(1).strip():
+              notes = match.group(1).strip() + "\n"
+          else:
+              # Fallback generated notes when CHANGELOG.md has no section
+              # for this tag yet.
+              notes = f"PreWorkout iOS {tag}\n"
+              print(f"No CHANGELOG.md section for {tag}; using generated notes.", file=sys.stderr)
+
+          open(out, "w", encoding="utf-8").write(notes)
+          print(f"Wrote {out} for {tag} ({len(notes)} chars)")
+          PY
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: >
+          gh release create "$TAG"
+          --title "PreWorkout iOS $TAG"
+          --notes-file release-notes.md
+          --verify-tag

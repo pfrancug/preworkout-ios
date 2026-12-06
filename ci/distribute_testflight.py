@@ -243,7 +243,7 @@ def submit_review(tok: str, build_id: str) -> bool:
 
 def resolve_notes(version: str) -> str | None:
     explicit = os.environ.get("NOTES_FILE", "").strip()
-    path = Path(explicit) if explicit else Path(f"ci/what-to-test-{version}.txt")
+    path = Path(explicit) if explicit else Path(f"docs/release-notes/what-to-test-{version}.txt")
     if path.is_file():
         notes = path.read_text(encoding="utf-8").strip()
         if not notes:

@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       notes_file:
-        description: Path to the English notes file (empty = ci/what-to-test-<version>.txt)
+        description: Path to the English notes file (empty = docs/release-notes/what-to-test-<version>.txt)
         required: false
         type: string
         default: ""

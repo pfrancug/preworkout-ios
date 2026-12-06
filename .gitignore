@@ -24,4 +24,8 @@ xcuserdata/
 __pycache__/
 
 # Local notes (never commit)
-docs/
+docs/*
+!docs/release-notes/
+docs/release-notes/*
+!docs/release-notes/what-to-test-*.txt
+.agents/
