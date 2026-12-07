@@ -83,13 +83,24 @@ final class ExerciseStore {
         persistCollectionsSoon()
     }
 
+    /// Person whose server-stored collections the picker applies and saves:
+    /// the active person (the web `SettingsContext` saves for
+    /// `activePersonId` too), falling back to the Health sync person only
+    /// before bootstrap has persisted an active person. The defaults key is
+    /// `AppState.activePersonKey` (`preworkout.activePersonId`).
+    private var collectionsPersonId: String? {
+        let active = UserDefaults.standard.string(forKey: "preworkout.activePersonId") ?? ""
+        if !active.isEmpty { return active }
+        return HealthSync.syncPersonId()
+    }
+
     /// Applies the server-stored collections once per load (per person), unless
     /// a local toggle landed while the settings were being fetched.
     private func applyServerCollections() async {
-        guard let person = HealthSync.syncPersonId(), collectionsAppliedPerson != person else { return }
+        guard let person = collectionsPersonId, collectionsAppliedPerson != person else { return }
         let before = hiddenDatasets
         guard let settings = try? await api.settings(person: person) else { return }
-        guard hiddenDatasets == before else { return }
+        guard hiddenDatasets == before, collectionsPersonId == person else { return }
         let known = Set(datasets.map(\.dataset.key))
         hiddenDatasets = ExerciseCollections.hiddenDatasets(
             serverCollections: settings.exerciseCollections,
@@ -117,7 +128,7 @@ final class ExerciseStore {
         // No signed-in person to save for: keep the local toggle state (it
         // lives in UserDefaults) but surface that it was not saved instead of
         // returning silently. The next successful persist clears the error.
-        guard let person = HealthSync.syncPersonId() else {
+        guard let person = collectionsPersonId else {
             error = String(localized: "A change was not saved")
             return
         }
