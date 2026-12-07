@@ -36,7 +36,7 @@ final class LiveStore {
     /// Exercise name lookup (set by the app from the exercise library).
     @ObservationIgnored var exerciseName: @MainActor (String) -> String = { $0 }
 
-    private enum Keys {
+    enum Keys {
         static let defaultRest = "preworkout.live.defaultRest"
         static let haptics = "preworkout.live.haptics"
         static let sound = "preworkout.live.sound"
@@ -59,10 +59,6 @@ final class LiveStore {
     /// `afterChange`, sends only on snapshot-content changes; guarded
     /// activation (no-op in previews/tests, unsupported, or unpaired).
     @ObservationIgnored private let watchSessionSender = WatchSessionSender()
-    /// Serial background queue for session persistence (S7): writes run in
-    /// submission order off the main actor, so a newer snapshot is never
-    /// overtaken by an older one. `deleteAllLocalSessions` waits on it too.
-    private static let writeQueue = DispatchQueue(label: "preworkout.live.write")
 
     init() {
         let d = UserDefaults.standard
@@ -83,63 +79,6 @@ final class LiveStore {
         }
     }
 
-    // MARK: Timer mode
-
-    func timerMode(for exerciseId: String) -> TimedSetMode {
-        if let raw = UserDefaults.standard.string(forKey: Keys.timerMode + exerciseId),
-           let mode = TimedSetMode(rawValue: raw) {
-            return mode
-        }
-        return defaultTimerMode
-    }
-
-    func setTimerMode(_ mode: TimedSetMode, for exerciseId: String) {
-        UserDefaults.standard.set(mode.rawValue, forKey: Keys.timerMode + exerciseId)
-        if mode == .countdown { prepareCountdownNotifications() }
-    }
-
-    func savedCountdownTarget(for exerciseId: String) -> Double? {
-        guard UserDefaults.standard.object(forKey: Keys.countdownTarget + exerciseId) != nil else { return nil }
-        let value = UserDefaults.standard.double(forKey: Keys.countdownTarget + exerciseId)
-        guard Limits.durationSeconds.contains(value), value >= 1 else { return nil }
-        return value
-    }
-
-    func setCountdownTarget(_ seconds: Double, for exerciseId: String) {
-        UserDefaults.standard.set(Limits.durationSeconds.clamp(max(1, seconds)), forKey: Keys.countdownTarget + exerciseId)
-    }
-
-    /// Remembered goal first, then the previous set, plan hold target, pending value, seed.
-    func countdownPrefill(for e: LiveExercise, field: LiveSession.TimerField) -> Double {
-        if let saved = savedCountdownTarget(for: e.item.exerciseId) { return saved }
-        if let last = e.item.sets.last {
-            if field == .hold, let value = last.holdSeconds, value >= 1 {
-                return Limits.durationSeconds.clamp(value)
-            }
-            if field == .duration, let value = last.durationSeconds, value >= 1 {
-                return Limits.durationSeconds.clamp(Double(value))
-            }
-        }
-        if field == .hold, let target = e.target?["targetHoldMax"] ?? e.target?["targetHoldMin"], target >= 1 {
-            return Limits.durationSeconds.clamp(target)
-        }
-        if field == .hold, let pending = e.pending.holdSeconds, pending >= 1 {
-            return Limits.durationSeconds.clamp(pending)
-        }
-        if field == .duration, let pending = e.pending.durationSeconds, pending >= 1 {
-            return Limits.durationSeconds.clamp(Double(pending))
-        }
-        return field == .hold ? SetField.hold.seed : SetField.duration.seed
-    }
-
-    /// Prompt once, the first time the user picks or starts a countdown.
-    /// Denial is fine: in-app sound still plays in the foreground.
-    func prepareCountdownNotifications() {
-        guard UserDefaults.standard.object(forKey: Keys.askedNotifications) == nil else { return }
-        UserDefaults.standard.set(true, forKey: Keys.askedNotifications)
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
-    }
-
     // MARK: Lifecycle
 
     /// Loads the session of `person` from local storage only. The live draft
@@ -147,7 +86,7 @@ final class LiveStore {
     func load(person: String) async {
         if personId != person {
             personId = person
-            session = Self.read(person)
+            session = LiveStoreStorage.read(person)
             afterChange(save: false)
         }
     }
@@ -246,12 +185,7 @@ final class LiveStore {
     }
 
     static func deleteAllLocalSessions() {
-        // Wait for queued background writes first, then remove: a pending
-        // save must not recreate the directory after account deletion.
-        Self.writeQueue.sync {
-            guard let dir = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else { return }
-            try? FileManager.default.removeItem(at: dir.appendingPathComponent("live", isDirectory: true))
-        }
+        LiveStoreStorage.deleteAll()
     }
 
     // MARK: Feedback
@@ -276,7 +210,7 @@ final class LiveStore {
             // Encode + write on the serial background queue (S7), with the
             // snapshot taken now so later changes cannot leak into this write.
             let snapshot = session
-            Self.writeQueue.async { Self.write(snapshot, person: personId) }
+            LiveStoreStorage.writeQueue.async { LiveStoreStorage.write(snapshot, person: personId) }
         }
         updateTicker()
         updateIdleTimer()
@@ -451,81 +385,7 @@ final class LiveStore {
             : exerciseName(e.item.exerciseId)
     }
 
-    /// Name for the Live Activity: shortened only at exercise/word boundaries
-    /// (never mid-word), with an ellipsis when whole steps no longer fit.
-    private func activityName(of e: LiveExercise) -> String {
-        let full = name(of: e)
-        let limit = 48
-        guard full.count > limit else { return full }
-        var result = ""
-        for step in full.components(separatedBy: " → ") {
-            let next = result.isEmpty ? step : result + " → " + step
-            if next.count <= limit { result = next } else { break }
-        }
-        if result.isEmpty {
-            for word in full.split(separator: " ", omittingEmptySubsequences: true) {
-                let next = result.isEmpty ? String(word) : result + " " + word
-                if next.count <= limit { result = next } else { break }
-            }
-        }
-        guard !result.isEmpty, result.count < full.count else { return full }
-        return result + "…"
-    }
-
     // MARK: Live Activity
-
-    private func content(_ s: LiveSession) -> WorkoutActivityAttributes.ContentState {
-        let now = LiveSession.nowMs
-        let date = { (ms: Double) in Date(timeIntervalSince1970: ms / 1000) }
-        var restEnd: Date?
-        var restPaused: Int?
-        if let r = s.rest {
-            if let p = r.pausedRemaining { restPaused = p.safeSeconds }
-            else { restEnd = date(r.startedAt + r.durationSec * 1000) }
-        }
-        var exercise = String(localized: "No exercises")
-        var detail = ""
-        let shown = s.setTimerExercise ?? s.currentExercise
-        if let e = shown {
-            exercise = activityName(of: e)
-            if e.item.isSession {
-                detail = String(localized: "Session")
-            } else {
-                let n = e.item.sets.count + 1
-                let total = max(e.plannedSets, n)
-                detail = String(localized: "Set \(n) of \(total)")
-            }
-        }
-        var setStopwatchStart: Date?
-        var setCountdownEnd: Date?
-        var setOvertimeStart: Date?
-        var setPausedSeconds: Int?
-        if let t = s.setTimer {
-            if s.isPaused || t.pausedElapsed != nil {
-                setPausedSeconds = t.displaySeconds(now).safeInt
-            } else if t.countsDown, let end = t.endDate() {
-                if t.isOvertime(now) {
-                    setOvertimeStart = end
-                } else {
-                    setCountdownEnd = end
-                }
-            } else {
-                setStopwatchStart = date(t.startedAt)
-            }
-        }
-        return .init(
-            clockStart: date(s.startedAt + s.pausedMs),
-            pausedElapsed: s.isPaused ? (s.elapsedMs(now) / 1000).safeInt : nil,
-            restEnd: restEnd,
-            restPausedRemaining: restPaused,
-            exercise: exercise,
-            detail: detail,
-            setStopwatchStart: setStopwatchStart,
-            setCountdownEnd: setCountdownEnd,
-            setOvertimeStart: setOvertimeStart,
-            setPausedSeconds: setPausedSeconds
-        )
-    }
 
     private func updateActivity() {
         // Chain onto the previous update (N11): tasks used to run freely and
@@ -551,7 +411,9 @@ final class LiveStore {
             }
             return
         }
-        let state = content(s)
+        let state = LiveActivityContentBuilder.content(s, activityName: {
+            LiveActivityContentBuilder.shortened(name(of: $0))
+        })
         guard state != lastContent else { return }
         lastContent = state
         if let current = activity, current.activityState == .active || current.activityState == .stale {
@@ -569,32 +431,5 @@ final class LiveStore {
             content: ActivityContent(state: state, staleDate: nil),
             pushType: nil
         )
-    }
-
-    // MARK: Storage
-
-    // Storage runs on the background write queue (see afterChange), so these
-    // helpers are nonisolated: they touch only FileManager and local
-    // encoder/decoder instances, never actor-isolated state.
-    nonisolated private static func url(_ person: String) -> URL? {
-        guard let dir = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true) else { return nil }
-        let folder = dir.appendingPathComponent("live", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let safe = person.replacingOccurrences(of: "/", with: "_")
-        return folder.appendingPathComponent("\(safe).json")
-    }
-
-    nonisolated private static func read(_ person: String) -> LiveSession? {
-        guard let url = url(person), let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(LiveSession.self, from: data)
-    }
-
-    nonisolated private static func write(_ session: LiveSession?, person: String) {
-        guard let url = url(person) else { return }
-        if let session, let data = try? JSONEncoder().encode(session) {
-            try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        } else {
-            try? FileManager.default.removeItem(at: url)
-        }
     }
 }
