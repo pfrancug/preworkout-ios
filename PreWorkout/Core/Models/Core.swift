@@ -36,6 +36,9 @@ struct UserSettings: Codable, Equatable {
     var activity: Double? = nil
     /// Current calculator weight (kg) as text, or empty.
     var weight: String = ""
+    /// Exercise collections (datasets) selected in exercise pickers, server
+    /// tokens; nil = field absent (keep stored selection), [] = all enabled.
+    var exerciseCollections: [String]? = nil
 
     var displayName: String {
         let parts = [name, lastName].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -43,10 +46,10 @@ struct UserSettings: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, lastName, age, birthDate, height, sex, avatarUrl, activity, weight
+        case name, lastName, age, birthDate, height, sex, avatarUrl, activity, weight, exerciseCollections
     }
 
-    init(name: String, lastName: String = "", age: String, birthDate: String? = nil, height: String, sex: String, avatarUrl: String? = nil, activity: Double? = nil, weight: String = "") {
+    init(name: String, lastName: String = "", age: String, birthDate: String? = nil, height: String, sex: String, avatarUrl: String? = nil, activity: Double? = nil, weight: String = "", exerciseCollections: [String]? = nil) {
         self.name = name
         self.lastName = lastName
         self.age = age
@@ -56,6 +59,7 @@ struct UserSettings: Codable, Equatable {
         self.avatarUrl = avatarUrl
         self.activity = activity
         self.weight = weight
+        self.exerciseCollections = exerciseCollections
     }
 
     init(from decoder: Decoder) throws {
@@ -69,6 +73,7 @@ struct UserSettings: Codable, Equatable {
         avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl)
         activity = c.lenientDouble(.activity, NumericLimit(min: 1, max: 2))
         weight = Limits.cleanWeight(try c.decodeIfPresent(String.self, forKey: .weight) ?? "")
+        exerciseCollections = try c.decodeIfPresent([String].self, forKey: .exerciseCollections)
     }
 
     /// `birthDate` is always sent (null clears it): the server then knows this is a new client
@@ -84,6 +89,8 @@ struct UserSettings: Codable, Equatable {
         try c.encodeIfPresent(avatarUrl, forKey: .avatarUrl)
         try c.encodeIfPresent(activity, forKey: .activity)
         try c.encode(weight, forKey: .weight)
+        // Omitted when nil: the server then keeps the stored selection.
+        try c.encodeIfPresent(exerciseCollections, forKey: .exerciseCollections)
     }
 }
 

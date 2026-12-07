@@ -5456,6 +5456,22 @@
         }
       }
     },
+    "Matches are hidden by your current settings. Check dataset and hidden-exercise settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matches are hidden by your current settings. Check dataset and hidden-exercise settings."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasujące ćwiczenia są ukryte w obecnych ustawieniach. Sprawdź ustawienia zbiorów i ukrytych ćwiczeń."
+          }
+        }
+      }
+    },
     "Maximum": {
       "localizations": {
         "en": {
@@ -5964,6 +5980,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Brak celu"
+          }
+        }
+      }
+    },
+    "No matching exercises": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching exercises"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak pasujących ćwiczeń"
           }
         }
       }
@@ -7928,6 +7960,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Część zbiorów jest wyłączona. Zmień"
+          }
+        }
+      }
+    },
+    "Some datasets are off. Turn them on in Exercises (Exercise datasets).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some datasets are off. Turn them on in Exercises (Exercise datasets)."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Część zbiorów jest wyłączona. Włącz je w zakładce Ćwiczenia (Zbiory ćwiczeń)."
           }
         }
       }

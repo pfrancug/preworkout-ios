@@ -55,7 +55,18 @@ struct ExercisePickerView<Placement: View>: View {
             .overlay {
                 if store.isLoading && store.all.isEmpty {
                     ProgressView()
-                } else if !query.isEmpty, !searching, visible.isEmpty {
+                } else if emptyState == .emptyQueryDatasetsOff {
+                    // Copy only: never present another sheet from the picker
+                    // (stacked-sheet crash history, see header comment).
+                    ContentUnavailableView("No exercises", systemImage: "square.stack.3d.up.slash",
+                                           description: Text("Some datasets are off. Turn them on in Exercises (Exercise datasets)."))
+                } else if emptyState == .queryFilteredOff {
+                    ContentUnavailableView("No matching exercises", systemImage: "eye.slash",
+                                           description: Text("Matches are hidden by your current settings. Check dataset and hidden-exercise settings."))
+                } else if emptyState == .emptyLibrary {
+                    ContentUnavailableView("No exercises", systemImage: "figure.strengthtraining.traditional",
+                                           description: Text("Change the filters or add a custom exercise."))
+                } else if emptyState == .noSearchHits {
                     ContentUnavailableView.search(text: query)
                 }
             }
@@ -91,6 +102,29 @@ struct ExercisePickerView<Placement: View>: View {
         }
         var seen = Set<String>()
         return list.filter { seen.insert($0.id).inserted && !(excludeHidden && store.isHidden($0.id)) }
+    }
+
+    /// Empty-state classification for the overlay (see `ExercisePickerEmptyState`).
+    private var emptyState: ExercisePickerEmptyState {
+        ExercisePickerEmptyState.classify(
+            queryIsEmpty: query.trimmingCharacters(in: .whitespaces).isEmpty,
+            searching: searching,
+            loaded: store.loaded,
+            rawHitCount: rawHitCount,
+            visibleHitCount: visible.count
+        )
+    }
+
+    /// Candidates before dataset / hidden filtering. Empty query: the
+    /// non-archived exercises that are not excluded as hidden, so a zero
+    /// visible count with raw hits left means datasets hide everything.
+    /// Query: the deduplicated search hits before `store.isEnabled` and the
+    /// hidden exclusion in `visible`.
+    private var rawHitCount: Int {
+        if query.trimmingCharacters(in: .whitespaces).isEmpty {
+            return store.all.filter { !$0.archived && !(excludeHidden && store.isHidden($0.id)) }.count
+        }
+        return Set((results ?? localMatches).map(\.id)).count
     }
 
     private var localMatches: [Exercise] {
@@ -132,21 +166,30 @@ struct ExercisePickerView<Placement: View>: View {
             guard !Task.isCancelled else { return }
             var seen = Set<String>()
             results = refs.compactMap { store.byId[$0.id] }.filter { seen.insert($0.id).inserted }
+            searching = false
             reportEmptySearchIfNeeded(query: q)
         } catch {
             // Offline / failed search: fall back to local matching.
             if !Task.isCancelled {
                 results = nil
+                searching = false
                 reportEmptySearchIfNeeded(query: q)
             }
         }
     }
 
-    /// Fires once per settled zero-result query. `query` is the normalized
-    /// search text (not personal data) so missing exercises can be found.
+    /// Fires once per settled truly-empty query (zero raw hits, see
+    /// `ExercisePickerEmptyState.shouldReportNoResults`). Hits that exist but
+    /// are filtered off (datasets off / hidden exercises) are not missing
+    /// exercises and never fire. `query` is the normalized search text (not
+    /// personal data) so missing exercises can be found.
     private func reportEmptySearchIfNeeded(query: String) {
         let normalized = Analytics.normalizedSearchQuery(query)
-        guard visible.isEmpty, reportedEmptyQuery != normalized else { return }
+        guard ExercisePickerEmptyState.shouldReportNoResults(
+            searching: searching,
+            rawHitCount: rawHitCount,
+            visibleHitCount: visible.count
+        ), reportedEmptyQuery != normalized else { return }
         reportedEmptyQuery = normalized
         Analytics.send("ExerciseSearch.noResults", [
             "query": normalized,

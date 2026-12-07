@@ -162,6 +162,9 @@ struct ExerciseDatasetsView: View {
     var body: some View {
         NavigationStack {
             List {
+                if let error = store.error {
+                    Section { ErrorText(message: error) }
+                }
                 Section {
                     ForEach(store.datasets) { item in
                         Toggle(isOn: Binding(

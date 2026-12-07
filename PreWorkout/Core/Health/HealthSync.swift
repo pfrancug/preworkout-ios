@@ -34,7 +34,6 @@ final class HealthSync {
     private static let nutritionWindowDays = 120
     private static let workoutWindowDays = 365
     private static let stepsBackfillDays = 365
-    private static let retryDelays: [UInt64] = [400_000_000, 800_000_000, 1_600_000_000]
 
     private static let bodyMass = HKQuantityType(.bodyMass)
     private static let steps = HKQuantityType(.stepCount)
@@ -679,8 +678,8 @@ final class HealthSync {
                 throw error
             } catch {
                 lastError = error
-                if !HealthWeightSync.isTransient(error) { throw error }
-                if attempt < 3 { try await Task.sleep(nanoseconds: Self.retryDelays[attempt - 1]) }
+                if !HealthRetry.isTransient(error) { throw error }
+                if attempt < 3 { try await Task.sleep(nanoseconds: HealthRetry.delaysNanoseconds[attempt - 1]) }
             }
         }
         throw lastError ?? CancellationError()
@@ -730,14 +729,10 @@ enum HealthImportLedger {
     }
 
     static func load(person: String) -> [String: NutritionValues] {
-        guard let data = UserDefaults.standard.data(forKey: key(person)),
-              let value = try? JSONDecoder().decode([String: NutritionValues].self, from: data) else { return [:] }
-        return value
+        HealthDefaultsJSON.load([String: NutritionValues].self, key: key(person)) ?? [:]
     }
 
     static func save(_ value: [String: NutritionValues], person: String) {
-        if let data = try? JSONEncoder().encode(value) {
-            UserDefaults.standard.set(data, forKey: key(person))
-        }
+        HealthDefaultsJSON.save(value, key: key(person))
     }
 }

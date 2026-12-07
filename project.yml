@@ -7,7 +7,7 @@ options:
     iOS: "17.0"
     # watchOS 10 pairs with iOS 17 (plan proposal, confirm on a Mac).
     watchOS: "10.0"
-  developmentLanguage: pl
+  developmentLanguage: en
   createIntermediateGroups: true
   groupSortPosition: top
 

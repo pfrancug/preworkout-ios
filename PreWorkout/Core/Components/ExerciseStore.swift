@@ -25,11 +25,18 @@ final class ExerciseStore {
     private static let hiddenKey = "preworkout.exercises.hiddenDatasets"
     private static let hiddenIdsKey = "preworkout.exercises.hiddenIds"
     private let api: APIClient
+    /// Person whose server-stored collections were already applied (once per load).
+    private var collectionsAppliedPerson: String?
+    /// Serialized persist chain for dataset toggles.
+    private var collectionsPersistTail: Task<Void, Never>?
+    /// Local hidden set last known to match the server (revert target on refusal).
+    private var lastPersistedHidden: Set<String> = []
 
     init(api: APIClient = .shared) {
         self.api = api
         hiddenDatasets = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenKey) ?? [])
         hiddenIds = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenIdsKey) ?? [])
+        lastPersistedHidden = hiddenDatasets
     }
 
     // MARK: Hidden exercises
@@ -73,6 +80,59 @@ final class ExerciseStore {
 
     func setDataset(_ key: String, enabled: Bool) {
         if enabled { hiddenDatasets.remove(key) } else { hiddenDatasets.insert(key) }
+        persistCollectionsSoon()
+    }
+
+    /// Applies the server-stored collections once per load (per person), unless
+    /// a local toggle landed while the settings were being fetched.
+    private func applyServerCollections() async {
+        guard let person = HealthSync.syncPersonId(), collectionsAppliedPerson != person else { return }
+        let before = hiddenDatasets
+        guard let settings = try? await api.settings(person: person) else { return }
+        guard hiddenDatasets == before else { return }
+        let known = Set(datasets.map(\.dataset.key))
+        hiddenDatasets = ExerciseCollections.hiddenDatasets(
+            serverCollections: settings.exerciseCollections,
+            knownKeys: known,
+            currentHidden: before
+        )
+        lastPersistedHidden = hiddenDatasets
+        collectionsAppliedPerson = person
+    }
+
+    /// Persists the selected collections through the settings API
+    /// (load-modify-save, preserving every other field), serialized so rapid
+    /// toggles cannot overtake each other. Offline saves queue in the outbox
+    /// kind `.profile` via `saveSettings` and do not throw; a throw is a real
+    /// refusal, so the local state reverts (unless a newer toggle landed).
+    private func persistCollectionsSoon() {
+        let previous = collectionsPersistTail
+        collectionsPersistTail = Task { [weak self] in
+            _ = await previous?.value
+            await self?.persistCollectionsNow()
+        }
+    }
+
+    private func persistCollectionsNow() async {
+        // No signed-in person to save for: keep the local toggle state (it
+        // lives in UserDefaults) but surface that it was not saved instead of
+        // returning silently. The next successful persist clears the error.
+        guard let person = HealthSync.syncPersonId() else {
+            error = String(localized: "A change was not saved")
+            return
+        }
+        let stateAtStart = hiddenDatasets
+        do {
+            var settings = try await api.settings(person: person)
+            settings.exerciseCollections = ExerciseCollections.serverCollections(hiddenDatasets: stateAtStart)
+            try await api.saveSettings(settings, person: person)
+            lastPersistedHidden = stateAtStart
+            collectionsAppliedPerson = person
+            error = nil
+        } catch {
+            if hiddenDatasets == stateAtStart { hiddenDatasets = lastPersistedHidden }
+            self.error = error.localizedDescription
+        }
     }
 
     func loadIfNeeded() async {
@@ -96,6 +156,7 @@ final class ExerciseStore {
             error = nil
             loaded = true
             await loadHidden()
+            await applyServerCollections()
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
@@ -120,6 +181,8 @@ final class ExerciseStore {
         if clearPreferences {
             hiddenDatasets = []
         }
+        collectionsAppliedPerson = nil
+        lastPersistedHidden = hiddenDatasets
     }
 
     private func set(_ list: [Exercise]) {

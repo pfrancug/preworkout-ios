@@ -90,15 +90,11 @@ private enum KnownWeightStore {
     }
 
     static func load(person: String) -> [String: KnownWeightSample] {
-        guard let data = UserDefaults.standard.data(forKey: key(person)),
-              let value = try? JSONDecoder().decode([String: KnownWeightSample].self, from: data) else { return [:] }
-        return value
+        HealthDefaultsJSON.load([String: KnownWeightSample].self, key: key(person)) ?? [:]
     }
 
     static func save(_ value: [String: KnownWeightSample], person: String) {
-        if let data = try? JSONEncoder().encode(value) {
-            UserDefaults.standard.set(data, forKey: key(person))
-        }
+        HealthDefaultsJSON.save(value, key: key(person))
     }
 }
 
@@ -119,7 +115,6 @@ final class HealthWeightSync {
     private static let batchSize = 100
     /// Page size of the anchored drain below (same as in `HealthSync`).
     private static let anchorBatchLimit = 500
-    private static let retryDelays: [UInt64] = [400_000_000, 800_000_000, 1_600_000_000]
 
     private let store = HKHealthStore()
     private var inFlight: Task<[DiaryRow], Never>?
@@ -634,9 +629,9 @@ final class HealthWeightSync {
                 throw error
             } catch {
                 lastError = error
-                if !Self.isTransient(error) { throw error }
+                if !HealthRetry.isTransient(error) { throw error }
                 if attempt < 3 {
-                    try await Task.sleep(nanoseconds: Self.retryDelays[attempt - 1])
+                    try await Task.sleep(nanoseconds: HealthRetry.delaysNanoseconds[attempt - 1])
                 }
             }
         }
@@ -646,48 +641,4 @@ final class HealthWeightSync {
         throw lastError!
     }
 
-    /// Network drops from backgrounding, timeouts, and a locked Turso write (503 / SQLITE_BUSY).
-    static func isTransient(_ error: Error) -> Bool {
-        if let url = error as? URLError {
-            switch url.code {
-            case .networkConnectionLost, .timedOut, .notConnectedToInternet,
-                 .dataNotAllowed, .internationalRoamingOff, .callIsActive,
-                 .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
-                return true
-            default:
-                break
-            }
-        }
-        let ns = error as NSError
-        if ns.domain == NSURLErrorDomain {
-            switch ns.code {
-            case NSURLErrorNetworkConnectionLost,
-                 NSURLErrorTimedOut,
-                 NSURLErrorNotConnectedToInternet,
-                 NSURLErrorDataNotAllowed,
-                 NSURLErrorInternationalRoamingOff,
-                 NSURLErrorCallIsActive,
-                 NSURLErrorCannotFindHost,
-                 NSURLErrorCannotConnectToHost,
-                 NSURLErrorDNSLookupFailed:
-                return true
-            default:
-                break
-            }
-        }
-        if case APIError.http(let status, let message) = error {
-            if status == 503 || status == 429 || status == 408 || status == 425 {
-                return true
-            }
-            if status >= 500 {
-                let lower = message.lowercased()
-                if lower.contains("sqlite_busy")
-                    || lower.contains("database is locked")
-                    || lower.contains("hrana stream") {
-                    return true
-                }
-            }
-        }
-        return false
-    }
 }

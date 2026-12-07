@@ -55,6 +55,10 @@ final class LiveStore {
     /// Serializes Live Activity updates (N11): each new update task first
     /// awaits the previous one, so an older state can never land after a newer.
     @ObservationIgnored private var activityTask: Task<Void, Never>?
+    /// Phone -> watch live-session mirror (N3 milestone 3): fed only from
+    /// `afterChange`, sends only on snapshot-content changes; guarded
+    /// activation (no-op in previews/tests, unsupported, or unpaired).
+    @ObservationIgnored private let watchSessionSender = WatchSessionSender()
     /// Serial background queue for session persistence (S7): writes run in
     /// submission order off the main actor, so a newer snapshot is never
     /// overtaken by an older one. `deleteAllLocalSessions` waits on it too.
@@ -274,6 +278,28 @@ final class LiveStore {
         scheduleRestNotification()
         scheduleSetTimerNotification()
         updateActivity()
+        sendWatchSnapshot()
+    }
+
+    /// Mirrors the current session to the watch (N3 milestone 3). Called
+    /// only from `afterChange` — i.e. on start, set/rest changes, and
+    /// pause/resume via `update` — never from a background loop. A nil
+    /// session (finished/discarded) sends nothing extra: the watch
+    /// contract has no phase field, so the watch keeps the last
+    /// snapshot and shows its `updatedAt` staleness.
+    private func sendWatchSnapshot() {
+        guard let session,
+              let shown = session.setTimerExercise ?? session.currentExercise else {
+            watchSessionSender.send(nil)
+            return
+        }
+        let snapshot = PhoneWatchSessionSnapshot.make(
+            from: session,
+            shown: shown,
+            exerciseName: name(of: shown),
+            nowMs: LiveSession.nowMs
+        )
+        watchSessionSender.send(snapshot)
     }
 
     private func updateIdleTimer() {
