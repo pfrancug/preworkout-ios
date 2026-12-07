@@ -76,6 +76,11 @@ final class LiveStore {
         }
         activity = Activity<WorkoutActivityAttributes>.activities.first
         UNUserNotificationCenter.current().delegate = notificationSilencer
+        // Watch commands (milestone 4) enter through the same `update`
+        // path as the on-phone buttons (see `applyWatchCommand`).
+        watchSessionSender.onWatchCommand = { [weak self] command in
+            self?.applyWatchCommand(command)
+        }
     }
 
     // MARK: Timer mode
@@ -300,6 +305,23 @@ final class LiveStore {
             nowMs: LiveSession.nowMs
         )
         watchSessionSender.send(snapshot)
+    }
+
+    /// Applies a watch pause/resume command (N3 milestone 4) through the
+    /// same public `update` action — and the same `pause`/`resume`
+    /// mutations — as the on-phone header button, so save,
+    /// `afterChange`, Live Activity, outbox-adjacent and watch-snapshot
+    /// semantics stay single-sourced in this store. No session (or
+    /// already in the requested state) is a no-op via `update`'s nil
+    /// guard and `pause`/`resume`'s own guards; unknown commands never
+    /// reach here (`WatchCommand.parse` filters them).
+    private func applyWatchCommand(_ command: WatchCommand) {
+        switch command {
+        case .pause:
+            update { s, t in if !s.isPaused { s.pause(t) } }
+        case .resume:
+            update { s, t in if s.isPaused { s.resume(t) } }
+        }
     }
 
     private func updateIdleTimer() {

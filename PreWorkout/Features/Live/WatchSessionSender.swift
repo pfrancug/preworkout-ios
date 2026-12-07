@@ -79,6 +79,13 @@ struct PhoneWatchSessionSnapshot: Codable, Sendable {
 /// when WCSession is unsupported or no watch is paired (the latest
 /// snapshot stays pending and is flushed on activation/pairing change).
 /// Nothing about the session is ever logged.
+///
+/// Watch commands (milestone 4) arrive on this same object: a
+/// `WCSession` has a single delegate, so a separate receiver activating
+/// the session would overwrite the sender's delegate and break snapshot
+/// delivery. The sender is therefore also the command receiver — its
+/// guarded activation (supported/preview-test inert) covers receiving,
+/// and parsed commands are forwarded to `LiveStore` via `onWatchCommand`.
 @MainActor
 final class WatchSessionSender: NSObject {
     private let session: WCSession?
@@ -87,6 +94,10 @@ final class WatchSessionSender: NSObject {
     private var pending: PhoneWatchSessionSnapshot?
     /// Last snapshot handed to `updateApplicationContext` successfully.
     private var lastSent: PhoneWatchSessionSnapshot?
+    /// Receives parsed watch commands (`pause`/`resume`, milestone 4).
+    /// Wired by `LiveStore` to its `update`-based apply path; the default
+    /// is inert so receiving never mutates state until wired.
+    var onWatchCommand: @MainActor (WatchCommand) -> Void = { _ in }
 
     override init() {
         super.init()
@@ -167,6 +178,24 @@ extension WatchSessionSender: WCSessionDelegate {
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
         Task { @MainActor [weak self] in
             self?.flushPending()
+        }
+    }
+
+    /// Watch command receiver (milestone 4): only `pause`/`resume` under
+    /// the `watchCommand` key are acted on — everything else is ignored
+    /// by `WatchCommand.parse`. A delivered message implies the watch was
+    /// reachable at send time, so no extra reachability check applies on
+    /// receipt; activation is the sender's existing guarded path (inert
+    /// in previews/tests, absent when WCSession is unsupported). The
+    /// command is applied on the main actor through `LiveStore`'s
+    /// `update` path (see `onWatchCommand`); nothing is logged.
+    nonisolated func session(
+        _ session: WCSession,
+        didReceiveMessage message: [String: Any]
+    ) {
+        guard let command = WatchCommand.parse(message) else { return }
+        Task { @MainActor [weak self] in
+            self?.onWatchCommand(command)
         }
     }
 

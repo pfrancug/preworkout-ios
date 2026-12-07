@@ -19,7 +19,15 @@ private struct WatchSessionRoot: View {
         WatchRootView(
             snapshot: store.snapshot,
             isReachable: store.isReachable,
-            isActivated: store.isActivated
+            isActivated: store.isActivated,
+            isRestOver: store.isRestOver,
+            isCommandPending: store.pendingCommand != nil,
+            commandFailed: store.commandFailed,
+            onPauseResume: { store.sendPauseResumeCommand() },
+            onRestTick: {
+                store.evaluateRestHaptic()
+                store.evaluatePendingTimeout()
+            }
         )
     }
 }

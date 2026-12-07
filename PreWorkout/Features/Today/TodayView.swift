@@ -26,9 +26,6 @@ struct TodayView: View {
     @State private var showStartOptions = false
     @ScaledMetric(relativeTo: .title) private var bigStatSize: CGFloat = 30
 
-    private static let heatmapWeeks = 12
-    private static let stepsDays = 35
-
     var body: some View {
         NavigationStack {
             ZStack {
@@ -95,10 +92,16 @@ struct TodayView: View {
     /// Cached/fetched data is shown as soon as any exists; loading and
     /// error+retry only replace the cards when there is nothing cached.
     private var hasCachedData: Bool {
-        !diary.isEmpty || goal != nil || !workouts.isEmpty || !steps.isEmpty || !healthWorkouts.isEmpty
+        TodayLogic.hasCachedData(
+            diary: diary, goal: goal, workouts: workouts, steps: steps, healthWorkouts: healthWorkouts
+        )
     }
-    private var showsInitialLoading: Bool { !hasLoaded && !hasCachedData }
-    private var showsInitialError: Bool { hasLoaded && !hasCachedData && loadError != nil }
+    private var showsInitialLoading: Bool {
+        TodayLogic.showsInitialLoading(hasLoaded: hasLoaded, hasCachedData: hasCachedData)
+    }
+    private var showsInitialError: Bool {
+        TodayLogic.showsInitialError(hasLoaded: hasLoaded, hasCachedData: hasCachedData, loadError: loadError)
+    }
 
     // MARK: Cards
 
@@ -134,8 +137,7 @@ struct TodayView: View {
     // MARK: Nutrition
 
     private var todayNutrition: NutritionValues? {
-        let rows = diary.filter { String($0.date.prefix(10)) == DayString.today && $0.hasNutrition }
-        return NutritionValues.diary(rows)
+        TodayLogic.todayNutrition(diary: diary, today: DayString.today)
     }
 
     private var nutritionCard: some View {
@@ -160,16 +162,11 @@ struct TodayView: View {
         .buttonStyle(LVPress(scale: 0.98))
     }
 
-    private func fraction(_ value: Double, _ target: Double?) -> Double {
-        guard let target, target > 0 else { return 0 }
-        return min(max(value / target, 0), 1)
-    }
-
     private func kcalRing(_ value: Double, goal target: Double?) -> some View {
         ZStack {
             Circle().stroke(Color.white.opacity(0.08), lineWidth: 10)
             Circle()
-                .trim(from: 0, to: fraction(value, target))
+                .trim(from: 0, to: TodayLogic.fraction(value, target))
                 .stroke(LV.heroGradient, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 0) {
@@ -206,7 +203,7 @@ struct TodayView: View {
                     Capsule().fill(Color.white.opacity(0.08))
                     Capsule()
                         .fill(color)
-                        .frame(width: max(proxy.size.width * fraction(value ?? 0, target), (value ?? 0) > 0 ? 4 : 0))
+                        .frame(width: max(proxy.size.width * TodayLogic.fraction(value ?? 0, target), (value ?? 0) > 0 ? 4 : 0))
                 }
             }
             .frame(height: 6)
@@ -220,19 +217,13 @@ struct TodayView: View {
     }
 
     private var stepsByHour: [Int: Int] {
-        Dictionary(steps.filter { $0.date == DayString.today }.map { ($0.hour, $0.steps) }, uniquingKeysWith: +)
+        TodayLogic.stepsByHour(steps, today: DayString.today)
     }
 
-    private var stepsToday: Int { stepsByHour.values.reduce(0, +) }
+    private var stepsToday: Int { TodayLogic.stepsToday(steps, today: DayString.today) }
 
-    /// Mean of the last 7 days that have steps, today included.
     private var stepsAverage: Int {
-        guard let start = Calendar.current.date(byAdding: .day, value: -6, to: Date()) else { return 0 }
-        let from = DayString.string(from: start)
-        var totals: [String: Int] = [:]
-        for hour in steps where hour.date >= from { totals[hour.date, default: 0] += hour.steps }
-        let values = totals.values.filter { $0 > 0 }
-        return values.isEmpty ? 0 : values.reduce(0, +) / values.count
+        TodayLogic.stepsAverage(steps)
     }
 
     @ViewBuilder private var stepsCard: some View {
@@ -308,27 +299,14 @@ struct TodayView: View {
 
     // MARK: Weight
 
-    private struct WeightPoint: Identifiable {
-        let day: String
-        let date: Date
-        let kg: Double
-        var id: String { day }
-    }
-
-    private var weightPoints: [WeightPoint] {
-        diary.compactMap { row -> WeightPoint? in
-            guard let kg = row.displayWeight, kg > 0, row.hasAnyWeight else { return nil }
-            let day = String(row.date.prefix(10))
-            guard let date = DayString.date(from: day) else { return nil }
-            return WeightPoint(day: day, date: date, kg: kg)
-        }
-        .sorted { $0.day < $1.day }
+    private var weightPoints: [TodayLogic.WeightPoint] {
+        TodayLogic.weightPoints(diary: diary)
     }
 
     private var weightCard: some View {
         let all = weightPoints
-        let windowStart = Calendar.current.date(byAdding: .day, value: -6, to: Date()).map(DayString.string(from:)) ?? ""
-        let recent = all.filter { $0.day >= windowStart }
+        let windowStart = TodayLogic.weightWindowStart()
+        let recent = TodayLogic.recentWeightPoints(all, windowStart: windowStart)
         return NavigationLink {
             WeightView()
         } label: {
@@ -359,9 +337,7 @@ struct TodayView: View {
     }
 
     private func weightChange(_ delta: Double) -> some View {
-        let rounded = (delta * 10).rounded() / 10
-        let icon = rounded > 0 ? "arrow.up.right" : (rounded < 0 ? "arrow.down.right" : "arrow.right")
-        let sign = rounded > 0 ? "+" : ""
+        let (rounded, icon, sign) = TodayLogic.weightChange(delta)
         return HStack(spacing: 4) {
             Image(systemName: icon)
             Text(verbatim: "\(sign)\(rounded.short()) kg")
@@ -371,7 +347,7 @@ struct TodayView: View {
         .foregroundStyle(LV.muted)
     }
 
-    private func weightChart(_ points: [WeightPoint]) -> some View {
+    private func weightChart(_ points: [TodayLogic.WeightPoint]) -> some View {
         Chart(points) { point in
             LineMark(
                 x: .value(String(localized: "Date"), point.date, unit: .day),
@@ -395,14 +371,11 @@ struct TodayView: View {
     // MARK: Last workout
 
     private var lastWorkout: WorkoutSummary? {
-        workouts.max { ($0.date, $0.id) < ($1.date, $1.id) }
+        TodayLogic.lastWorkout(in: workouts)
     }
 
-    /// A Health workout newer than the last PreWorkout one (PreWorkout stays primary).
     private var newerHealthWorkout: HealthWorkout? {
-        guard let latest = healthWorkouts.max(by: { ($0.date, $0.start) < ($1.date, $1.start) }) else { return nil }
-        guard let last = lastWorkout else { return latest }
-        return latest.date > String(last.date.prefix(10)) ? latest : nil
+        TodayLogic.newerHealthWorkout(healthWorkouts: healthWorkouts, lastWorkout: lastWorkout)
     }
 
     @ViewBuilder private var lastWorkoutCard: some View {
@@ -414,7 +387,7 @@ struct TodayView: View {
                     card("Last workout") {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(alignment: .firstTextBaseline) {
-                                Text(verbatim: workoutTitle(workout))
+                                Text(verbatim: TodayLogic.workoutTitle(workout))
                                     .font(.system(.title3, weight: .bold))
                                     .lineLimit(1)
                                 Spacer()
@@ -485,45 +458,25 @@ struct TodayView: View {
         .buttonStyle(LVPress(scale: 0.98))
     }
 
-    private func workoutTitle(_ workout: WorkoutSummary) -> String {
-        if !workout.title.isEmpty { return workout.title }
-        return workout.planDayName ?? String(localized: "Workout")
-    }
-
     // MARK: Heatmap
 
-    private static let mondayCalendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.firstWeekday = 2
-        return calendar
-    }()
-
-    private var workoutDays: [String: Int] {
-        var days: [String: Int] = [:]
-        for workout in workouts { days[String(workout.date.prefix(10)), default: 0] += 1 }
-        return days
-    }
-
-    private var healthDays: [String: Int] {
-        var days: [String: Int] = [:]
-        for workout in healthWorkouts { days[workout.date, default: 0] += 1 }
-        return days
-    }
-
     private var heatmapCard: some View {
-        let calendar = Self.mondayCalendar
-        let now = Date()
-        let thisWeek = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? now
-        let start = calendar.date(byAdding: .weekOfYear, value: -(Self.heatmapWeeks - 1), to: thisWeek) ?? now
-        let mine = workoutDays
-        let health = healthDays
+        let calendar = TodayLogic.mondayCalendar
+        let window = TodayLogic.heatmapWindow(
+            weeks: TodayLogic.heatmapWeeks, now: Date(), calendar: calendar
+        )
+        let start = window.start
+        let mine = TodayLogic.workoutDays(in: workouts)
+        let health = TodayLogic.healthDays(in: healthWorkouts)
         let todayKey = DayString.today
-        let thisWeekKey = DayString.string(from: thisWeek)
-        let inWeek = Set(mine.keys).union(health.keys).filter { $0 >= thisWeekKey && $0 <= todayKey }.count
+        let thisWeekKey = DayString.string(from: window.thisWeek)
+        let inWeek = TodayLogic.workoutDaysThisWeek(
+            mine: mine, health: health, thisWeekKey: thisWeekKey, todayKey: todayKey
+        )
         return Button(action: onOpenCalendar) {
             card("Last 12 weeks") {
                 HStack(spacing: 4) {
-                    ForEach(0..<Self.heatmapWeeks, id: \.self) { week in
+                    ForEach(0..<TodayLogic.heatmapWeeks, id: \.self) { week in
                         VStack(spacing: 4) {
                             ForEach(0..<7, id: \.self) { day in
                                 cell(
@@ -683,7 +636,7 @@ struct TodayView: View {
         }
 
         if health {
-            let from = Calendar.current.date(byAdding: .day, value: -Self.stepsDays, to: Date()).map(DayString.string(from:)) ?? DayString.today
+            let from = Calendar.current.date(byAdding: .day, value: -TodayLogic.stepsDays, to: Date()).map(DayString.string(from:)) ?? DayString.today
             do {
                 steps = try await APIClient.shared.healthSteps(person: person, from: from, to: DayString.today)
             } catch {

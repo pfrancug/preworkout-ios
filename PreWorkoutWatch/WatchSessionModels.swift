@@ -55,3 +55,19 @@ extension WatchSessionSnapshot {
         updatedAt: Date()
     )
 }
+
+/// Watch -> phone command contract (milestone 4): sent as a
+/// `[payloadKey: rawValue]` dictionary via `WCSession.sendMessage`.
+/// Values are exact wire strings, mirrored 1:1 by `WatchCommand` in
+/// `PreWorkout/Features/Live/WatchCommandReceiver.swift` — keep both
+/// sides in sync. Commands naming an intent the phone may no-op
+/// (pause while paused, resume while running, no session) are valid
+/// payloads; the phone guards application, the watch never queues.
+enum WatchCommand: String, Sendable {
+    static let payloadKey = "watchCommand"
+
+    case pause = "pause"
+    case resume = "resume"
+
+    var payload: [String: Any] { [Self.payloadKey: rawValue] }
+}
