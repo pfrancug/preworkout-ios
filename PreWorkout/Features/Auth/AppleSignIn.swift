@@ -11,9 +11,9 @@ enum AppleAuthError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingToken:
-            return String(localized: "Apple nie zwrócił tokenu logowania.")
+            return String(localized: "Apple did not return a sign-in token.")
         case .randomFailed:
-            return String(localized: "Nie udało się rozpocząć logowania przez Apple.")
+            return String(localized: "Could not start Sign in with Apple.")
         }
     }
 }

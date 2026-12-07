@@ -67,7 +67,7 @@ enum SetFormat {
         if let stepped = set.stepsSummary {
             parts.append(stepped)
         } else if let reps = set.reps {
-            parts.append(String(localized: "\(reps) powt."))
+            parts.append(String(localized: "\(reps) reps"))
         }
         if set.stepsSummary == nil, let hold = set.holdSeconds { parts.append(durationText(seconds: hold)) }
         if let distance = set.distanceM { parts.append("\(distance.short()) m") }
@@ -80,7 +80,7 @@ enum SetFormat {
         }
         if let rpe = set.rpe { parts.append("RPE \(rpe.short())") }
         if let rir = set.rir { parts.append("RIR \(rir)") }
-        if let rest = set.restSeconds { parts.append(String(localized: "przerwa \(durationText(seconds: Double(rest)))")) }
+        if let rest = set.restSeconds { parts.append(String(localized: "rest \(durationText(seconds: Double(rest)))")) }
         return parts.isEmpty ? "–" : parts.joined(separator: " · ")
     }
 }
@@ -90,7 +90,7 @@ enum SessionFormat {
     /// "Sesja · 40:00 · 12 prób" for a session/block entry.
     static func summary(_ item: WorkoutExercise) -> String {
         let set = item.sets.first
-        var parts = [String(localized: "Sesja"), DurationText.format(set?.durationSeconds ?? 0)]
+        var parts = [String(localized: "Session"), DurationText.format(set?.durationSeconds ?? 0)]
         if let n = set?.attempts, n > 0 { parts.append(attempts(n)) }
         let note = (set?.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let fallback = item.notes.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -102,9 +102,9 @@ enum SessionFormat {
     static func attempts(_ n: Int) -> String {
         let mod10 = n % 10
         let mod100 = n % 100
-        if n == 1 { return String(localized: "1 próba") }
-        if (12...14).contains(mod100) { return String(localized: "\(n) prób") }
-        if (2...4).contains(mod10) { return String(localized: "\(n) próby") }
-        return String(localized: "\(n) prób")
+        if n == 1 { return String(localized: "1 attempt") }
+        if (12...14).contains(mod100) { return String(format: String(localized: "session.attempts.many"), n) }
+        if (2...4).contains(mod10) { return String(format: String(localized: "session.attempts.few"), n) }
+        return String(format: String(localized: "session.attempts.many"), n)
     }
 }

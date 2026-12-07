@@ -14,11 +14,11 @@ enum APIError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unauthorized: return String(localized: "Sesja wygasła, zaloguj się ponownie.")
+        case .unauthorized: return String(localized: "Session expired, please sign in again.")
         case .http(let status, let message): return Self.safeMessage(status: status, message: message)
-        case .invalidResponse: return String(localized: "Nieprawidłowa odpowiedź serwera.")
-        case .decoding(let detail): return String(localized: "Błąd danych: \(detail)")
-        case .noServer: return String(localized: "Podaj adres serwera.")
+        case .invalidResponse: return String(localized: "Invalid server response.")
+        case .decoding(let detail): return String(localized: "Data error: \(detail)")
+        case .noServer: return String(localized: "Enter the server address.")
         }
     }
 
@@ -37,7 +37,7 @@ enum APIError: LocalizedError {
 
     static func safeMessage(status: Int, message: String) -> String {
         if isTransientStatus(status) || looksLikeDriverMessage(message) {
-            return String(localized: "Serwer jest chwilowo niedostępny. Spróbuj ponownie za chwilę.")
+            return String(localized: "The server is temporarily unavailable. Try again shortly.")
         }
         return message
     }

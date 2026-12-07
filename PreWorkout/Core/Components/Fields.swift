@@ -51,7 +51,7 @@ struct IntField: View {
                     .toolbar {
                         ToolbarItemGroup(placement: .keyboard) {
                             Spacer()
-                            Button("Gotowe") { focused = false }
+                            Button("common.doneButton") { focused = false }
                         }
                     }
                     if let unit { Text(unit).foregroundStyle(.secondary) }
@@ -101,7 +101,7 @@ struct DecimalField: View {
                         .toolbar {
                             ToolbarItemGroup(placement: .keyboard) {
                                 Spacer()
-                                Button("Gotowe") { focused = false }
+                                Button("common.doneButton") { focused = false }
                             }
                         }
                         .onChange(of: text) { oldValue, newValue in

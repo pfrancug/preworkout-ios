@@ -31,7 +31,7 @@ struct ComboStepList: View {
                     .font(.system(.callout, weight: .semibold))
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
-                Text(field == .reps ? "powt." : "czas")
+                Text(field == .reps ? "reps" : "time")
                     .lvCaps(LV.muted)
             }
             Spacer(minLength: 8)
@@ -59,7 +59,7 @@ struct ComboStepList: View {
                         .background(.white.opacity(0.08), in: Circle())
                 }
                 .buttonStyle(LVPress())
-                .accessibilityLabel(Text(running ? "Stop" : "Start stopera"))
+                .accessibilityLabel(Text(running ? "Stop" : "Start timer"))
             }
         }
         .padding(.horizontal, 14)

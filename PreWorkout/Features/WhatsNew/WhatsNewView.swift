@@ -13,7 +13,7 @@ struct WhatsNewView: View {
                     }
                 } header: {
                     HStack {
-                        Text("Wersja \(entry.version)")
+                        Text("Version \(entry.version)")
                         Spacer()
                         if let date = entry.date {
                             Text(verbatim: DayString.label(date))
@@ -22,7 +22,7 @@ struct WhatsNewView: View {
                 }
             }
         }
-        .navigationTitle("Co nowego")
+        .navigationTitle("What's new")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             store.markSeen()
@@ -55,7 +55,7 @@ struct WhatsNewSheet: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Co nowego w PreWorkout")
+                Text("What's new in PreWorkout")
                     .font(.title3.weight(.bold))
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(items) { item in
@@ -76,10 +76,10 @@ struct WhatsNewSheet: View {
                         WhatsNewView()
                             .onAppear { detent = .large }
                     } label: {
-                        Text("Zobacz wszystkie zmiany").font(.subheadline.weight(.semibold))
+                        Text("See all changes").font(.subheadline.weight(.semibold))
                     }
                     Spacer()
-                    Button("Super") { dismiss() }
+                    Button("Got it") { dismiss() }
                         .buttonStyle(.borderedProminent)
                 }
             }

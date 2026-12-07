@@ -112,9 +112,9 @@ enum TimedSetMode: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .stopwatch: return String(localized: "Stoper")
-        case .countdown: return String(localized: "Odliczanie")
-        case .manual: return String(localized: "Ręcznie")
+        case .stopwatch: return String(localized: "Stopwatch")
+        case .countdown: return String(localized: "Countdown")
+        case .manual: return String(localized: "Manual")
         }
     }
 }

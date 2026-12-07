@@ -17,15 +17,15 @@ struct WorkoutDetailView: View {
         LoadStateView(state: state, retry: load) { workout in
             List {
                 Section {
-                    LabeledContent("Data", value: DayString.label(workout.date))
+                    LabeledContent("Date", value: DayString.label(workout.date))
                     if let category = appState.category(workout.categoryId) {
-                        LabeledContent("Kategoria", value: "\(category.icon) \(category.name)")
+                        LabeledContent("Category", value: "\(category.icon) \(category.name)")
                     }
                     if let minutes = workout.durationMin {
-                        LabeledContent("Czas", value: "\(minutes) min")
+                        LabeledContent("common.time", value: "\(minutes) min")
                     }
                     if let rpe = workout.rpe {
-                        LabeledContent("RPE sesji", value: rpe.short())
+                        LabeledContent("Session RPE", value: rpe.short())
                     }
                 }
 
@@ -47,7 +47,7 @@ struct WorkoutDetailView: View {
                                     }
                                 }
                                 Spacer()
-                                if set.isWarmup { Tag("Rozgrzewka", color: .orange) }
+                                if set.isWarmup { Tag("Warm-up", color: .orange) }
                             }
                         }
                         }
@@ -71,16 +71,16 @@ struct WorkoutDetailView: View {
                 }
 
                 if !workout.notes.isEmpty {
-                    Section("Notatki") { Text(workout.notes) }
+                    Section("Notes") { Text(workout.notes) }
                 }
             }
             .refreshable { await load() }
-            .navigationTitle(workout.title.isEmpty ? String(localized: "Trening") : workout.title)
+            .navigationTitle(workout.title.isEmpty ? String(localized: "Workout") : workout.title)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button("Edytuj", systemImage: "pencil") { editing = true }
-                        Button("Usuń", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                        Button("Edit", systemImage: "pencil") { editing = true }
+                        Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
@@ -94,13 +94,13 @@ struct WorkoutDetailView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .alert("Usunąć ten trening?", isPresented: $confirmDelete) {
-            Button("Usuń", role: .destructive) { Task { await delete() } }
-            Button("Anuluj", role: .cancel) {}
+        .alert("Delete this workout?", isPresented: $confirmDelete) {
+            Button("Delete", role: .destructive) { Task { await delete() } }
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Tej operacji nie można cofnąć.")
+            Text("This can't be undone.")
         }
-        .alert("Błąd", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
+        .alert("Error", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(actionError ?? "")

@@ -37,16 +37,16 @@ struct BodyView: View {
                         WeightView()
                     } label: {
                         IconRow(
-                            "Waga",
+                            "weight.bodyWeight",
                             icon: "scalemass",
-                            value: weight.map { "\($0.kg.short()) kg" } ?? String(localized: "Dodaj")
+                            value: weight.map { "\($0.kg.short()) kg" } ?? String(localized: "Add")
                         )
                     }
                     if let bmi {
                         IconRow("BMI", icon: "ruler", value: bmi.short())
                     }
                 } header: {
-                    Text("Ciało")
+                    Text("Body")
                 }
 
                 if HealthSync.isAvailable {
@@ -54,13 +54,13 @@ struct BodyView: View {
                         NavigationLink {
                             StepsView()
                         } label: {
-                            IconRow("Kroki", icon: "figure.walk", value: stepsSummary)
+                            IconRow("Steps", icon: "figure.walk", value: stepsSummary)
                         }
                     } header: {
-                        Text("Aktywność")
+                        Text("Activity")
                     } footer: {
                         if !healthSync.isConnected {
-                            Text("Połącz aplikację z Apple Health w ustawieniach, żeby widzieć kroki.")
+                            Text("Connect the app to Apple Health in Settings to see your steps.")
                         }
                     }
                 }
@@ -70,37 +70,37 @@ struct BodyView: View {
                         NutritionDaysView()
                     } label: {
                         HStack {
-                            IconRow("Kalorie", icon: "flame", value: amount(intake?.kcal, goal?.kcal, "kcal"))
+                            IconRow("Calories", icon: "flame", value: amount(intake?.kcal, goal?.kcal, "kcal"))
                             if hasNutritionConflict {
                                 HealthConflictIcon()
                             }
                         }
                     }
-                    IconRow("Białko", icon: "p.circle", value: amount(intake?.protein, goal?.protein, "g"))
-                    IconRow("Węglowodany", icon: "c.circle", value: amount(intake?.carbs, goal?.carbs, "g"))
-                    IconRow("Tłuszcze", icon: "f.circle", value: amount(intake?.fat, goal?.fat, "g"))
+                    IconRow("Protein", icon: "p.circle", value: amount(intake?.protein, goal?.protein, "g"))
+                    IconRow("Carbs", icon: "c.circle", value: amount(intake?.carbs, goal?.carbs, "g"))
+                    IconRow("nutrition.fatSummary", icon: "f.circle", value: amount(intake?.fat, goal?.fat, "g"))
                     NavigationLink {
                         CalculatorView()
                     } label: {
-                        IconRow("Kalorie i cel dzienny", icon: "target", value: goalSummary)
+                        IconRow("Calories & daily goal", icon: "target", value: goalSummary)
                     }
                 } header: {
-                    Text("Odżywianie")
+                    Text("Nutrition")
                 } footer: {
                     if let intake {
                         let day = String(intake.date.prefix(10))
                         if day == DayString.today {
-                            Text("Dzisiejsze wpisy z dziennika.")
+                            Text("Today's diary entries.")
                         } else {
-                            Text("Dane z \(DayString.label(day))")
+                            Text("Data from \(DayString.label(day))")
                         }
                     } else {
-                        Text("Brak wpisów w dzienniku.")
+                        Text("No diary entries yet.")
                     }
                 }
                 }
             }
-            .navigationTitle("Ciało")
+            .navigationTitle("Body")
             .screenRefresh(refresh: load, onOutboxFlushed: load, onHealthSync: load)
         }
         .appNavigationChrome()
@@ -121,7 +121,7 @@ struct BodyView: View {
         let week = healthDays.filter { $0.date >= from }.compactMap(\.steps).filter { $0 > 0 }
         guard today > 0 || !week.isEmpty else { return "–" }
         let mean = week.isEmpty ? 0 : week.reduce(0, +) / week.count
-        return String(localized: "\(today.formatted()) · śr. \(mean.formatted())")
+        return String(localized: "\(today.formatted()) · avg \(mean.formatted())")
     }
 
     /// Shown day differs between the diary and Health ("Keep both" priority only).
@@ -135,7 +135,7 @@ struct BodyView: View {
 
     private var goalSummary: String {
         guard let goal, goal.kcal != nil || goal.protein != nil || goal.fat != nil || goal.carbs != nil else {
-            return String(localized: "Brak celu")
+            return String(localized: "No goal")
         }
         return GoalFormat.summary(goal.kcal, goal.protein, goal.fat, goal.carbs)
     }

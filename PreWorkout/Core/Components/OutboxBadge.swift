@@ -11,7 +11,7 @@ struct OutboxBadge: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: outbox.flushing ? "arrow.triangle.2.circlepath" : "icloud.slash")
-                    Text("Oczekuje na synchronizację: \(outbox.pending)")
+                    Text("Waiting to sync: \(outbox.pending)")
                 }
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
@@ -21,7 +21,7 @@ struct OutboxBadge: View {
             }
             .buttonStyle(.plain)
             .padding(.vertical, 4)
-            .accessibilityHint("Dotknij, aby spróbować teraz")
+            .accessibilityHint("Tap to try now")
         }
     }
 }

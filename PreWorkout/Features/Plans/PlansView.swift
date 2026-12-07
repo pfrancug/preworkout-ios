@@ -17,10 +17,10 @@ struct PlansView: View {
         }
         .foregroundStyle(LV.text)
         .preferredColorScheme(.dark)
-        .navigationTitle("Plany treningowe")
+        .navigationTitle("Training plans")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Nowy plan", systemImage: "plus") { creating = true }
+                Button("New plan", systemImage: "plus") { creating = true }
             }
         }
         .sheet(isPresented: $creating) {
@@ -29,7 +29,7 @@ struct PlansView: View {
             }
         }
         .alert(
-            "Błąd",
+            "Error",
             isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })
         ) {
             Button("OK", role: .cancel) {}
@@ -46,17 +46,17 @@ struct PlansView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if plans.isEmpty {
                     ContentUnavailableView {
-                        Label("Brak planów", systemImage: "calendar.badge.clock")
+                        Label("No plans", systemImage: "calendar.badge.clock")
                     } description: {
-                        Text("Utwórz plan od zera albo z zapisanego treningu i zacznij trening z wybranego dnia.")
+                        Text("Create a plan from scratch or from a saved workout and start a workout from a chosen day.")
                     } actions: {
-                        Button("Nowy plan") { creating = true }
+                        Button("New plan") { creating = true }
                             .buttonStyle(.borderedProminent)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 40)
                 } else {
-                    Text("Twoje plany").lvCaps()
+                    Text("Your plans").lvCaps()
                     ForEach(plans) { plan in
                         NavigationLink {
                             PlanDetailView(planId: plan.id)
@@ -81,7 +81,7 @@ struct PlansView: View {
                     Text(verbatim: plan.name)
                         .font(.headline)
                         .lineLimit(1)
-                    if plan.isActive { Tag("Aktywny") }
+                    if plan.isActive { Tag("Active") }
                 }
                 if !plan.goal.isEmpty {
                     Text(verbatim: plan.goal)
@@ -90,7 +90,7 @@ struct PlansView: View {
                         .lineLimit(2)
                 }
                 HStack(spacing: 4) {
-                    Text("\(count) dni")
+                    Text("\(count) days")
                     Text(verbatim: "·")
                     Text(verbatim: DayString.short(String(plan.updatedAt.prefix(10))))
                 }

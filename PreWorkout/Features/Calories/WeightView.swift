@@ -27,7 +27,7 @@ struct WeightView: View {
     var body: some View {
         List {
             Section {
-                Picker("Zakres", selection: $range) {
+                Picker("Range", selection: $range) {
                     ForEach(WeightRange.allCases) { option in
                         Text(option.title).tag(option)
                     }
@@ -42,7 +42,7 @@ struct WeightView: View {
                         Button {
                             Task { await syncHealth() }
                         } label: {
-                            Label("Synchronizuj z Apple Health", systemImage: "heart")
+                            Label("Sync with Apple Health", systemImage: "heart")
                         }
                         .disabled(health.busy)
                         syncProgress
@@ -50,18 +50,18 @@ struct WeightView: View {
                         Button {
                             Task { await connectHealth() }
                         } label: {
-                            Label("Połącz z Apple Health", systemImage: "heart")
+                            Label("Connect to Apple Health", systemImage: "heart")
                         }
                         .disabled(health.busy)
                     }
                 } footer: {
-                    Text("Waga, kalorie, makro, kroki i treningi synchronizują się z Apple Health w obie strony, automatycznie. Dane z Apple Health nie są nikomu udostępniane i nie służą do reklam.")
+                    Text("Weight, calories, macros, steps and workouts sync with Apple Health both ways, automatically. Data from Apple Health is never shared with anyone and is not used for advertising.")
                 }
             }
 
             Section {
                 if weighIns.isEmpty {
-                    Text("Brak pomiarów wagi")
+                    Text("No weight entries yet")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(Array(weighIns.reversed().prefix(visibleEntryCount))) { row in
@@ -72,26 +72,26 @@ struct WeightView: View {
                         }
                         .foregroundStyle(.primary)
                         .swipeActions {
-                            Button("Usuń", systemImage: "trash", role: .destructive) {
+                            Button("Delete", systemImage: "trash", role: .destructive) {
                                 pendingDelete = row
                             }
                         }
                     }
                     if weighIns.count > visibleEntryCount {
-                        Button("Pokaż więcej") {
+                        Button("Show more") {
                             visibleEntryCount += 20
                         }
                     }
                 }
             } header: {
-                Text("Pomiary")
+                Text("Entries")
             }
         }
-        .navigationTitle("Waga")
+        .navigationTitle("weight.bodyWeight")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Dodaj wagę", systemImage: "plus") {
+                Button("Add weight", systemImage: "plus") {
                     editor = WeightEditor(row: nil)
                 }
             }
@@ -102,35 +102,35 @@ struct WeightView: View {
             }
         }
         .confirmationDialog(
-            "Usunąć ten pomiar?",
+            "Delete this entry?",
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
             titleVisibility: .visible,
             presenting: pendingDelete
         ) { row in
             if row.hasBothWeights {
-                Button("Usuń z aplikacji", role: .destructive) {
+                Button("Delete from app", role: .destructive) {
                     Task { await delete(row, clearing: .app) }
                 }
-                Button("Usuń z Health", role: .destructive) {
+                Button("Delete from Health", role: .destructive) {
                     Task { await delete(row, clearing: .health) }
                 }
-                Button("Usuń oba", role: .destructive) {
+                Button("Delete both", role: .destructive) {
                     Task { await delete(row, clearing: .both) }
                 }
             } else {
-                Button("Usuń", role: .destructive) {
+                Button("Delete", role: .destructive) {
                     Task { await delete(row, clearing: .both) }
                 }
             }
-            Button("Anuluj", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: { row in
             if row.hasBothWeights {
-                Text("Ten dzień ma wagę z aplikacji i z Health.")
+                Text("This day has a weight from the app and from Health.")
             } else {
-                Text("Tej operacji nie można cofnąć.")
+                Text("This can't be undone.")
             }
         }
-        .alert("Błąd", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+        .alert("Error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(error ?? "")
@@ -155,11 +155,11 @@ struct WeightView: View {
         if let progress = health.progress {
             VStack(alignment: .leading, spacing: 8) {
                 if progress.phase == .done {
-                    Label("Zsynchronizowano", systemImage: "checkmark.circle.fill")
+                    Label("Synced", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 } else if progress.phase == .paused {
                     Label(
-                        "Wstrzymano. Wznowi się po powrocie do aplikacji",
+                        "Paused. It will resume when you return to the app",
                         systemImage: "pause.circle"
                     )
                     .foregroundStyle(.secondary)
@@ -194,20 +194,20 @@ struct WeightView: View {
         let total = progress.total
         switch progress.phase {
         case .reading:
-            return String(localized: "Wczytywanie z Health…")
+            return String(localized: "Reading from Health…")
         case .resuming:
-            return String(localized: "Wznowiono synchronizację…")
+            return String(localized: "Resumed sync…")
         case .importing:
-            return String(localized: "Importowanie \(done)/\(total)")
+            return String(localized: "Importing \(done)/\(total)")
         case .writing:
-            return String(localized: "Zapisywanie do Health \(done)/\(total)")
+            return String(localized: "Saving to Health \(done)/\(total)")
         case .paused:
             if total > 0 {
-                return String(localized: "Wstrzymano \(done)/\(total)")
+                return String(localized: "Paused \(done)/\(total)")
             }
-            return String(localized: "Wstrzymano. Wznowi się po powrocie do aplikacji")
+            return String(localized: "Paused. It will resume when you return to the app")
         case .done:
-            return String(localized: "Zsynchronizowano")
+            return String(localized: "Synced")
         }
     }
 
@@ -216,9 +216,9 @@ struct WeightView: View {
         let data = buckets
         if data.isEmpty {
             ContentUnavailableView {
-                Label("Za mało pomiarów do wykresu", systemImage: "chart.line.uptrend.xyaxis")
+                Label("Not enough entries for a chart", systemImage: "chart.line.uptrend.xyaxis")
             } description: {
-                Text("Dodaj wagę albo połącz aplikację z Health, żeby zaimportować wcześniejsze pomiary.")
+                Text("Add a weight or connect Health to import earlier measurements.")
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
@@ -241,9 +241,9 @@ struct WeightView: View {
                     if range.granularity != .day, data.count >= 2 {
                         ForEach(data) { bucket in
                             AreaMark(
-                                x: .value(String(localized: "Data"), bucket.date),
-                                yStart: .value(String(localized: "Waga"), bucket.low),
-                                yEnd: .value(String(localized: "Waga"), bucket.high)
+                                x: .value(String(localized: "Date"), bucket.date),
+                                yStart: .value(String(localized: "weight.bodyWeight"), bucket.low),
+                                yEnd: .value(String(localized: "weight.bodyWeight"), bucket.high)
                             )
                             .interpolationMethod(.monotone)
                             .foregroundStyle(LV.ember.opacity(0.15))
@@ -252,8 +252,8 @@ struct WeightView: View {
                     if data.count >= 2 {
                         ForEach(data) { bucket in
                             LineMark(
-                                x: .value(String(localized: "Data"), bucket.date),
-                                y: .value(String(localized: "Waga"), bucket.trend)
+                                x: .value(String(localized: "Date"), bucket.date),
+                                y: .value(String(localized: "weight.bodyWeight"), bucket.trend)
                             )
                             .interpolationMethod(.monotone)
                             .lineStyle(StrokeStyle(lineWidth: 2))
@@ -263,17 +263,17 @@ struct WeightView: View {
                     if showPoints {
                         ForEach(plotPoints(data)) { point in
                             PointMark(
-                                x: .value(String(localized: "Data"), point.date),
-                                y: .value(String(localized: "Waga"), point.kg)
+                                x: .value(String(localized: "Date"), point.date),
+                                y: .value(String(localized: "weight.bodyWeight"), point.kg)
                             )
                             .symbolSize(point.source == .app ? 22 : 16)
-                            .foregroundStyle(by: .value(String(localized: "Źródło"), point.sourceTitle))
+                            .foregroundStyle(by: .value(String(localized: "Source"), point.sourceTitle))
                             .symbol(Circle())
                         }
                     }
                 }
                 .chartForegroundStyleScale([
-                    String(localized: "Aplikacja"): LV.ember,
+                    String(localized: "App"): LV.ember,
                     String(localized: "Health"): LV.ice,
                 ])
                 .chartYScale(domain: yDomain(for: data))
@@ -352,12 +352,12 @@ struct WeightView: View {
     private func chartSummary(_ data: [WeightBucket]) -> (label: String, kg: Double) {
         if range.granularity != .day, data.count >= 2 {
             let values = data.map(\.trend)
-            return (String(localized: "Średnia"), values.reduce(0, +) / Double(values.count))
+            return (String(localized: "weight.average"), values.reduce(0, +) / Double(values.count))
         }
         if let last = visible.last, let kg = last.displayWeight {
-            return (String(localized: "Waga"), kg)
+            return (String(localized: "weight.bodyWeight"), kg)
         }
-        return (String(localized: "Waga"), data[data.count - 1].trend)
+        return (String(localized: "weight.bodyWeight"), data[data.count - 1].trend)
     }
 
     private func refreshRows() async {
@@ -495,7 +495,7 @@ private struct WeightChartPoint: Identifiable {
 
     var sourceTitle: String {
         switch source {
-        case .app: String(localized: "Aplikacja")
+        case .app: String(localized: "App")
         case .health: String(localized: "Health")
         }
     }
@@ -540,8 +540,8 @@ private struct WeightEntryRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(source == .app
-            ? String(localized: "Dodane w PreWorkout")
-            : String(localized: "Zaimportowano z Apple Health"))
+            ? String(localized: "Added in PreWorkout")
+            : String(localized: "Imported from Apple Health"))
         .accessibilityValue(Text(verbatim: "\(kg.short()) kg"))
     }
 }
@@ -552,7 +552,7 @@ private struct WeightSourceBadge: View {
     private var color: Color { source == .app ? LV.ember : LV.ice }
 
     var body: some View {
-        Text(source == .app ? String(localized: "Aplikacja") : String(localized: "Health"))
+        Text(source == .app ? String(localized: "App") : String(localized: "Health"))
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -596,11 +596,11 @@ private enum WeightRange: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .week: String(localized: "Tydz.")
-        case .month: String(localized: "Mies.")
-        case .months6: String(localized: "6 mies.")
-        case .year: String(localized: "Rok")
-        case .all: String(localized: "Wszystko")
+        case .week: String(localized: "weight.rangeWeek")
+        case .month: String(localized: "weight.rangeMonth")
+        case .months6: String(localized: "6M")
+        case .year: String(localized: "Year")
+        case .all: String(localized: "All")
         }
     }
 
@@ -660,29 +660,29 @@ private struct WeightEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                DatePicker("Data", selection: $editor.date, in: ...Date(), displayedComponents: .date)
-                DecimalField("Waga", value: $editor.weight, unit: "kg", limit: Limits.bodyWeightKg)
+                DatePicker("Date", selection: $editor.date, in: ...Date(), displayedComponents: .date)
+                DecimalField("weight.bodyWeight", value: $editor.weight, unit: "kg", limit: Limits.bodyWeightKg)
                 if let imported = editor.importedWeight {
                     LabeledContent("Health") {
                         Text(verbatim: "\(imported.short()) kg")
                             .monospacedDigit()
                     }
-                    Text("Zaimportowano z Apple Health")
+                    Text("Imported from Apple Health")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle(editor.entryId == nil ? String(localized: "Dodaj wagę") : String(localized: "Edytuj wagę"))
+            .navigationTitle(editor.entryId == nil ? String(localized: "Add weight") : String(localized: "Edit weight"))
             .navigationBarTitleDisplayMode(.inline)
             .bottomSaveBar(
-                title: "Zapisz",
+                title: "Save",
                 message: canSave ? nil : Limits.bodyWeightKg.message,
                 isEnabled: canSave,
                 isSaving: saving
             ) { save() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Anuluj") { dismiss() }
+                    Button("Cancel") { dismiss() }
                 }
             }
         }

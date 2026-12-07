@@ -11,12 +11,12 @@ enum Calculator {
     }
 
     static let activities: [Activity] = [
-        Activity(value: 1, title: "Podstawowa przemiana materii (BMR)", detail: "Bez aktywności"),
-        Activity(value: 1.2, title: "Siedzący", detail: "Mało lub brak ćwiczeń"),
-        Activity(value: 1.375, title: "Lekko aktywny", detail: "Lekkie ćwiczenia 1–3 dni w tygodniu"),
-        Activity(value: 1.55, title: "Umiarkowanie aktywny", detail: "Lekkie lub umiarkowane ćwiczenia 4–5 dni w tygodniu"),
-        Activity(value: 1.725, title: "Aktywny", detail: "Umiarkowane ćwiczenia 6–7 dni w tygodniu lub intensywne 3–4 dni"),
-        Activity(value: 1.9, title: "Bardzo aktywny", detail: "Intensywne ćwiczenia 6–7 dni w tygodniu, treningi sportowe lub praca fizyczna"),
+        Activity(value: 1, title: "Basal metabolic rate (BMR)", detail: "No activity"),
+        Activity(value: 1.2, title: "Sedentary", detail: "Little or no exercise"),
+        Activity(value: 1.375, title: "Lightly active", detail: "Light exercise 1–3 days a week"),
+        Activity(value: 1.55, title: "Moderately active", detail: "Light to moderate exercise 4–5 days a week"),
+        Activity(value: 1.725, title: "Active", detail: "Moderate exercise 6–7 days a week or intense exercise 3–4 days"),
+        Activity(value: 1.9, title: "Very active", detail: "Intense exercise 6–7 days a week, sports training or a physical job"),
     ]
 
     /// Calorie deficits of the plans (kcal / day).

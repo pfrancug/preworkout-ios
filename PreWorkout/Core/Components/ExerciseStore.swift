@@ -170,19 +170,19 @@ struct ExerciseDataset: Identifiable, Hashable {
 
     var title: String {
         switch key {
-        case "calisthenics": return String(localized: "Kalistenika")
-        case "gym": return String(localized: "Siłownia")
-        case "custom": return String(localized: "Własne ćwiczenia")
-        case "other": return String(localized: "Inne")
+        case "calisthenics": return String(localized: "Calisthenics")
+        case "gym": return String(localized: "Gym")
+        case "custom": return String(localized: "Your exercises")
+        case "other": return String(localized: "common.other")
         default: return key
         }
     }
 
     var detail: String? {
         switch key {
-        case "calisthenics": return String(localized: "Zbiory Martjn i RafaelJaime (Hugging Face)")
-        case "gym": return String(localized: "free-exercise-db: siłownia, mobilność, cardio")
-        case "custom": return String(localized: "Ćwiczenia dodane przez ciebie")
+        case "calisthenics": return String(localized: "Martjn and RafaelJaime datasets (Hugging Face)")
+        case "gym": return String(localized: "free-exercise-db: gym, mobility, cardio")
+        case "custom": return String(localized: "Exercises you added")
         default: return nil
         }
     }

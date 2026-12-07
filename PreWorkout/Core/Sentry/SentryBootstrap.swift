@@ -13,14 +13,14 @@ enum SentryBootstrap {
     /// fragments must match a whole key token (`fat`, `kcal`, `bmi`); longer
     /// ones may also span the joined key (`bodyMass`, `stepCount`).
     private static let protectedHealthKeyFragments = [
-        "weight", "waga", "bodymass", "bodyfat", "fatmass", "leanmass", "musclemass", "bmi",
+        "weight", "weight", "bodymass", "bodyfat", "fatmass", "leanmass", "musclemass", "bmi",
         "steps", "stepcount", "kroki",
         "nutrition", "odzywianie", "kcal", "calorie", "calories", "kalorie",
         "energyburned", "activeenergy", "protein", "bialko", "carbs", "carbohydrate", "fat",
         "heartrate", "tetno", "pulse", "distance", "dystans",
         "healthkit", "hkquantity", "hkmetadata", "hkunit", "hksample", "hkworkout", "hkstatistics",
         "glucose", "bloodpressure", "cisnienie", "sleep", "spo2", "vo2max", "ecg",
-        "waist", "height", "wzrost",
+        "waist", "height", "height",
     ]
 
     static func start() {

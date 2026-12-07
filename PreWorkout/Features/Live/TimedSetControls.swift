@@ -6,7 +6,7 @@ struct TimerModePicker: View {
     var enabled = true
 
     var body: some View {
-        Picker("Tryb timera", selection: $mode) {
+        Picker("Timer mode", selection: $mode) {
             ForEach(TimedSetMode.allCases) { item in
                 Text(verbatim: item.title).tag(item)
             }
@@ -14,7 +14,7 @@ struct TimerModePicker: View {
         .pickerStyle(.segmented)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.55)
-        .accessibilityLabel(Text("Tryb timera"))
+        .accessibilityLabel(Text("Timer mode"))
     }
 }
 
@@ -49,7 +49,7 @@ struct CountdownTargetEditor: View {
                 }
             }
             HStack(spacing: 14) {
-                LVStepButton(up: false, size: 44, disabled: seconds <= 1, fieldLabel: Text("Czas odliczania"), fieldValue: Clock.text(seconds)) {
+                LVStepButton(up: false, size: 44, disabled: seconds <= 1, fieldLabel: Text("Countdown time"), fieldValue: Clock.text(seconds)) {
                     bump(-step)
                 }
                 Button {
@@ -62,8 +62,8 @@ struct CountdownTargetEditor: View {
                         .frame(minWidth: 88)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Text("Czas odliczania"))
-                LVStepButton(up: true, size: 44, disabled: seconds >= Limits.durationSeconds.max, fieldLabel: Text("Czas odliczania"), fieldValue: Clock.text(seconds)) {
+                .accessibilityLabel(Text("Countdown time"))
+                LVStepButton(up: true, size: 44, disabled: seconds >= Limits.durationSeconds.max, fieldLabel: Text("Countdown time"), fieldValue: Clock.text(seconds)) {
                     bump(step)
                 }
             }
@@ -166,20 +166,20 @@ struct TimedSetHero: View {
         return LVRing(size: 240, stroke: 12, progress: reached || overtime ? 1 : progress, from: from, to: to) {
             Group {
                 if overtime {
-                    Text("Po czasie")
+                    Text("Overtime")
                 } else if timer != nil {
-                    if reached { Text("Cel ćwiczenia osiągnięty") }
-                    else if timer?.countsDown == true { Text("Odliczanie") }
-                    else if field == .hold { Text("Trzymasz") }
-                    else { Text("Trwa") }
+                    if reached { Text("Exercise target reached") }
+                    else if timer?.countsDown == true { Text("Countdown") }
+                    else if field == .hold { Text("Holding") }
+                    else { Text("timer.running") }
                 } else if timedJustFinished {
-                    Text("Twój czas")
+                    Text("Your time")
                 } else if mode == .countdown {
-                    Text("Odliczanie")
+                    Text("Countdown")
                 } else if field == .hold {
-                    Text("Cel ćwiczenia: utrzymanie")
+                    Text("Exercise target: hold")
                 } else {
-                    Text("Na czas")
+                    Text("Timed")
                 }
             }
             .lvCaps()
@@ -199,7 +199,7 @@ struct TimedSetHero: View {
 
     private var manualEntry: some View {
         VStack(spacing: 16) {
-            Text("czas").lvCaps()
+            Text("time").lvCaps()
             Text(verbatim: DurationText.format(max(1, manualSeconds)))
                 .font(.system(size: timerDisplaySize, weight: .black, design: .rounded))
                 .monospacedDigit()

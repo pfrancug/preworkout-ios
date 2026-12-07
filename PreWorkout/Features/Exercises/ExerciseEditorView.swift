@@ -36,63 +36,63 @@ struct ExerciseEditorView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Nazwa", text: $input.name)
-                    Picker("Rodzaj", selection: $input.modality) {
+                    TextField("common.name", text: $input.name)
+                    Picker("Type", selection: $input.modality) {
                         ForEach(Labels.modalities, id: \.self) { Text(Labels.modality($0)).tag($0) }
                     }
-                    Picker("Kategoria", selection: $input.category) {
+                    Picker("Category", selection: $input.category) {
                         ForEach(Labels.categories, id: \.self) { Text(Labels.category($0)).tag($0) }
                     }
-                    Picker("Poziom", selection: $input.difficulty) {
-                        Text("Nie podano").tag(String?.none)
+                    Picker("Level", selection: $input.difficulty) {
+                        Text("Not set").tag(String?.none)
                         ForEach(Labels.difficulties, id: \.self) { Text(Labels.difficulty($0)).tag(Optional($0)) }
                     }
-                    Picker("Pomiar", selection: $input.measurement) {
+                    Picker("Measurement", selection: $input.measurement) {
                         ForEach(Labels.measurements, id: \.self) { Text(Labels.measurement($0)).tag($0) }
                     }
                 }
 
                 Section {
-                    TextField("Wszystkie mięśnie", text: $muscles, axis: .vertical)
-                    TextField("Główne mięśnie", text: $musclesPrimary, axis: .vertical)
-                    TextField("Sprzęt", text: $equipment, axis: .vertical)
+                    TextField("All muscles", text: $muscles, axis: .vertical)
+                    TextField("Primary muscles", text: $musclesPrimary, axis: .vertical)
+                    TextField("Equipment", text: $equipment, axis: .vertical)
                 } header: {
-                    Text("Mięśnie i sprzęt")
+                    Text("Muscles and equipment")
                 } footer: {
-                    Text("Oddzielaj przecinkami, np. lats, biceps.")
+                    Text("Separate with commas, e.g. lats, biceps.")
                 }
 
                 Section {
-                    TextField("Rodzina (np. pull-up)", text: $input.family.orEmpty)
-                    chainRow("Łatwiejsze", id: input.prevExerciseId, slot: .prev)
-                    chainRow("Trudniejsze", id: input.nextExerciseId, slot: .next)
+                    TextField("Family (e.g. pull-up)", text: $input.family.orEmpty)
+                    chainRow("Easier", id: input.prevExerciseId, slot: .prev)
+                    chainRow("Harder", id: input.nextExerciseId, slot: .next)
                 } header: {
-                    Text("Progresja")
+                    Text("Progression")
                 }
 
                 Section {
-                    TextField("Jeden wariant w linii", text: $variants, axis: .vertical)
+                    TextField("One variant per line", text: $variants, axis: .vertical)
                         .lineLimit(2...8)
                 } header: {
-                    Text("Warianty")
+                    Text("Variants")
                 }
 
-                Section("Opis") {
-                    TextField("Technika, wskazówki (Markdown)", text: $input.description, axis: .vertical)
+                Section("Description") {
+                    TextField("Technique, cues (Markdown)", text: $input.description, axis: .vertical)
                         .lineLimit(4...14)
                 }
 
                 if exercise != nil {
                     Section {
-                        Toggle("Zarchiwizowane", isOn: $input.archived)
+                        Toggle("exercise.archivedToggle", isOn: $input.archived)
                     } footer: {
-                        Text("Zarchiwizowane ćwiczenie zostaje w historii, ale nie pojawia się przy wyborze.")
+                        Text("An archived exercise stays in your history but no longer appears in pickers.")
                     }
                 }
 
                 if input.name.trimmingCharacters(in: .whitespaces).isEmpty {
                     Section {
-                        Text("Podaj nazwę ćwiczenia, aby zapisać.")
+                        Text("Enter an exercise name to save.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -102,18 +102,18 @@ struct ExerciseEditorView: View {
                     Section { ErrorText(message: error) }
                 }
             }
-            .navigationTitle(exercise == nil ? Text("Nowe ćwiczenie") : Text("Edytuj ćwiczenie"))
+            .navigationTitle(exercise == nil ? Text("New exercise") : Text("Edit exercise"))
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Anuluj") { dismiss() }
+                    Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if saving {
                         ProgressView()
                     } else {
-                        Button("Zapisz") { Task { await save() } }
+                        Button("Save") { Task { await save() } }
                             .bold()
                             .disabled(input.name.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
@@ -138,7 +138,7 @@ struct ExerciseEditorView: View {
                 picking = slot
             } label: {
                 LabeledContent(title) {
-                    Text(id.map(store.name) ?? String(localized: "Brak"))
+                    Text(id.map(store.name) ?? String(localized: "None"))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -175,14 +175,14 @@ struct ExerciseEditorView: View {
         body.family = body.family?.trimmingCharacters(in: .whitespaces)
         if body.family?.isEmpty == true { body.family = nil }
 
-        if body.name.count > 120 { error = String(localized: "Nazwa może mieć najwyżej 120 znaków."); return }
+        if body.name.count > 120 { error = String(localized: "The name can be at most 120 characters."); return }
         if body.muscles.count > 20 || body.equipment.count > 20 || body.variants.count > 20 {
-            error = String(localized: "Każda lista może mieć najwyżej 20 pozycji.")
+            error = String(localized: "Each list can have at most 20 items.")
             return
         }
-        if body.description.count > 2000 { error = String(localized: "Opis może mieć najwyżej 2000 znaków."); return }
+        if body.description.count > 2000 { error = String(localized: "The description can be at most 2000 characters."); return }
         if let id = exercise?.id, body.prevExerciseId == id || body.nextExerciseId == id {
-            error = String(localized: "Ćwiczenie nie może wskazywać samego siebie.")
+            error = String(localized: "An exercise can't link to itself.")
             return
         }
 

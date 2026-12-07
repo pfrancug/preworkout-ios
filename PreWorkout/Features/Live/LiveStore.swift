@@ -328,9 +328,9 @@ final class LiveStore {
         guard key != scheduledRest else { return }
         scheduledRest = key
         let content = UNMutableNotificationContent()
-        content.title = String(localized: "Koniec przerwy")
+        content.title = String(localized: "Rest is over")
         if let e = s.currentExercise {
-            content.body = String(localized: "Czas na serię: \(name(of: e))")
+            content.body = String(localized: "Time for your set: \(name(of: e))")
         }
         content.sound = sound ? .default : nil
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: r.remaining(now), repeats: false)
@@ -353,14 +353,14 @@ final class LiveStore {
         scheduledSetTimer = key
         let body: String
         if let e = s.setTimerExercise ?? s.currentExercise {
-            body = String(localized: "\(name(of: e)). Kontynuuj albo zatrzymaj serię.")
+            body = String(localized: "\(name(of: e)). Keep going or stop the set.")
         } else {
-            body = String(localized: "Kontynuuj albo zatrzymaj serię.")
+            body = String(localized: "Keep going or stop the set.")
         }
         PhaseNotification.schedule(
             id: PhaseNotification.setTimerId,
             at: end,
-            title: String(localized: "Czas minął"),
+            title: String(localized: "Time's up"),
             body: body,
             sound: sound
         )
@@ -404,17 +404,17 @@ final class LiveStore {
             if let p = r.pausedRemaining { restPaused = p.safeSeconds }
             else { restEnd = date(r.startedAt + r.durationSec * 1000) }
         }
-        var exercise = String(localized: "Brak ćwiczeń")
+        var exercise = String(localized: "No exercises")
         var detail = ""
         let shown = s.setTimerExercise ?? s.currentExercise
         if let e = shown {
             exercise = activityName(of: e)
             if e.item.isSession {
-                detail = String(localized: "Sesja")
+                detail = String(localized: "Session")
             } else {
                 let n = e.item.sets.count + 1
                 let total = max(e.plannedSets, n)
-                detail = String(localized: "Seria \(n) z \(total)")
+                detail = String(localized: "Set \(n) of \(total)")
             }
         }
         var setStopwatchStart: Date?
@@ -484,7 +484,7 @@ final class LiveStore {
             return
         }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let title = s.title.trimmingCharacters(in: .whitespaces).isEmpty ? String(localized: "Trening") : s.title
+        let title = s.title.trimmingCharacters(in: .whitespaces).isEmpty ? String(localized: "Workout") : s.title
         activity = try? Activity.request(
             attributes: WorkoutActivityAttributes(title: title),
             content: ActivityContent(state: state, staleDate: nil),

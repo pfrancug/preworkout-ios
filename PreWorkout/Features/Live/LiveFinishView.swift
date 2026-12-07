@@ -34,7 +34,7 @@ struct LiveFinishView: View {
                         .shadow(color: LV.lime.opacity(0.6), radius: 36)
                         .padding(.top, 36)
                         .padding(.bottom, 12)
-                    Text("Świetna robota")
+                    Text("Great job")
                         .font(.system(.title, weight: .heavy))
                         .multilineTextAlignment(.center)
                         .minimumScaleFactor(0.7)
@@ -52,20 +52,20 @@ struct LiveFinishView: View {
             Section {
                 Grid(horizontalSpacing: 12, verticalSpacing: 12) {
                     GridRow {
-                        StatTile(value: Clock.elapsed(session.elapsedMs(LiveSession.nowMs))) { Text("Czas") }
-                        StatTile(value: "\(stats.exercises)") { Text("Ćwiczenia") }
+                        StatTile(value: Clock.elapsed(session.elapsedMs(LiveSession.nowMs))) { Text("common.time") }
+                        StatTile(value: "\(stats.exercises)") { Text("Exercises") }
                     }
                     GridRow {
-                        StatTile(value: "\(stats.sets)") { Text("Serie") }
+                        StatTile(value: "\(stats.sets)") { Text("Sets") }
                         if stats.volume > 0 {
-                            StatTile(value: stats.volume.short(0)) { Text("Objętość kg") }
+                            StatTile(value: stats.volume.short(0)) { Text("Volume kg") }
                         } else {
-                            StatTile(value: "\(stats.reps)") { Text("Powtórzenia") }
+                            StatTile(value: "\(stats.reps)") { Text("Reps") }
                         }
                     }
                     if stats.hold > 0 {
                         GridRow {
-                            StatTile(value: Clock.text(stats.hold)) { Text("Czas utrzymania") }
+                            StatTile(value: Clock.text(stats.hold)) { Text("Hold time") }
                                 .gridCellColumns(2)
                         }
                     }
@@ -76,7 +76,7 @@ struct LiveFinishView: View {
             }
 
             if !stats.highlights.isEmpty {
-                Section("Najlepsze w tym treningu") {
+                Section("Best of this workout") {
                     ForEach(stats.highlights) { h in
                         HStack {
                             Image(systemName: h.icon).foregroundStyle(LV.gold).frame(width: 24)
@@ -92,7 +92,7 @@ struct LiveFinishView: View {
             }
 
             Section {
-                TextField("Dodaj tytuł", text: binding(\.title, ""))
+                TextField("Add a title", text: binding(\.title, ""))
                     .maxLength(binding(\.title, ""), 120)
                 Picker(selection: binding(\.rpe, nil)) {
                     Text(verbatim: "–").tag(Double?.none)
@@ -100,13 +100,13 @@ struct LiveFinishView: View {
                         Text(verbatim: value.short()).tag(Double?.some(value))
                     }
                 } label: {
-                    Text("Jak ciężko było?")
+                    Text("How hard was it?")
                 }
-                TextField("Notatki (opcjonalnie)", text: binding(\.notes, ""), axis: .vertical)
+                TextField("Notes (optional)", text: binding(\.notes, ""), axis: .vertical)
                     .maxLength(binding(\.notes, ""), 4000)
                     .lineLimit(2...6)
             } footer: {
-                Text("RPE treningu: 1 bardzo lekko, 10 maksymalny wysiłek.")
+                Text("Workout RPE: 1 very easy, 10 maximum effort.")
             }
 
             if let error {
@@ -128,7 +128,7 @@ struct LiveFinishView: View {
                     ProgressView().tint(.white)
                 } else {
                     Image(systemName: "checkmark")
-                    Text("Zapisz trening")
+                    Text("Save workout")
                 }
             }
             .disabled(saving || done)
@@ -155,7 +155,7 @@ struct LiveFinishView: View {
             Button {
                 dismiss()
             } label: {
-                Text("Trenuj dalej")
+                Text("Keep training")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(LV.text)
                     .lineLimit(2)
@@ -269,13 +269,13 @@ private struct Stats {
         var list: [Highlight] = []
         let heaviest = best { $0.weightKg ?? 0 }
         if let h = heaviest {
-            list.append(.init(id: "heavy", icon: "scalemass", label: "Najcięższa seria", value: LiveFormat.set(h.set), exercise: h.e))
+            list.append(.init(id: "heavy", icon: "scalemass", label: "Heaviest set", value: LiveFormat.set(h.set), exercise: h.e))
         }
         if let r = best({ Double($0.reps ?? 0) }), r.set != heaviest?.set || r.e.id != heaviest?.e.id {
-            list.append(.init(id: "reps", icon: "repeat", label: "Najwięcej powtórzeń", value: LiveFormat.set(r.set), exercise: r.e))
+            list.append(.init(id: "reps", icon: "repeat", label: "Most reps", value: LiveFormat.set(r.set), exercise: r.e))
         }
         if let l = best({ $0.holdSeconds ?? 0 }) {
-            list.append(.init(id: "hold", icon: "timer", label: "Najdłuższe utrzymanie", value: Clock.text(l.set.holdSeconds ?? 0), exercise: l.e))
+            list.append(.init(id: "hold", icon: "timer", label: "Longest hold", value: Clock.text(l.set.holdSeconds ?? 0), exercise: l.e))
         }
         highlights = list
     }

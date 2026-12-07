@@ -28,12 +28,12 @@ struct EditProfileView: View {
             photoSection
 
             Section {
-                LabeledContent("Imię") {
+                LabeledContent("profile.firstName") {
                     TextField("–", text: $form.name)
                         .textContentType(.givenName)
                         .multilineTextAlignment(.trailing)
                 }
-                LabeledContent("Nazwisko") {
+                LabeledContent("Last name") {
                     TextField("–", text: $form.lastName)
                         .textContentType(.familyName)
                         .multilineTextAlignment(.trailing)
@@ -41,26 +41,26 @@ struct EditProfileView: View {
             }
 
             Section {
-                Picker("Płeć", selection: $form.sex) {
+                Picker("Sex", selection: $form.sex) {
                     ForEach(["", "male", "female"], id: \.self) { Text(Labels.sex($0)).tag($0) }
                 }
-                LabeledContent("Data urodzenia") {
+                LabeledContent("Date of birth") {
                     if form.birthDate != nil {
-                        DatePicker("Data urodzenia", selection: birthDateBinding,
+                        DatePicker("Date of birth", selection: birthDateBinding,
                                    in: BirthDate.pickerRange(), displayedComponents: .date)
                             .labelsHidden()
                     } else {
-                        Button("Wybierz datę") {
+                        Button("Pick a date") {
                             form.birthDate = BirthDate.iso(from: BirthDate.defaultDate())
                         }
                     }
                 }
                 if let age = form.effectiveAge {
-                    LabeledContent("Wiek") {
-                        Text("\(age) lat").foregroundStyle(.secondary)
+                    LabeledContent("Age") {
+                        Text("\(age) years").foregroundStyle(.secondary)
                     }
                 }
-                LabeledContent("Wzrost") {
+                LabeledContent("Height") {
                     HStack(spacing: 4) {
                         TextField("–", text: $form.height)
                             .keyboardType(.numberPad)
@@ -68,7 +68,7 @@ struct EditProfileView: View {
                             .toolbar {
                                 ToolbarItemGroup(placement: .keyboard) {
                                     Spacer()
-                                    Button("Gotowe") { heightFocused = false }
+                                    Button("common.doneButton") { heightFocused = false }
                                 }
                             }
                             .multilineTextAlignment(.trailing)
@@ -80,19 +80,19 @@ struct EditProfileView: View {
                     }
                 }
             } footer: {
-                Text("Płeć, wiek (z daty urodzenia) i wzrost są używane w kalkulatorze kalorii.")
+                Text("Sex, age (from your date of birth) and height are used by the calorie calculator.")
             }
 
             if let error {
                 Section { ErrorText(message: error) }
             }
         }
-        .navigationTitle("Edytuj profil")
+        .navigationTitle("Edit profile")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Zapisz") { Task { await save() } }
+                Button("Save") { Task { await save() } }
                     .disabled(!hasChanges || saving)
             }
         }
@@ -123,11 +123,11 @@ struct EditProfileView: View {
                 }
                 HStack(spacing: 16) {
                     PhotosPicker(selection: $photo, matching: .images) {
-                        (hasPhoto ? Text("Zmień zdjęcie") : Text("Dodaj zdjęcie"))
+                        (hasPhoto ? Text("Change photo") : Text("Add photo"))
                             .font(.subheadline)
                     }
                     if hasPhoto {
-                        Button("Usuń", role: .destructive) { Task { await removePhoto() } }
+                        Button("Delete", role: .destructive) { Task { await removePhoto() } }
                             .font(.subheadline)
                     }
                 }
@@ -162,7 +162,7 @@ struct EditProfileView: View {
     private func validated() -> UserSettings? {
         let height = form.height.trimmingCharacters(in: .whitespaces)
         if let birthDate = form.birthDate, BirthDate.validAge(from: birthDate) == nil {
-            error = String(localized: "Wiek musi mieścić się w przedziale 10–100 lat.")
+            error = String(localized: "Age must be between 10 and 100 years.")
             return nil
         }
         if let value = Int(height), !Limits.heightCm.contains(Double(value)) {
@@ -170,7 +170,7 @@ struct EditProfileView: View {
             return nil
         }
         if !height.isEmpty && Int(height) == nil {
-            error = String(localized: "Wzrost musi być liczbą.")
+            error = String(localized: "Height must be a number.")
             return nil
         }
         var body = form
@@ -211,7 +211,7 @@ struct EditProfileView: View {
         }
         guard let data = try? await item.loadTransferable(type: Data.self),
               let url = AvatarView.dataURL(from: data) else {
-            error = String(localized: "Nie udało się wczytać zdjęcia.")
+            error = String(localized: "Couldn't load the photo.")
             return
         }
         // Keep unsaved form edits out of the photo update.

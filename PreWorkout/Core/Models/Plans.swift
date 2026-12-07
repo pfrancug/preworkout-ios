@@ -157,13 +157,13 @@ struct PlanExercise: Decodable, Identifiable, Hashable {
         var parts: [String] = []
         if let targetSets {
             let count = targetSets
-            parts.append(String(localized: "\(count) serii"))
+            parts.append(String(localized: "\(count) sets"))
         }
         if let targetRepsMin, let targetRepsMax, targetRepsMin != targetRepsMax {
-            parts.append(String(localized: "\(targetRepsMin)–\(targetRepsMax) powt."))
+            parts.append(String(localized: "\(targetRepsMin)–\(targetRepsMax) reps"))
         } else if let reps = targetRepsMax ?? targetRepsMin {
             let count = reps
-            parts.append(String(localized: "\(count) powt."))
+            parts.append(String(localized: "\(count) reps"))
         }
         if let targetHoldMin, let targetHoldMax, targetHoldMin != targetHoldMax {
             parts.append(String(localized: "\(targetHoldMin.short())–\(targetHoldMax.short()) s"))
@@ -175,7 +175,7 @@ struct PlanExercise: Decodable, Identifiable, Hashable {
         }
         if let restSeconds {
             let rest = restSeconds
-            parts.append(String(localized: "przerwa \(rest)"))
+            parts.append(String(localized: "rest \(rest)"))
         }
         return parts.joined(separator: " · ")
     }
@@ -343,7 +343,7 @@ extension Workout {
         PlanDayInput(
             id: newId(),
             week: nil,
-            name: title.isEmpty ? String(localized: "Trening") : title,
+            name: title.isEmpty ? String(localized: "Workout") : title,
             notes: "",
             exercises: exercises.map(PlanExerciseInput.init)
         )

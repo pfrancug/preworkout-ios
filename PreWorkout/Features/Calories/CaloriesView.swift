@@ -91,11 +91,11 @@ struct CalculatorView: View {
     /// Calculator inputs still empty, in form order.
     private var missingFields: [String] {
         var missing: [String] = []
-        if data.male == nil { missing.append(String(localized: "płeć")) }
-        if !Limits.ageYears.contains(Double(data.age ?? 0)) { missing.append(String(localized: "wiek")) }
-        if !Limits.heightCm.contains(data.height ?? 0) { missing.append(String(localized: "wzrost")) }
-        if !Limits.bodyWeightKg.contains(data.weight ?? 0) { missing.append(String(localized: "waga")) }
-        if data.activity == nil { missing.append(String(localized: "poziom aktywności")) }
+        if data.male == nil { missing.append(String(localized: "sex")) }
+        if !Limits.ageYears.contains(Double(data.age ?? 0)) { missing.append(String(localized: "age")) }
+        if !Limits.heightCm.contains(data.height ?? 0) { missing.append(String(localized: "height")) }
+        if !Limits.bodyWeightKg.contains(data.weight ?? 0) { missing.append(String(localized: "weight")) }
+        if data.activity == nil { missing.append(String(localized: "activity level")) }
         return missing
     }
 
@@ -109,39 +109,39 @@ struct CalculatorView: View {
                 Section {
                     Label {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Brakuje: \(ListFormatter.localizedString(byJoining: missingFields))")
+                            Text("Missing: \(ListFormatter.localizedString(byJoining: missingFields))")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.orange)
-                            Text("Uzupełnij je, aby zobaczyć zapotrzebowanie i wybrać plan kaloryczny.")
+                            Text("Fill them in to see your needs and pick a calorie plan.")
                                 .foregroundStyle(.secondary)
                         }
                     } icon: {
                         Image(systemName: "list.bullet.clipboard").foregroundStyle(.orange)
                     }
                 } header: {
-                    Text("Plan kaloryczny")
+                    Text("Calorie plan")
                 }
             }
             goalSection
             historySection
             equationSection
         }
-        .navigationTitle("Kalorie")
+        .navigationTitle("Calories")
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await refresh() }
         .sensoryFeedback(.success, trigger: saved)
         .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
-        .alert("Usunąć cel dzienny?", isPresented: $confirmClear) {
-            Button("Usuń cel", role: .destructive) { Task { await save(clear: true) } }
-            Button("Anuluj", role: .cancel) {}
+        .alert("Remove the daily goal?", isPresented: $confirmClear) {
+            Button("Remove goal", role: .destructive) { Task { await save(clear: true) } }
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Usunięcie zostanie zapisane w historii celu.")
+            Text("The removal is kept in the goal history.")
         }
-        .alert("Wyłączyć plan kaloryczny?", isPresented: $confirmPlanOff) {
-            Button("Wyłącz plan", role: .destructive) { Task { await save(clear: true) } }
-            Button("Anuluj", role: .cancel) {}
+        .alert("Turn off the calorie plan?", isPresented: $confirmPlanOff) {
+            Button("Turn off plan", role: .destructive) { Task { await save(clear: true) } }
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Cel dzienny zostanie usunięty. Zmiana trafi do historii celu.")
+            Text("Your daily goal will be removed. The change is kept in the goal history.")
         }
         .onAppear(perform: restore)
         .onChange(of: data) { _, value in
@@ -155,23 +155,23 @@ struct CalculatorView: View {
 
     private var inputSection: some View {
         Section {
-            Picker("Płeć", selection: $data.male) {
-                Text("Mężczyzna").tag(Bool?.some(true))
-                Text("Kobieta").tag(Bool?.some(false))
+            Picker("Sex", selection: $data.male) {
+                Text("Male").tag(Bool?.some(true))
+                Text("Female").tag(Bool?.some(false))
             }
             .pickerStyle(.segmented)
             .listRowSeparator(.hidden)
             if let birthDate = profile?.birthDate, let age = BirthDate.validAge(from: birthDate) {
-                LabeledContent("Wiek") {
-                    Text("\(age) lat").foregroundStyle(.secondary)
+                LabeledContent("Age") {
+                    Text("\(age) years").foregroundStyle(.secondary)
                 }
             } else {
-                IntField("Wiek", value: $data.age, unit: String(localized: "lat"), limit: Limits.ageYears)
+                IntField("Age", value: $data.age, unit: String(localized: "yrs"), limit: Limits.ageYears)
             }
-            DecimalField("Wzrost", value: $data.height, unit: "cm", limit: Limits.heightCm)
-            DecimalField("Waga", value: $data.weight, unit: "kg", limit: Limits.bodyWeightKg)
-            Picker("Poziom aktywności", selection: $data.activity) {
-                Text("Wybierz").tag(Double?.none)
+            DecimalField("Height", value: $data.height, unit: "cm", limit: Limits.heightCm)
+            DecimalField("weight.bodyWeight", value: $data.weight, unit: "kg", limit: Limits.bodyWeightKg)
+            Picker("Activity level", selection: $data.activity) {
+                Text("Choose").tag(Double?.none)
                 ForEach(Calculator.activities) { option in
                     VStack(alignment: .leading) {
                         Text(option.title)
@@ -182,10 +182,10 @@ struct CalculatorView: View {
             }
             .pickerStyle(.navigationLink)
         } header: {
-            Text("Twoje dane")
+            Text("Your details")
         } footer: {
             if let date = data.weightDate, data.weight != nil, data.weight == data.serverWeight {
-                Text("Waga z dziennika: \(DayString.label(date)).")
+                Text("Weight from the diary: \(DayString.label(date)).")
             }
         }
     }
@@ -193,7 +193,7 @@ struct CalculatorView: View {
     private func resultSection(_ result: Calculator.Result) -> some View {
         Section {
             VStack(spacing: 4) {
-                Text("Dzienne zapotrzebowanie (TDEE)")
+                Text("Daily energy expenditure (TDEE)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(result.maintain.grouped)
@@ -201,13 +201,13 @@ struct CalculatorView: View {
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .animation(.snappy, value: result.maintain)
-                Text("kcal / dzień")
+                Text("kcal / day")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
-            LabeledContent("Podstawowa przemiana materii (BMR)") {
+            LabeledContent("Basal metabolic rate (BMR)") {
                 Text(verbatim: "\(result.bmr.grouped) kcal").monospacedDigit()
             }
         }
@@ -224,10 +224,10 @@ struct CalculatorView: View {
 
     private func plans(_ result: Calculator.Result) -> [Plan] {
         [
-            Plan(id: "maintain", title: "Utrzymanie wagi", kcal: result.maintain, deficit: 0, color: .green, icon: "scalemass"),
-            Plan(id: "mild", title: "Łagodna utrata wagi", kcal: result.mild, deficit: Calculator.mildDeficit, color: .yellow, icon: "chart.line.downtrend.xyaxis"),
-            Plan(id: "loss", title: "Utrata wagi", kcal: result.loss, deficit: Calculator.moderateDeficit, color: .orange, icon: "arrow.down"),
-            Plan(id: "extreme", title: "Ekstremalna utrata wagi", kcal: result.extreme, deficit: Calculator.extremeDeficit, color: .red, icon: "bolt.fill"),
+            Plan(id: "maintain", title: "Maintain weight", kcal: result.maintain, deficit: 0, color: .green, icon: "scalemass"),
+            Plan(id: "mild", title: "Mild weight loss", kcal: result.mild, deficit: Calculator.mildDeficit, color: .yellow, icon: "chart.line.downtrend.xyaxis"),
+            Plan(id: "loss", title: "Weight loss", kcal: result.loss, deficit: Calculator.moderateDeficit, color: .orange, icon: "arrow.down"),
+            Plan(id: "extreme", title: "Extreme weight loss", kcal: result.extreme, deficit: Calculator.extremeDeficit, color: .red, icon: "bolt.fill"),
         ]
     }
 
@@ -249,8 +249,8 @@ struct CalculatorView: View {
                         .frame(width: 36, height: 36)
                         .background(.tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 9))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Własny cel")
-                        Text("Nie pasuje do żadnego planu").font(.caption).foregroundStyle(.secondary)
+                        Text("Custom goal")
+                        Text("Doesn't match any plan").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Text(verbatim: "\(active.grouped) kcal").font(.headline).monospacedDigit()
@@ -258,16 +258,16 @@ struct CalculatorView: View {
                 }
             }
             if active != nil {
-                Button("Wyłącz plan", systemImage: "xmark.circle", role: .destructive) { confirmPlanOff = true }
+                Button("Turn off plan", systemImage: "xmark.circle", role: .destructive) { confirmPlanOff = true }
                     .disabled(saving)
             }
         } header: {
-            Text("Wybierz plan kaloryczny")
+            Text("Choose a calorie plan")
         } footer: {
             if active == nil {
-                Text("Nie masz aktywnego planu. Dotknij planu, aby ustawić go jako cel dzienny.")
+                Text("No active plan. Tap a plan to set it as your daily goal.")
             } else {
-                Text("Dotknij innego planu, aby go zmienić. Dotknij aktywnego planu albo „Wyłącz plan”, aby go wyłączyć.")
+                Text("Tap another plan to switch. Tap the active plan or “Turn off plan” to turn it off.")
             }
         }
     }
@@ -291,7 +291,7 @@ struct CalculatorView: View {
                         .fontWeight(isActive ? .semibold : .regular)
                         .foregroundStyle(.primary)
                     if plan.deficit > 0 {
-                        Text("−\(plan.deficit) kcal deficytu")
+                        Text("−\(plan.deficit) kcal deficit")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -302,7 +302,7 @@ struct CalculatorView: View {
                     if isActive {
                         ActiveBadge()
                     } else {
-                        Text("kcal / dzień").font(.caption2).foregroundStyle(.secondary)
+                        Text("kcal / day").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
                 Group {
@@ -322,7 +322,7 @@ struct CalculatorView: View {
         .disabled(saving)
         .listRowBackground(isActive ? plan.color.opacity(0.12) : Color(.secondarySystemGroupedBackground))
         .accessibilityAddTraits(isActive ? .isSelected : [])
-        .accessibilityHint(isActive ? Text("Dotknij, aby wyłączyć plan") : Text("Dotknij, aby ustawić jako cel dzienny"))
+        .accessibilityHint(isActive ? Text("Tap to turn off the plan") : Text("Tap to set as your daily goal"))
     }
 
     @ViewBuilder
@@ -333,44 +333,44 @@ struct CalculatorView: View {
                 ProgressView().frame(maxWidth: .infinity)
             case .failed(let message):
                 ErrorText(message: message)
-                Button("Spróbuj ponownie") { Task { await refresh() } }
+                Button("Try again") { Task { await refresh() } }
             case .loaded(let current):
                 if let current, let updated = current.updatedAt {
-                    LabeledContent("Zapisany cel") {
+                    LabeledContent("Saved goal") {
                         Text(GoalFormat.summary(current.kcal, current.protein, current.fat, current.carbs))
                             .multilineTextAlignment(.trailing)
                     }
                     .accessibilityHint(Text(DayString.label(String(updated.prefix(10)))))
                 }
-                DecimalField("Kalorie", value: $goal.kcal, unit: "kcal", limit: Limits.goalKcal)
-                DecimalField("Białko", value: $goal.protein, unit: "g", limit: Limits.goalMacroGrams)
-                DecimalField("Tłuszcz", value: $goal.fat, unit: "g", limit: Limits.goalMacroGrams)
-                DecimalField("Węglowodany", value: $goal.carbs, unit: "g", limit: Limits.goalMacroGrams)
+                DecimalField("Calories", value: $goal.kcal, unit: "kcal", limit: Limits.goalKcal)
+                DecimalField("Protein", value: $goal.protein, unit: "g", limit: Limits.goalMacroGrams)
+                DecimalField("nutrition.fatGoalField", value: $goal.fat, unit: "g", limit: Limits.goalMacroGrams)
+                DecimalField("Carbs", value: $goal.carbs, unit: "g", limit: Limits.goalMacroGrams)
                 Button {
                     Task { await save(clear: false) }
                 } label: {
                     HStack {
-                        Text("Zapisz cel").bold()
+                        Text("Save goal").bold()
                         Spacer()
                         if saving && savingPlan == nil { ProgressView() }
                     }
                 }
                 .disabled(saving || (goal.kcal ?? 0) <= 0)
                 if (goal.kcal ?? 0) <= 0 {
-                    Text("Podaj kalorie celu dziennego, aby zapisać.")
+                    Text("Enter the daily goal calories to save.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 if current != nil {
-                    Button("Usuń cel", role: .destructive) { confirmClear = true }
+                    Button("Remove goal", role: .destructive) { confirmClear = true }
                         .disabled(saving)
                 }
                 if let error { ErrorText(message: error) }
             }
         } header: {
-            Text("Cel dzienny")
+            Text("Daily goal")
         } footer: {
-            Text("Dzień jest „w celu”, gdy wartość mieści się w ±10% celu. Makro są opcjonalne. Zmiany celu są zapisywane w historii.")
+            Text("A day counts as on target when the value is within ±10% of the goal. Macros are optional. Goal changes are kept in the history.")
         }
     }
 
@@ -382,30 +382,30 @@ struct CalculatorView: View {
                     GoalVersionRow(version: version)
                 }
                 if data.history.count > 6 {
-                    NavigationLink("Cała historia") { GoalHistoryView(history: data.history) }
+                    NavigationLink("Full history") { GoalHistoryView(history: data.history) }
                 }
             } header: {
-                Text("Historia celu")
+                Text("Goal history")
             }
         }
     }
 
     private var equationSection: some View {
         Section {
-            DisclosureGroup("Jak to jest obliczane?", isExpanded: $showEquation) {
+            DisclosureGroup("How is this calculated?", isExpanded: $showEquation) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Równanie Mifflin-St Jeor jest uważane za najdokładniejsze do obliczania podstawowej przemiany materii (BMR).")
+                    Text("The Mifflin-St Jeor equation is considered the most accurate for calculating basal metabolic rate (BMR).")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Mężczyzna").font(.footnote.bold())
-                        Text("BMR = 10 × kg + 6.25 × cm − 5 × wiek + 5")
+                        Text("Male").font(.footnote.bold())
+                        Text("BMR = 10 × kg + 6.25 × cm − 5 × age + 5")
                             .font(.footnote.monospaced())
-                        Text("Kobieta").font(.footnote.bold()).padding(.top, 4)
-                        Text("BMR = 10 × kg + 6.25 × cm − 5 × wiek − 161")
+                        Text("Female").font(.footnote.bold()).padding(.top, 4)
+                        Text("BMR = 10 × kg + 6.25 × cm − 5 × age − 161")
                             .font(.footnote.monospaced())
                     }
-                    Text("TDEE = BMR × współczynnik aktywności")
+                    Text("TDEE = BMR × activity factor")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -597,7 +597,7 @@ struct CalculatorView: View {
 /// Green "Active" capsule on the active calorie plan.
 private struct ActiveBadge: View {
     var body: some View {
-        Text("Aktywny")
+        Text("Active")
             .font(.caption2.weight(.bold))
             .textCase(.uppercase)
             .foregroundStyle(.white)
@@ -614,7 +614,7 @@ enum GoalFormat {
         guard let protein, let fat, let carbs, protein > 0, fat > 0, carbs > 0 else {
             return String(localized: "\(value(kcal)) kcal")
         }
-        return String(localized: "\(value(kcal)) kcal · B \(value(protein)) g · T \(value(fat)) g · W \(value(carbs)) g")
+        return String(localized: "\(value(kcal)) kcal · P \(value(protein)) g · F \(value(fat)) g · C \(value(carbs)) g")
     }
 }
 
@@ -624,7 +624,7 @@ struct GoalVersionRow: View {
     var body: some View {
         LabeledContent {
             if version.isRemoval {
-                Text("cel usunięty").foregroundStyle(.secondary)
+                Text("goal removed").foregroundStyle(.secondary)
             } else {
                 Text(GoalFormat.summary(version.kcal, version.protein, version.fat, version.carbs))
                     .font(.footnote)
@@ -642,7 +642,7 @@ struct GoalHistoryView: View {
 
     var body: some View {
         List(history) { GoalVersionRow(version: $0) }
-            .navigationTitle("Historia celu")
+            .navigationTitle("Goal history")
             .navigationBarTitleDisplayMode(.inline)
     }
 }

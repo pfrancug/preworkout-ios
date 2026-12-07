@@ -18,11 +18,11 @@ struct ExerciseDetailView: View {
                 content(exercise)
             } else if let loadError {
                 ContentUnavailableView {
-                    Label("Nie udało się wczytać", systemImage: "exclamationmark.triangle")
+                    Label("Couldn't load", systemImage: "exclamationmark.triangle")
                 } description: {
                     Text(loadError)
                 } actions: {
-                    Button("Spróbuj ponownie") { Task { await refresh() } }
+                    Button("Try again") { Task { await refresh() } }
                 }
             } else {
                 ProgressView()
@@ -30,7 +30,7 @@ struct ExerciseDetailView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .appNavigationChrome()
-        .alert("Błąd", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
+        .alert("Error", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(actionError ?? "")
@@ -50,34 +50,34 @@ struct ExerciseDetailView: View {
                         if let difficulty = exercise.difficulty {
                             Tag(resource: Labels.difficulty(difficulty), color: .orange)
                         }
-                        if exercise.isCustom { Tag("Własne", color: .purple) }
-                        if exercise.archived { Tag("Archiwum", color: .secondary) }
-                        if store.isHidden(exercise.id) { Tag("Ukryte", color: .secondary) }
+                        if exercise.isCustom { Tag("Custom", color: .purple) }
+                        if exercise.archived { Tag("exercise.archivedTag", color: .secondary) }
+                        if store.isHidden(exercise.id) { Tag("Hidden", color: .secondary) }
                     }
                 }
                 .padding(.vertical, 4)
-                LabeledContent("Pomiar") { Text(Labels.measurement(exercise.measurement)) }
+                LabeledContent("Measurement") { Text(Labels.measurement(exercise.measurement)) }
                 if let family = exercise.family, !family.isEmpty {
-                    LabeledContent("Rodzina", value: family)
+                    LabeledContent("Family", value: family)
                 }
                 if let source = exercise.source, !source.isEmpty {
-                    LabeledContent("Źródło") { Text(Labels.source(source)) }
+                    LabeledContent("Source") { Text(Labels.source(source)) }
                 }
                 if let license = exercise.sourceLicense, !license.isEmpty {
-                    LabeledContent("Licencja") { Text(verbatim: license) }
+                    LabeledContent("License") { Text(verbatim: license) }
                 }
             }
 
             if !exercise.muscles.isEmpty {
-                Section("Mięśnie") {
+                Section("Muscles") {
                     if exercise.musclesPrimary.isEmpty {
                         Text(exercise.muscles.joined(separator: ", "))
                     } else {
-                        LabeledContent("Główne") {
+                        LabeledContent("Primary") {
                             Text(exercise.musclesPrimary.joined(separator: ", ")).multilineTextAlignment(.trailing)
                         }
                         if !exercise.musclesSecondary.isEmpty {
-                            LabeledContent("Pomocnicze") {
+                            LabeledContent("Secondary") {
                                 Text(exercise.musclesSecondary.joined(separator: ", ")).multilineTextAlignment(.trailing)
                             }
                         }
@@ -86,25 +86,25 @@ struct ExerciseDetailView: View {
             }
 
             if !exercise.equipment.isEmpty {
-                Section("Sprzęt") { Text(exercise.equipment.joined(separator: ", ")) }
+                Section("Equipment") { Text(exercise.equipment.joined(separator: ", ")) }
             }
 
             Section {
                 if exercise.aliases.isEmpty {
-                    Text("Brak aliasów").foregroundStyle(.secondary)
+                    Text("No aliases").foregroundStyle(.secondary)
                 } else {
                     ForEach(exercise.aliases, id: \.self) { Text($0) }
                 }
-                Button("Edytuj aliasy", systemImage: "pencil") { editingAliases = true }
+                Button("Edit aliases", systemImage: "pencil") { editingAliases = true }
             } header: {
-                Text("Aliasy")
+                Text("Aliases")
             } footer: {
-                Text("Alternatywne nazwy, po których wyszukiwarka też znajdzie ćwiczenie.")
+                Text("Alternative names the search will also match.")
             }
 
             let chain = progression(of: exercise)
             if chain.count > 1 {
-                Section("Progresja") {
+                Section("Progression") {
                     ForEach(chain) { step in
                         if step.id == exercise.id {
                             Label(step.name, systemImage: "largecircle.fill.circle")
@@ -122,16 +122,16 @@ struct ExerciseDetailView: View {
             }
 
             if !exercise.variants.isEmpty {
-                Section("Warianty") {
+                Section("Variants") {
                     ForEach(exercise.variants, id: \.self) { Text($0) }
                 }
             }
 
             if !exercise.description.isEmpty {
-                Section("Opis") { MarkdownText(text: exercise.description) }
+                Section("Description") { MarkdownText(text: exercise.description) }
             }
 
-            Section("Linki") {
+            Section("Links") {
                 ForEach(exercise.links, id: \.url) { link in
                     if let url = URL(string: link.url) {
                         Link(destination: url) {
@@ -145,7 +145,7 @@ struct ExerciseDetailView: View {
                 }
                 if exercise.links.isEmpty, let url = exampleSearchURL(exercise) {
                     Link(destination: url) {
-                        Label("Szukaj przykładów (YouTube)", systemImage: "magnifyingglass")
+                        Label("Search examples (YouTube)", systemImage: "magnifyingglass")
                     }
                 }
             }
@@ -155,10 +155,10 @@ struct ExerciseDetailView: View {
                     get: { store.isHidden(exercise.id) },
                     set: { value in Task { await setHidden(exercise, value) } }
                 )) {
-                    Label("Ukryj ćwiczenie", systemImage: "eye.slash")
+                    Label("Hide exercise", systemImage: "eye.slash")
                 }
             } footer: {
-                Text("Ukryte ćwiczenie nie pojawia się w wyborze ćwiczenia podczas treningu na żywo. Na liście ćwiczeń zostaje widoczne z oznaczeniem.")
+                Text("A hidden exercise does not appear in the exercise picker during a live workout. It stays in the exercise list, marked as hidden.")
             }
         }
         .refreshable { await refresh() }
@@ -166,8 +166,8 @@ struct ExerciseDetailView: View {
             if exercise.isCustom {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button("Edytuj", systemImage: "pencil") { editing = true }
-                        Button("Usuń ćwiczenie z biblioteki", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                        Button("Edit", systemImage: "pencil") { editing = true }
+                        Button("Delete exercise from library", systemImage: "trash", role: .destructive) { confirmDelete = true }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
@@ -176,11 +176,11 @@ struct ExerciseDetailView: View {
         }
         .sheet(isPresented: $editing) { ExerciseEditorView(exercise: exercise) }
         .sheet(isPresented: $editingAliases) { AliasesEditorView(exercise: exercise) }
-        .alert("Usunąć ćwiczenie z biblioteki?", isPresented: $confirmDelete) {
-            Button("Usuń", role: .destructive) { Task { await delete(exercise) } }
-            Button("Anuluj", role: .cancel) {}
+        .alert("Delete this exercise from the library?", isPresented: $confirmDelete) {
+            Button("Delete", role: .destructive) { Task { await delete(exercise) } }
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Ćwiczenia użytego w planach lub treningach nie da się usunąć – możesz je zarchiwizować w edycji.")
+            Text("An exercise used in plans or workouts can't be deleted – archive it in Edit instead.")
         }
     }
 
@@ -288,10 +288,10 @@ struct AliasesEditorView: View {
                             .autocorrectionDisabled()
                     }
                     .onDelete { aliases.remove(atOffsets: $0) }
-                    Button("Dodaj alias", systemImage: "plus") { aliases.append(AliasItem(text: "")) }
+                    Button("Add alias", systemImage: "plus") { aliases.append(AliasItem(text: "")) }
                         .disabled(aliases.count >= 30)
                 } footer: {
-                    Text("Do 30 aliasów, każdy do 80 znaków.")
+                    Text("Up to 30 aliases, 80 characters each.")
                 }
                 if let error {
                     Section { ErrorText(message: error) }
@@ -301,13 +301,13 @@ struct AliasesEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Anuluj") { dismiss() }
+                    Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if saving {
                         ProgressView()
                     } else {
-                        Button("Zapisz") { Task { await save() } }.bold()
+                        Button("Save") { Task { await save() } }.bold()
                     }
                 }
             }
@@ -321,7 +321,7 @@ struct AliasesEditorView: View {
             if !unique.contains(where: { $0.caseInsensitiveCompare(alias) == .orderedSame }) { unique.append(alias) }
         }
         if unique.contains(where: { $0.count > 80 }) {
-            error = String(localized: "Alias może mieć najwyżej 80 znaków.")
+            error = String(localized: "An alias can be at most 80 characters.")
             return
         }
         saving = true

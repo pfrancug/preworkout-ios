@@ -22,9 +22,9 @@ struct StepsView: View {
 
         var title: LocalizedStringResource {
             switch self {
-            case .day: return "Dzień"
-            case .week: return "Tydzień"
-            case .month: return "Miesiąc"
+            case .day: return "Day"
+            case .week: return "period.week"
+            case .month: return "period.month"
             }
         }
 
@@ -62,7 +62,7 @@ struct StepsView: View {
                 }
             }
             Section {
-                Picker("Zakres", selection: $mode) {
+                Picker("Range", selection: $mode) {
                     ForEach(Mode.allCases) { option in
                         Text(option.title).tag(option)
                     }
@@ -77,7 +77,7 @@ struct StepsView: View {
 
             Section {
                 if dailyTotals.isEmpty {
-                    Text("Brak danych o krokach")
+                    Text("No step data")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(dailyTotals.reversed(), id: \.self) { item in
@@ -96,13 +96,13 @@ struct StepsView: View {
                     }
                 }
             } header: {
-                Text("Ostatnie dni")
+                Text("Recent days")
             } footer: {
-                Text("Kroki z aplikacji Health (iPhone i Apple Watch bez podwójnego liczenia). Synchronizują się automatycznie.")
+                Text("Steps from the Health app (iPhone and Apple Watch without double counting). They sync automatically.")
             }
             }
         }
-        .navigationTitle("Kroki")
+        .navigationTitle("Steps")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if !loaded { await load() }
@@ -129,23 +129,23 @@ struct StepsView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
             if mode == .day {
-                Text(day == DayString.today ? String(localized: "Dziś") : DayString.label(day))
+                Text(day == DayString.today ? String(localized: "Today") : DayString.label(day))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(verbatim: dayTotal(day).formatted())
                     .font(.title2.weight(.semibold))
                     .monospacedDigit()
-                Text("Średnio \(average(days: 7).formatted()) kroków dziennie (7 dni)")
+                Text("Average \(average(days: 7).formatted()) steps per day (7 days)")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
-                Text("Średnio")
+                Text("steps.average")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(verbatim: average(days: mode.days).formatted())
                     .font(.title2.weight(.semibold))
                     .monospacedDigit()
-                Text("kroków dziennie")
+                Text("steps per day")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -161,18 +161,18 @@ struct StepsView: View {
         Chart {
             ForEach(data) { bar in
                 BarMark(
-                    x: .value(String(localized: "Czas"), bar.date, unit: mode == .day ? .hour : .day),
-                    y: .value(String(localized: "Kroki"), bar.steps)
+                    x: .value(String(localized: "common.time"), bar.date, unit: mode == .day ? .hour : .day),
+                    y: .value(String(localized: "Steps"), bar.steps)
                 )
                 .foregroundStyle(LV.ember.gradient)
                 .cornerRadius(2)
             }
             if let mean, mean > 0 {
-                RuleMark(y: .value(String(localized: "Średnio"), mean))
+                RuleMark(y: .value(String(localized: "steps.average"), mean))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     .foregroundStyle(.secondary)
                     .annotation(position: .top, alignment: .leading) {
-                        Text("Średnio")
+                        Text("steps.average")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -203,7 +203,7 @@ struct StepsView: View {
             } label: {
                 Image(systemName: "chevron.left")
             }
-            .accessibilityLabel(Text("Poprzedni dzień"))
+            .accessibilityLabel(Text("Previous day"))
             Spacer()
             Text(verbatim: DayString.dayLong(day))
                 .font(.subheadline)
@@ -215,7 +215,7 @@ struct StepsView: View {
                 Image(systemName: "chevron.right")
             }
             .disabled(day >= DayString.today)
-            .accessibilityLabel(Text("Następny dzień"))
+            .accessibilityLabel(Text("Next day"))
         }
         .buttonStyle(.borderless)
     }
@@ -280,7 +280,7 @@ struct StepsView: View {
         }
         let calendar = Calendar.current
         guard let start = calendar.date(byAdding: .day, value: -Self.loadDays, to: Date()) else {
-            loadError = String(localized: "Nie udało się wczytać")
+            loadError = String(localized: "Couldn't load")
             loaded = true
             return
         }

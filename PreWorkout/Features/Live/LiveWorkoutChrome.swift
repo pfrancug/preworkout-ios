@@ -25,7 +25,7 @@ struct DoneChip: View {
             .overlay(Capsule().stroke(LV.lime.opacity(0.25), lineWidth: 1))
         }
         .buttonStyle(LVPress(scale: 0.94))
-        .accessibilityLabel(Text("Zrobiona seria \(number)"))
+        .accessibilityLabel(Text("Done set \(number)"))
     }
 }
 
@@ -107,18 +107,18 @@ struct LiveExerciseNav: View {
         return HStack(spacing: 12) {
             LVPill(action: onPrevious) {
                 Image(systemName: "chevron.left")
-                Text("Poprzednie")
+                Text("Previous")
             }
             .opacity(isFirst ? 0.35 : 1)
             .disabled(isFirst)
             Spacer(minLength: 8)
-            Text("Ćwiczenie \(current + 1) z \(total)")
+            Text("Exercise \(current + 1) of \(total)")
                 .lvCaps()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Spacer(minLength: 8)
             LVPill(action: onNext) {
-                Text("Następne ćwiczenie")
+                Text("Next exercise")
                 Image(systemName: "chevron.right")
             }
             .opacity(isLast ? 0.35 : 1)

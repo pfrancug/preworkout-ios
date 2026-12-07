@@ -21,19 +21,19 @@ struct GeneralSettingsView: View {
             logoutSection
             deleteSection
         }
-        .navigationTitle("Ogólne")
+        .navigationTitle("General")
         .navigationBarTitleDisplayMode(.inline)
-        .alert("Wylogować się?", isPresented: $confirmLogout) {
-            Button("Wyloguj", role: .destructive) { Task { await appState.logout() } }
-            Button("Anuluj", role: .cancel) {}
+        .alert("Sign out?", isPresented: $confirmLogout) {
+            Button("Sign out", role: .destructive) { Task { await appState.logout() } }
+            Button("Cancel", role: .cancel) {}
         }
-        .alert("Usunąć konto?", isPresented: $confirmDelete) {
-            Button("Usuń trwale", role: .destructive) { Task { await deleteAccount() } }
-            Button("Anuluj", role: .cancel) {}
+        .alert("Delete account?", isPresented: $confirmDelete) {
+            Button("Delete permanently", role: .destructive) { Task { await deleteAccount() } }
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Wszystkie Twoje dane zostaną trwale usunięte. Tej operacji nie można cofnąć.")
+            Text("All your data will be permanently deleted. This cannot be undone.")
         }
-        .alert("Błąd", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+        .alert("Error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) { error = nil }
         } message: {
             if let error { Text(error) }
@@ -44,19 +44,19 @@ struct GeneralSettingsView: View {
         if let account = appState.account {
             Section {
                 if let email = account.email, !email.isEmpty {
-                    LabeledContent("E-mail", value: email)
+                    LabeledContent("Email", value: email)
                 } else if !account.name.isEmpty {
-                    LabeledContent("Nazwa", value: account.name)
+                    LabeledContent("common.name", value: account.name)
                 }
 
                 if account.appleLinked {
-                    Label("Połączono z Apple ID", systemImage: "checkmark.circle.fill")
+                    Label("Connected with Apple ID", systemImage: "checkmark.circle.fill")
                 } else {
                     Button {
                         Task { await linkWithApple() }
                     } label: {
                         HStack {
-                            Text("Powiąż z Apple")
+                            Text("Link with Apple")
                             if busy {
                                 Spacer()
                                 ProgressView()
@@ -66,12 +66,12 @@ struct GeneralSettingsView: View {
                     .disabled(busy)
                 }
             } header: {
-                Text("Konto")
+                Text("Account")
             } footer: {
                 if linkedFeedback {
-                    Text("Powiązano konto z Apple ID.")
+                    Text("Account linked with Apple ID.")
                 } else if !account.appleLinked {
-                    Text("Powiąż konto z Apple ID, aby logować się przez Apple.")
+                    Text("Link this account with your Apple ID to sign in with Apple.")
                 }
             }
         }
@@ -82,7 +82,7 @@ struct GeneralSettingsView: View {
             Section {
                 if health.canShare {
                     LabeledContent {
-                        Text("Połączono").foregroundStyle(.secondary)
+                        Text("Connected").foregroundStyle(.secondary)
                     } label: {
                         IconLabel("Apple Health", icon: "heart")
                     }
@@ -93,14 +93,14 @@ struct GeneralSettingsView: View {
                             await HealthSync.shared.sync(reason: "connect")
                         }
                     } label: {
-                        IconRow("Połącz z Apple Health", icon: "heart")
+                        IconRow("Connect to Apple Health", icon: "heart")
                     }
                     .disabled(health.busy)
                 }
             } header: {
                 Text("Apple Health")
             } footer: {
-                Text("Waga, kalorie, makro, kroki i treningi synchronizują się z Apple Health w obie strony, automatycznie. Dane z Apple Health nie są nikomu udostępniane i nie służą do reklam.")
+                Text("Weight, calories, macros, steps and workouts sync with Apple Health both ways, automatically. Data from Apple Health is never shared with anyone and is not used for advertising.")
             }
         }
     }
@@ -110,24 +110,24 @@ struct GeneralSettingsView: View {
             NavigationLink {
                 WhatsNewView()
             } label: {
-                IconRow("Co nowego", icon: "sparkles", badge: whatsNew.hasUnseen)
+                IconRow("What's new", icon: "sparkles", badge: whatsNew.hasUnseen)
             }
-            LabeledContent("Serwer", value: ServerConfig.baseURL?.host() ?? "–")
-            LabeledContent("Wersja", value: version)
+            LabeledContent("Server", value: ServerConfig.baseURL?.host() ?? "–")
+            LabeledContent("Version", value: version)
             if let privacy = URL(string: "https://preworkout.fit/privacy") {
-                Link("Polityka prywatności", destination: privacy)
+                Link("Privacy Policy", destination: privacy)
             }
             if let support = URL(string: "https://preworkout.fit/support") {
-                Link("Wsparcie", destination: support)
+                Link("Support", destination: support)
             }
         } header: {
-            Text("Aplikacja")
+            Text("App")
         }
     }
 
     private var logoutSection: some View {
         Section {
-            Button("Wyloguj", role: .destructive) { confirmLogout = true }
+            Button("Sign out", role: .destructive) { confirmLogout = true }
                 .disabled(busy)
         }
     }
@@ -135,13 +135,13 @@ struct GeneralSettingsView: View {
     @ViewBuilder private var deleteSection: some View {
         if let account = appState.account {
             Section {
-                Button("Usuń konto", role: .destructive) { confirmDelete = true }
+                Button("Delete account", role: .destructive) { confirmDelete = true }
                     .disabled(busy || account.isAdmin)
             } footer: {
                 if account.isAdmin {
-                    Text("Konto właściciela zawiera pierwotne dane i nie można go usunąć.")
+                    Text("The owner account holds the original data and cannot be deleted.")
                 } else {
-                    Text("Trwale usuwa konto razem ze wszystkimi profilami, wpisami i własnymi ćwiczeniami.")
+                    Text("Permanently deletes your account along with all profiles, logs and custom exercises.")
                 }
             }
         }
@@ -157,7 +157,7 @@ struct GeneralSettingsView: View {
         } catch let apiError as APIError {
             if case .http(let status, let message) = apiError {
                 if status == 409 || message == "apple_in_use" {
-                    error = String(localized: "To Apple ID jest już używane przez inne konto.")
+                    error = String(localized: "This Apple ID is already used by another account.")
                 } else {
                     error = message
                 }

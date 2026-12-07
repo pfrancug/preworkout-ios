@@ -30,7 +30,7 @@ struct NumericLimit: Sendable, Equatable {
 
     /// User-facing message for a value outside the range.
     var message: String {
-        String(localized: "Wartość musi być w zakresie \(rangeText).")
+        String(localized: "The value must be in the range \(rangeText).")
     }
 }
 

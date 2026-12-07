@@ -13,9 +13,9 @@ struct LiveExerciseTitle: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                Text("Ćwiczenie \(index + 1) z \(total)").lvCaps()
+                Text("Exercise \(index + 1) of \(total)").lvCaps()
                 if let groupLabel {
-                    LVBadge(text: Text("Superseria \(groupLabel)"), colors: [LV.violet, LV.flame])
+                    LVBadge(text: Text("Superset \(groupLabel)"), colors: [LV.violet, LV.flame])
                 }
                 if isCombo {
                     LVBadge(text: Text("Combo"), colors: [LV.ice, LV.violet])
@@ -45,10 +45,10 @@ struct LiveDoneStrip: View {
         VStack(spacing: 10) {
             LVDots(done: exercise.item.sets.count, total: planned, mood: mood)
             if exercise.item.sets.isEmpty {
-                Text("Jeszcze nic nie zrobione").font(.system(.footnote)).foregroundStyle(LV.faint)
+                Text("Nothing done yet").font(.system(.footnote)).foregroundStyle(LV.faint)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Zrobione").lvCaps(LV.lime.opacity(0.85))
+                    Text("live.doneSetsHeader").lvCaps(LV.lime.opacity(0.85))
                     ScrollViewReader { proxy in
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
@@ -75,11 +75,11 @@ struct LiveEmptyStage: View {
     var body: some View {
         VStack(spacing: 10) {
             Spacer()
-            Text("Trening bez planu").lvCaps()
-            Text("Dodaj pierwsze ćwiczenie")
+            Text("Ad hoc workout").lvCaps()
+            Text("Add your first exercise")
                 .font(.system(.title, weight: .semibold))
                 .multilineTextAlignment(.center)
-            Text("Dodawaj ćwiczenia na bieżąco: wyszukiwarka wybacza literówki.")
+            Text("Add exercises as you go: the search forgives typos.")
                 .font(.system(.subheadline))
                 .foregroundStyle(LV.muted)
                 .multilineTextAlignment(.center)
@@ -100,26 +100,26 @@ struct LivePausedOverlay: View {
 
     var body: some View {
         VStack(spacing: 22) {
-            Text("Pauza").lvCaps()
+            Text("Pause").lvCaps()
             Text(verbatim: elapsedText)
                 .font(.system(size: pausedTimerSize, weight: .heavy, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .padding(.horizontal, 24)
-            Text("Pauza: zegar treningu i przerwa są zatrzymane.")
+            Text("Paused: the workout clock and rest are stopped.")
                 .font(.system(.subheadline)).foregroundStyle(LV.muted)
                 .multilineTextAlignment(.center).frame(maxWidth: 260)
-            LVOrb(mood: .active, label: "Wznów") {
+            LVOrb(mood: .active, label: "Resume") {
                 onResume()
             } content: {
                 Image(systemName: "play.fill").font(.system(size: orbIconSize)).offset(x: 3)
             }
             VStack(spacing: 10) {
-                PausedActionButton(title: "Zakończ trening", icon: "flag.checkered", color: LV.text) {
+                PausedActionButton(title: "Finish workout", icon: "flag.checkered", color: LV.text) {
                     onFinish()
                 }
-                PausedActionButton(title: "Porzuć trening", icon: "trash", color: LV.danger) {
+                PausedActionButton(title: "Discard workout", icon: "trash", color: LV.danger) {
                     onDiscard()
                 }
             }

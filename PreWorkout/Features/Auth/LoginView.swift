@@ -31,7 +31,7 @@ struct LoginView: View {
                         .multilineTextAlignment(.center)
                         .padding(.top, 10)
                 }
-                Text("Logowanie tylko przez Apple. Twoje treningi zostają na Twoim koncie.")
+                Text("Sign in with Apple only. Your workouts stay on your account.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -76,7 +76,7 @@ struct LoginView: View {
             Text("PreWorkout")
                 .font(.system(.largeTitle, design: .rounded, weight: .heavy))
                 .foregroundStyle(.white)
-            Text("Trening na żywo. Postępy w jednym miejscu.")
+            Text("Live workouts. Progress in one place.")
                 .font(.system(.body, weight: .medium))
                 .foregroundStyle(.white.opacity(0.72))
                 .multilineTextAlignment(.center)
@@ -85,9 +85,9 @@ struct LoginView: View {
 
     private var features: some View {
         VStack(alignment: .leading, spacing: 16) {
-            feature("timer", String(localized: "Trening na żywo"), String(localized: "Timer, przerwa i zapis serii bez odrywania się od ćwiczenia"))
-            feature("square.stack.3d.up", String(localized: "Ćwiczenia i sesje"), String(localized: "Biblioteka, superserie, combo i bloki na czas"))
-            feature("chart.line.uptrend.xyaxis", String(localized: "Kalorie i waga"), String(localized: "Kalkulator, cel dzienny i historia, która idzie za Tobą"))
+            feature("timer", String(localized: "Live workout"), String(localized: "A timer, rest and set logging without leaving the exercise"))
+            feature("square.stack.3d.up", String(localized: "Exercises and sessions"), String(localized: "A library, supersets, combos and timed blocks"))
+            feature("chart.line.uptrend.xyaxis", String(localized: "Calories and weight"), String(localized: "Calculator, daily goal and a history that follows you"))
         }
     }
 
@@ -128,7 +128,7 @@ struct LoginView: View {
 
     private func applyServerURL() -> Bool {
         guard let url = ServerConfig.parseOverride(server) else {
-            error = String(localized: "Podaj adres serwera (https://…).")
+            error = String(localized: "Enter the server address (https://…).")
             return false
         }
         ServerConfig.setOverride(url == ServerConfig.bundledURL ? nil : url)

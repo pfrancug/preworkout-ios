@@ -29,11 +29,11 @@ struct LoadStateView<Value, Content: View>: View {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let message):
             ContentUnavailableView {
-                Label("Nie udało się wczytać", systemImage: "exclamationmark.triangle")
+                Label("Couldn't load", systemImage: "exclamationmark.triangle")
             } description: {
                 Text(message)
             } actions: {
-                Button("Spróbuj ponownie") { Task { await retry() } }
+                Button("Try again") { Task { await retry() } }
                     .buttonStyle(.bordered)
             }
         case .loaded(let value):
@@ -51,12 +51,12 @@ struct LoadErrorBanner: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Nie udało się wczytać", systemImage: "exclamationmark.triangle")
+            Label("Couldn't load", systemImage: "exclamationmark.triangle")
                 .font(.headline)
             Text(message)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            Button("Spróbuj ponownie") { Task { await retry() } }
+            Button("Try again") { Task { await retry() } }
                 .buttonStyle(.bordered)
         }
     }

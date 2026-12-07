@@ -13,7 +13,7 @@ enum HealthPriority: String, CaseIterable, Identifiable {
         switch self {
         case .health: return "Health"
         case .preworkout: return "PreWorkout"
-        case .keepBoth: return String(localized: "Zachowaj oba")
+        case .keepBoth: return String(localized: "Keep both")
         }
     }
 

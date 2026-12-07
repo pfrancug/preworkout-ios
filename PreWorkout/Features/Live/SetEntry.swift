@@ -8,11 +8,11 @@ enum SetField: String, CaseIterable, Identifiable {
 
     var title: LocalizedStringKey {
         switch self {
-        case .reps: return "Powtórzenia"
-        case .hold: return "Utrzymanie"
-        case .duration: return "Czas"
-        case .weight: return "Obciążenie (+kg)"
-        case .distance: return "Dystans (m)"
+        case .reps: return "Reps"
+        case .hold: return "Hold"
+        case .duration: return "common.time"
+        case .weight: return "Load (+kg)"
+        case .distance: return "Distance (m)"
         case .rpe: return "RPE"
         case .rir: return "RIR"
         }
@@ -160,11 +160,11 @@ extension SetField {
 
     var unit: LocalizedStringKey? {
         switch self {
-        case .reps: return "powt."
-        case .hold: return "czas"
-        case .duration: return "czas"
+        case .reps: return "reps"
+        case .hold: return "time"
+        case .duration: return "time"
         case .weight: return "kg"
-        case .distance: return "metry"
+        case .distance: return "meters"
         case .rpe, .rir: return nil
         }
     }
@@ -265,9 +265,9 @@ struct LVStepButton: View {
             .frame(width: max(size, hit ?? size), height: max(size, hit ?? size))
             .stepPress(enabled: !disabled, action: action)
             .opacity(disabled ? 0.35 : 1)
-            .accessibilityLabel(fieldLabel ?? Text(up ? "Więcej" : "Mniej"))
+            .accessibilityLabel(fieldLabel ?? Text(up ? "More" : "Less"))
             .accessibilityValue(Text(verbatim: fieldValue ?? ""))
-            .accessibilityHint(Text(up ? "Zwiększa wartość" : "Zmniejsza wartość"))
+            .accessibilityHint(Text(up ? "Increases value" : "Decreases value"))
     }
 }
 
@@ -300,7 +300,7 @@ struct NumberDial: View {
                     .colorScheme(.dark)
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 } else {
-                    Text("Dotknij czasu, aby ustawić godziny, minuty i sekundy")
+                    Text("Tap the time to set hours, minutes and seconds")
                         .font(.system(.caption)).foregroundStyle(LV.faint)
                 }
             }
@@ -355,7 +355,7 @@ struct LVInlineStepper: View {
                 .opacity(canDown ? 1 : 0.35)
                 .accessibilityLabel(Text(field.title))
                 .accessibilityValue(Text(verbatim: field.display(value)))
-                .accessibilityHint(Text("Zmniejsza wartość"))
+                .accessibilityHint(Text("Decreases value"))
             VStack(spacing: 0) {
                 Text(verbatim: field == .weight ? "\(field.display(value ?? 0)) kg" : field.display(value))
                     .font(.system(.body, design: .rounded, weight: .bold))
@@ -372,7 +372,7 @@ struct LVInlineStepper: View {
                 .opacity(canUp ? 1 : 0.35)
                 .accessibilityLabel(Text(field.title))
                 .accessibilityValue(Text(verbatim: field.display(value)))
-                .accessibilityHint(Text("Zwiększa wartość"))
+                .accessibilityHint(Text("Increases value"))
         }
         .font(.system(.subheadline, weight: .bold))
         .foregroundStyle(LV.text)
@@ -408,10 +408,10 @@ struct LiveLogSheet: View {
                         if mode == .edit {
                             HStack(spacing: 6) {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(LV.lime)
-                                Text("Zrobiona seria \(setNumber)")
+                                Text("Done set \(setNumber)")
                             }
                         } else {
-                            Text("Teraz: seria \(setNumber)")
+                            Text("Now: set \(setNumber)")
                         }
                     }
                     .lvCaps(mode == .edit ? LV.lime : LV.ember)
@@ -448,12 +448,12 @@ struct LiveLogSheet: View {
                         ForEach(SetField.extra(measurement)) { field in
                             LVInlineStepper(field: field, set: $set)
                         }
-                        Toggle("Rozgrzewka", isOn: $set.isWarmup)
+                        Toggle("Warm-up", isOn: $set.isWarmup)
                             .tint(LV.ember)
                             .padding(.horizontal, 18)
                             .frame(height: 50)
                             .lvGlass(Capsule())
-                        TextField("Notatka do serii", text: $set.notes, axis: .vertical)
+                        TextField("Set note", text: $set.notes, axis: .vertical)
                             .maxLength($set.notes, 500)
                             .padding(14)
                             .lvGlass(RoundedRectangle(cornerRadius: 18))
@@ -462,7 +462,7 @@ struct LiveLogSheet: View {
                 } else {
                     LVPill(action: { withAnimation(LV.spring) { extras = true } }) {
                         Image(systemName: "slider.horizontal.3")
-                        Text("Więcej: RPE, rozgrzewka, notatka")
+                        Text("More: RPE, warm-up, note")
                     }
                 }
 
@@ -475,9 +475,9 @@ struct LiveLogSheet: View {
                     } content: {
                         Image(systemName: "checkmark")
                         switch mode {
-                        case .pending: Text("Gotowe")
-                        case .log: Text("Zapisz serię \(setNumber)")
-                        case .edit: Text("Zapisz zmiany")
+                        case .pending: Text("common.doneButton")
+                        case .log: Text("Log set \(setNumber)")
+                        case .edit: Text("Save changes")
                         }
                     }
                     if let onDelete {
@@ -485,7 +485,7 @@ struct LiveLogSheet: View {
                             onDelete()
                             dismiss()
                         } label: {
-                            Label("Usuń serię", systemImage: "trash")
+                            Label("Delete set", systemImage: "trash")
                                 .font(.system(.subheadline, weight: .semibold))
                                 .foregroundStyle(LV.danger)
                                 .frame(height: 44)
@@ -509,7 +509,7 @@ enum LiveFormat {
         if let stepped = set.stepsSummary {
             parts.append(weight.map { "\(stepped) × \($0)" } ?? stepped)
         } else if let reps = set.reps {
-            parts.append(weight.map { "\(reps) × \($0)" } ?? String(localized: "\(reps) powt."))
+            parts.append(weight.map { "\(reps) × \($0)" } ?? String(localized: "\(reps) reps"))
         } else if let weight {
             parts.append(weight)
         }
@@ -538,7 +538,7 @@ enum LiveFormat {
             }
         }
         if let repsText = range(target["targetRepsMin"], target["targetRepsMax"]) {
-            parts.append(String(localized: "\(repsText) powt. w serii"))
+            parts.append(String(localized: "\(repsText) reps per set"))
         }
         let lo = target["targetHoldMin"], hi = target["targetHoldMax"]
         switch (lo, hi) {

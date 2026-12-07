@@ -13,7 +13,7 @@ struct AddPlacementSheet: View {
     var body: some View {
         VStack(spacing: 14) {
             VStack(spacing: 4) {
-                Text("Gdzie dodać?").lvCaps()
+                Text("Where to add it?").lvCaps()
                 Text(verbatim: exerciseName)
                     .font(.system(.title3, weight: .bold))
                     .multilineTextAlignment(.center)
@@ -23,9 +23,9 @@ struct AddPlacementSheet: View {
 
             Toggle(isOn: $asSession) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Sesja (blok czasu)")
+                    Text("Session (time block)")
                         .font(.system(.callout, weight: .semibold))
-                    Text("Jedno wejście na czas, bez serii i przerw")
+                    Text("One timed entry, no sets or rest")
                         .font(.system(.footnote))
                         .foregroundStyle(LV.muted)
                 }
@@ -37,16 +37,16 @@ struct AddPlacementSheet: View {
 
             VStack(spacing: 8) {
                 if hasCurrent {
-                    row(.next, icon: "arrow.turn.down.right", title: Text("Zaraz po bieżącym"), detail: Text("Następne po: \(currentName)"))
+                    row(.next, icon: "arrow.turn.down.right", title: Text("Right after the current one"), detail: Text("Right after: \(currentName)"))
                 }
-                row(.end, icon: "text.append", title: Text("Na koniec"), detail: Text("Ostatnie ćwiczenie treningu"))
+                row(.end, icon: "text.append", title: Text("At the end"), detail: Text("Last exercise of the workout"))
                 if hasCurrent && !asSession {
-                    row(.superset, icon: "arrow.left.arrow.right", title: Text("Superseria z bieżącym"), detail: Text("Na zmianę z: \(currentName), przerwa po rundzie"))
-                    row(.combo, icon: "link", title: Text("Do bieżącej kombinacji"), detail: Text("Kolejny ruch tej samej serii, bez przerwy"))
+                    row(.superset, icon: "arrow.left.arrow.right", title: Text("Superset with the current one"), detail: Text("Alternating with: \(currentName), rest after the round"))
+                    row(.combo, icon: "link", title: Text("Into the current combo"), detail: Text("Next movement of the same set, no rest"))
                 }
             }
 
-            Button("Anuluj") { dismiss() }
+            Button("Cancel") { dismiss() }
                 .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(LV.muted)
                 .frame(height: 44)

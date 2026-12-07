@@ -8,9 +8,9 @@ struct DurationWheel: View {
     var body: some View {
         let p = DurationText.parts(seconds.safeInt)
         HStack(spacing: 0) {
-            wheel(0...maxHours, value: p.h, unit: Text("godz."), part: .hour)
+            wheel(0...maxHours, value: p.h, unit: Text("h"), part: .hour)
             wheel(0...59, value: p.m, unit: Text("min"), part: .minute)
-            wheel(0...59, value: p.s, unit: Text("sek."), part: .second)
+            wheel(0...59, value: p.s, unit: Text("sec"), part: .second)
         }
         .frame(height: 150)
     }
@@ -86,7 +86,7 @@ struct DurationField: View {
             if editing {
                 DurationWheel(seconds: Binding(get: { seconds ?? 0 }, set: { seconds = $0 > 0 ? $0 : nil }))
                 if seconds != nil {
-                    Button("Wyczyść", role: .destructive) {
+                    Button("Clear", role: .destructive) {
                         seconds = nil
                         withAnimation(.snappy) { editing = false }
                     }

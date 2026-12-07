@@ -38,11 +38,11 @@ struct RootView: View {
             LoginView()
         case .offline(let message):
             ContentUnavailableView {
-                Label("Brak połączenia", systemImage: "wifi.exclamationmark")
+                Label("No connection", systemImage: "wifi.exclamationmark")
             } description: {
                 Text(message)
             } actions: {
-                Button("Spróbuj ponownie") { Task { await appState.bootstrap() } }
+                Button("Try again") { Task { await appState.bootstrap() } }
                     .buttonStyle(.borderedProminent)
             }
         case .ready:
@@ -74,35 +74,35 @@ struct MainTabView: View {
             firstTab
                 .tabItem {
                     if liveActive {
-                        Label("Na żywo", systemImage: "record.circle.fill")
+                        Label("Live", systemImage: "record.circle.fill")
                     } else {
-                        Label("Dziś", systemImage: "house")
+                        Label("Today", systemImage: "house")
                     }
                 }
                 .badge(liveActive ? Text(verbatim: "●") : nil)
                 .tag(Tab.today)
             WorkoutsView()
                 .outboxBadge()
-                .tabItem { Label("Treningi", systemImage: "dumbbell") }
+                .tabItem { Label("Workouts", systemImage: "dumbbell") }
                 .tag(Tab.workouts)
             CalendarView()
                 .outboxBadge()
-                .tabItem { Label("Kalendarz", systemImage: "calendar") }
+                .tabItem { Label("Calendar", systemImage: "calendar") }
                 .tag(Tab.calendar)
             BodyView()
                 .outboxBadge()
-                .tabItem { Label("Ciało", systemImage: "figure.arms.open") }
+                .tabItem { Label("Body", systemImage: "figure.arms.open") }
                 .tag(Tab.body)
             ProfileView()
                 .outboxBadge()
-                .tabItem { Label("Profil", systemImage: "person.crop.circle") }
+                .tabItem { Label("Profile", systemImage: "person.crop.circle") }
                 .tag(Tab.profile)
         }
         .sheet(isPresented: $whatsNew.showSheet) {
             WhatsNewSheet(items: whatsNew.highlights)
         }
         .alert(
-            "Nie zapisano zmiany",
+            "A change was not saved",
             isPresented: Binding(
                 get: { outbox.rejectedMessage != nil },
                 set: { if !$0 { outbox.rejectedMessage = nil } }

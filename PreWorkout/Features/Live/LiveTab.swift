@@ -42,7 +42,7 @@ struct LiveStartView: View {
                 VStack(spacing: 0) {
                     Spacer(minLength: 40)
                     VStack(spacing: 8) {
-                        Text("Trening na żywo").lvCaps()
+                        Text("Live workout").lvCaps()
                         Text(verbatim: DayString.dayLong(DayString.today))
                             .font(.system(.subheadline))
                             .foregroundStyle(LV.muted)
@@ -57,19 +57,19 @@ struct LiveStartView: View {
                             .stroke(LV.flame.opacity(0.18), lineWidth: 1)
                             .frame(width: 250, height: 250)
                             .scaleEffect(pulse ? 1.04 : 0.98)
-                        LVOrb(mood: .active, size: 150, label: "Start") {
+                        LVOrb(mood: .active, size: 150, label: "live.start") {
                             live.tap()
                             live.start()
                         } content: {
                             VStack(spacing: 2) {
                                 Image(systemName: "play.fill").font(.system(size: startIconSize)).offset(x: 4)
-                                Text("Start").font(.system(.subheadline, weight: .heavy)).textCase(.uppercase).tracking(1.5)
+                                Text("live.start").font(.system(.subheadline, weight: .heavy)).textCase(.uppercase).tracking(1.5)
                             }
                         }
                     }
                     .frame(height: 290)
                     .padding(.top, 24)
-                    Text("Ćwiczenia dodajesz w trakcie. Przerwy, stoper i serie liczą się same.")
+                    Text("Add exercises as you go. Rest, timers and sets are tracked for you.")
                         .font(.system(.subheadline))
                         .foregroundStyle(LV.muted)
                         .multilineTextAlignment(.center)
@@ -82,7 +82,7 @@ struct LiveStartView: View {
 
                     if let last = previous.first {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Powtórz trening").lvCaps()
+                            Text("Repeat a workout").lvCaps()
                             repeatRow(last)
                             if previous.count > 1 {
                                 Button {
@@ -91,7 +91,7 @@ struct LiveStartView: View {
                                 } label: {
                                     HStack(spacing: 6) {
                                         Image(systemName: "clock.arrow.circlepath")
-                                        Text("Poprzednie")
+                                        Text("Previous")
                                     }
                                     .font(.system(.subheadline, weight: .semibold))
                                     .foregroundStyle(LV.muted)
@@ -141,8 +141,8 @@ struct LiveStartView: View {
                 .background(LV.ice.opacity(0.18), in: Circle())
                 .foregroundStyle(LV.ice)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Domyślna przerwa").font(.system(.callout, weight: .semibold))
-                Text("Dla nowych ćwiczeń w tym treningu.")
+                Text("Default rest").font(.system(.callout, weight: .semibold))
+                Text("For new exercises in this workout.")
                     .font(.system(.footnote))
                     .foregroundStyle(LV.muted)
             }
@@ -152,7 +152,7 @@ struct LiveStartView: View {
                     Text(verbatim: Clock.text(Double(sec))).tag(sec)
                 }
             } label: {
-                Text("Domyślna przerwa")
+                Text("Default rest")
             }
             .pickerStyle(.menu)
             .tint(LV.text)
@@ -184,10 +184,10 @@ struct LiveStartView: View {
                 }
                 .tint(.primary)
             }
-            .navigationTitle("Poprzednie treningi")
+            .navigationTitle("Previous workouts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { showPrevious = false } }
+                ToolbarItem(placement: .confirmationAction) { Button("common.doneButton") { showPrevious = false } }
             }
         }
         .appSheet([.medium, .large])

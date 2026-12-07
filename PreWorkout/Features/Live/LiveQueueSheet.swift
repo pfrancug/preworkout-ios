@@ -17,19 +17,19 @@ struct LiveQueueSheet: View {
                     list(session)
                 }
             }
-            .navigationTitle("Trening")
+            .navigationTitle("Workout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("common.doneButton") { dismiss() } }
             }
         }
         .alert(
-            "Usunąć z seriami?",
+            "Remove with its sets?",
             isPresented: Binding(get: { pendingRemove != nil }, set: { if !$0 { pendingRemove = nil } }),
             presenting: pendingRemove
         ) { index in
-            Button("Usuń", role: .destructive) { live.update { s, _ in s.removeExercise(index) } }
-            Button("Anuluj", role: .cancel) {}
+            Button("Delete", role: .destructive) { live.update { s, _ in s.removeExercise(index) } }
+            Button("Cancel", role: .cancel) {}
         }
         .lvSheet([.medium, .large])
     }
@@ -62,44 +62,44 @@ struct LiveQueueSheet: View {
                     }
                     .listRowBackground(index == session.current ? LV.ember.opacity(0.12) : LV.surface)
                     .swipeActions(edge: .trailing) {
-                        Button("Usuń", systemImage: "trash") { pendingRemove = index }
+                        Button("Delete", systemImage: "trash") { pendingRemove = index }
                             .tint(LV.danger)
                         if e.isOpen {
-                            Button("Pomiń", systemImage: "forward") { live.update { s, _ in s.skipExercise(index) } }
+                            Button("Skip", systemImage: "forward") { live.update { s, _ in s.skipExercise(index) } }
                         } else if e.status == .skipped {
-                            Button("Przywróć", systemImage: "arrow.uturn.backward") { live.update { s, _ in s.restoreExercise(index) } }
+                            Button("Restore", systemImage: "arrow.uturn.backward") { live.update { s, _ in s.restoreExercise(index) } }
                         } else {
-                            Button("Wróć do niego", systemImage: "arrow.uturn.backward") { live.update { s, _ in s.reopenExercise(index) } }
+                            Button("Back to it", systemImage: "arrow.uturn.backward") { live.update { s, _ in s.reopenExercise(index) } }
                         }
                     }
                     .contextMenu {
-                        Button("Wyżej", systemImage: "arrow.up") { live.update { s, _ in s.moveExercise(index, by: -1) } }
+                        Button("liveQueue.moveUp", systemImage: "arrow.up") { live.update { s, _ in s.moveExercise(index, by: -1) } }
                             .disabled(index == 0)
-                        Button("Niżej", systemImage: "arrow.down") { live.update { s, _ in s.moveExercise(index, by: 1) } }
+                        Button("liveQueue.moveDown", systemImage: "arrow.down") { live.update { s, _ in s.moveExercise(index, by: 1) } }
                             .disabled(index == session.exercises.count - 1)
                         if let g = e.item.groupId {
-                            Button("Dodaj do superserii", systemImage: "plus.rectangle.on.rectangle") { onAdd(g) }
-                            Button("Wyłącz z superserii", systemImage: "rectangle.badge.minus") { live.update { s, _ in s.ungroup(index) } }
+                            Button("Add to superset", systemImage: "plus.rectangle.on.rectangle") { onAdd(g) }
+                            Button("Remove from superset", systemImage: "rectangle.badge.minus") { live.update { s, _ in s.ungroup(index) } }
                         }
                         if e.item.sequence.count > 1 {
-                            Button("Rozdziel combo", systemImage: "scissors") { live.update { s, _ in s.splitCombo(index) } }
+                            Button("Split combo", systemImage: "scissors") { live.update { s, _ in s.splitCombo(index) } }
                         }
-                        Button("Usuń", systemImage: "trash", role: .destructive) { pendingRemove = index }
+                        Button("Delete", systemImage: "trash", role: .destructive) { pendingRemove = index }
                     }
                 }
             } footer: {
-                Text("Dotknij, aby przejść. Przytrzymaj, aby zmienić kolejność lub superserię.")
+                Text("Tap to go there. Touch and hold to reorder or change the superset.")
             }
             Section {
                 Button { onAdd(nil) } label: {
-                    Label("Dodaj ćwiczenie", systemImage: "plus").foregroundStyle(LV.text)
+                    Label("Add exercise", systemImage: "plus").foregroundStyle(LV.text)
                 }
                 .listRowBackground(LV.surface)
             }
             Section {
                 LVCta(mood: .done, height: 52) { onFinish() } content: {
                     Image(systemName: "flag.checkered")
-                    Text("Zakończ trening")
+                    Text("Finish workout")
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
@@ -125,7 +125,7 @@ private struct QueueRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     if let groupLabel {
-                        LVBadge(text: Text("Superseria \(groupLabel)"), colors: [LV.violet, LV.flame])
+                        LVBadge(text: Text("Superset \(groupLabel)"), colors: [LV.violet, LV.flame])
                     }
                     Text(verbatim: name)
                         .font(.system(.callout, weight: isCurrent ? .bold : .regular))
@@ -133,7 +133,7 @@ private struct QueueRow: View {
                         .lineLimit(2)
                 }
                 Text(verbatim: exercise.item.isSession
-                     ? (exercise.status == .done ? SessionFormat.summary(exercise.item) : String(localized: "Sesja"))
+                     ? (exercise.status == .done ? SessionFormat.summary(exercise.item) : String(localized: "Session"))
                      : "\(exercise.item.sets.count) / \(max(exercise.plannedSets, exercise.item.sets.count))")
                     .font(.system(.footnote))
                     .foregroundStyle(LV.muted)
@@ -142,7 +142,7 @@ private struct QueueRow: View {
             Spacer()
             if let onRestore {
                 Button(action: onRestore) {
-                    Label("Przywróć", systemImage: "arrow.uturn.backward")
+                    Label("Restore", systemImage: "arrow.uturn.backward")
                         .font(.system(.footnote, weight: .semibold))
                         .padding(.horizontal, 12)
                         .frame(height: 44)
@@ -151,7 +151,7 @@ private struct QueueRow: View {
                 }
                 .buttonStyle(.borderless)
             } else if isCurrent {
-                Text("Teraz").lvCaps(LV.ember)
+                Text("Now").lvCaps(LV.ember)
             }
         }
         .padding(.vertical, 2)

@@ -23,7 +23,7 @@ struct ExercisesView: View {
                 if let error = store.error, store.all.isEmpty {
                     Section {
                         ErrorText(message: error)
-                        Button("Spróbuj ponownie") { Task { await store.load() } }
+                        Button("Try again") { Task { await store.load() } }
                     }
                 }
                 Section {
@@ -37,14 +37,14 @@ struct ExercisesView: View {
                 } header: {
                     if !store.hiddenDatasets.isEmpty {
                         Button { choosingDatasets = true } label: {
-                            Label("Część zbiorów jest wyłączona. Zmień", systemImage: "square.stack.3d.up.slash")
+                            Label("Some datasets are off. Change", systemImage: "square.stack.3d.up.slash")
                                 .font(.footnote)
                                 .textCase(nil)
                         }
                     }
                 } footer: {
                     if !visible.isEmpty {
-                        Text("Ćwiczeń: \(visible.count)")
+                        Text("Exercises: \(visible.count)")
                     }
                 }
             }
@@ -53,26 +53,26 @@ struct ExercisesView: View {
                     ProgressView()
                 } else if store.loaded, visible.isEmpty, !searching {
                     if query.isEmpty {
-                        ContentUnavailableView("Brak ćwiczeń", systemImage: "figure.strengthtraining.traditional",
-                                               description: Text("Zmień filtry albo dodaj własne ćwiczenie."))
+                        ContentUnavailableView("No exercises", systemImage: "figure.strengthtraining.traditional",
+                                               description: Text("Change the filters or add a custom exercise."))
                     } else {
                         ContentUnavailableView.search(text: query)
                     }
                 }
             }
-            .searchable(text: $query, prompt: Text("Nazwa, alias, mięsień…"))
+            .searchable(text: $query, prompt: Text("Name, alias, muscle…"))
             .refreshable { await store.load() }
-            .navigationTitle("Ćwiczenia")
+            .navigationTitle("Exercises")
             .appNavigationChrome()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { filterMenu }
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Zbiory ćwiczeń", systemImage: store.hiddenDatasets.isEmpty ? "square.stack.3d.up" : "square.stack.3d.up.fill") {
+                    Button("Exercise datasets", systemImage: store.hiddenDatasets.isEmpty ? "square.stack.3d.up" : "square.stack.3d.up.fill") {
                         choosingDatasets = true
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Nowe ćwiczenie", systemImage: "plus") { creating = true }
+                    Button("New exercise", systemImage: "plus") { creating = true }
                 }
             }
             .sheet(isPresented: $creating) {
@@ -89,20 +89,20 @@ struct ExercisesView: View {
 
     private var filterMenu: some View {
         Menu {
-            Picker("Rodzaj", selection: $modality) {
-                Text("Wszystkie rodzaje").tag(String?.none)
+            Picker("Type", selection: $modality) {
+                Text("All types").tag(String?.none)
                 ForEach(Labels.modalities, id: \.self) { Text(Labels.modality($0)).tag(Optional($0)) }
             }
             .pickerStyle(.menu)
-            Picker("Kategoria", selection: $category) {
-                Text("Wszystkie kategorie").tag(String?.none)
+            Picker("Category", selection: $category) {
+                Text("All categories").tag(String?.none)
                 ForEach(Labels.categories, id: \.self) { Text(Labels.category($0)).tag(Optional($0)) }
             }
             .pickerStyle(.menu)
-            Toggle("Tylko własne", isOn: $customOnly)
-            Toggle("Pokaż zarchiwizowane", isOn: $showArchived)
+            Toggle("Custom only", isOn: $customOnly)
+            Toggle("Show archived", isOn: $showArchived)
             if filtersActive {
-                Button("Wyczyść filtry", systemImage: "xmark.circle", role: .destructive) {
+                Button("Clear filters", systemImage: "xmark.circle", role: .destructive) {
                     modality = nil
                     category = nil
                     customOnly = false
@@ -114,7 +114,7 @@ struct ExercisesView: View {
                   ? "line.3.horizontal.decrease.circle.fill"
                   : "line.3.horizontal.decrease.circle")
         }
-        .accessibilityLabel(Text("Filtry"))
+        .accessibilityLabel(Text("Filters"))
     }
 
     private var visible: [Exercise] {
@@ -178,17 +178,17 @@ struct ExerciseDatasetsView: View {
                                     if let detail = item.dataset.detail {
                                         Text(verbatim: detail).font(.caption).foregroundStyle(.secondary)
                                     }
-                                    Text("Ćwiczeń: \(item.count)").font(.caption2).foregroundStyle(.secondary)
+                                    Text("Exercises: \(item.count)").font(.caption2).foregroundStyle(.secondary)
                                 }
                             }
                         }
                     }
                 } footer: {
-                    Text("Wyłączone zbiory znikają z listy ćwiczeń i z wyboru ćwiczenia w treningach. Twoje zapisane treningi się nie zmieniają.")
+                    Text("Datasets you turn off disappear from the exercise list and the exercise picker. Your saved workouts stay the same.")
                 }
                 if !store.hiddenDatasets.isEmpty {
                     Section {
-                        Button("Włącz wszystkie", systemImage: "checkmark.circle") {
+                        Button("Turn all on", systemImage: "checkmark.circle") {
                             for item in store.datasets { store.setDataset(item.dataset.key, enabled: true) }
                         }
                     }
@@ -197,10 +197,10 @@ struct ExerciseDatasetsView: View {
             .overlay {
                 if store.isLoading && store.all.isEmpty { ProgressView() }
             }
-            .navigationTitle("Zbiory ćwiczeń")
+            .navigationTitle("Exercise datasets")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("common.doneButton") { dismiss() } }
             }
             .task { await store.loadIfNeeded() }
         }

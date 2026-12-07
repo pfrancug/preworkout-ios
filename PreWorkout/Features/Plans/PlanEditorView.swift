@@ -37,17 +37,17 @@ struct PlanEditorView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Nazwa", text: $name)
+                    TextField("common.name", text: $name)
                         .maxLength($name, 120)
-                    TextField("Cel planu", text: $goal, axis: .vertical)
+                    TextField("Plan goal", text: $goal, axis: .vertical)
                         .lineLimit(1...3)
                         .maxLength($goal, 500)
                 }
 
                 Section {
-                    Picker("Źródło", selection: $mode) {
-                        Text("Od zera").tag(Mode.scratch)
-                        Text("Z treningu").tag(Mode.fromWorkout)
+                    Picker("Source", selection: $mode) {
+                        Text("From scratch").tag(Mode.scratch)
+                        Text("From a workout").tag(Mode.fromWorkout)
                     }
                     .pickerStyle(.segmented)
                 }
@@ -63,25 +63,25 @@ struct PlanEditorView: View {
                     Section { ErrorText(message: error) }
                 }
             }
-            .navigationTitle("Nowy plan")
+            .navigationTitle("New plan")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Anuluj") {
+                    Button("Cancel") {
                         if isDirty { confirmDiscard = true } else { dismiss() }
                     }
                 }
             }
             .bottomSaveBar(
-                title: "Zapisz",
+                title: "Save",
                 message: saveMessage,
                 isEnabled: canSave && !saving,
                 isSaving: saving
             ) { Task { await save() } }
-            .alert("Odrzucić zmiany?", isPresented: $confirmDiscard) {
-                Button("Odrzuć zmiany", role: .destructive) { dismiss() }
-                Button("Anuluj", role: .cancel) {}
+            .alert("Discard changes?", isPresented: $confirmDiscard) {
+                Button("Discard changes", role: .destructive) { dismiss() }
+                Button("Cancel", role: .cancel) {}
             }
             .sheet(isPresented: $pickingExercise) {
                 ExercisePickerView { exercise in
@@ -100,7 +100,7 @@ struct PlanEditorView: View {
                 daySection($day)
             }
             Section {
-                Button("Dodaj dzień", systemImage: "plus.circle.fill") {
+                Button("Add day", systemImage: "plus.circle.fill") {
                     days.append(PlanDraftDay())
                 }
             }
@@ -110,7 +110,7 @@ struct PlanEditorView: View {
     private func daySection(_ day: Binding<PlanDraftDay>) -> some View {
         let value = day.wrappedValue
         return Section {
-            TextField("Nazwa dnia", text: day.name)
+            TextField("Day name", text: day.name)
                 .maxLength(day.name, 120)
             ForEach(day.exercises) { exercise in
                 let draft = exercise.wrappedValue
@@ -120,7 +120,7 @@ struct PlanEditorView: View {
                         .lineLimit(1)
                     Spacer(minLength: 8)
                     Stepper(value: exercise.targetSets, in: 1...100) {
-                        Text("\(count) serii")
+                        Text("\(count) sets")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -129,21 +129,21 @@ struct PlanEditorView: View {
                     } label: {
                         Image(systemName: "minus.circle.fill")
                     }
-                    .accessibilityLabel("Usuń")
+                    .accessibilityLabel("Delete")
                 }
             }
-            Button("Dodaj ćwiczenie", systemImage: "plus.circle.fill") {
+            Button("Add exercise", systemImage: "plus.circle.fill") {
                 pickingDayId = value.id
                 pickingExercise = true
             }
             if days.count > 1 {
-                Button("Usuń dzień", role: .destructive) {
+                Button("Delete day", role: .destructive) {
                     days.removeAll { $0.id == value.id }
                 }
             }
         } header: {
             Text(verbatim: value.name.trimmingCharacters(in: .whitespaces).isEmpty
-                ? String(localized: "Dzień")
+                ? String(localized: "Day")
                 : value.name)
         }
     }
@@ -168,8 +168,8 @@ struct PlanEditorView: View {
             if let workoutsError, workouts.isEmpty {
                 ErrorText(message: workoutsError)
             } else {
-                Picker("Wybierz zapisany trening", selection: $selectedWorkout) {
-                    Text("Brak").tag(WorkoutSummary?.none)
+                Picker("Choose a saved workout", selection: $selectedWorkout) {
+                    Text("None").tag(WorkoutSummary?.none)
                     ForEach(workouts) { workout in
                         Text(verbatim: workoutLabel(workout)).tag(Optional(workout))
                     }
@@ -210,9 +210,9 @@ struct PlanEditorView: View {
     }
 
     private var saveMessage: String? {
-        if trimmedName.isEmpty { return String(localized: "Podaj nazwę planu.") }
+        if trimmedName.isEmpty { return String(localized: "Enter a plan name.") }
         if mode == .fromWorkout, selectedWorkout == nil {
-            return String(localized: "Wybierz zapisany trening.")
+            return String(localized: "Choose a saved workout.")
         }
         return nil
     }
@@ -262,7 +262,7 @@ struct PlanEditorView: View {
         let dayName = day.name.trimmingCharacters(in: .whitespaces)
         var input = PlanDayInput(
             id: day.id,
-            name: dayName.isEmpty ? String(localized: "Dzień") : dayName
+            name: dayName.isEmpty ? String(localized: "Day") : dayName
         )
         input.exercises = day.exercises.map { exercise in
             var exerciseInput = PlanExerciseInput(id: exercise.id, exerciseId: exercise.exerciseId)

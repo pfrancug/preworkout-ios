@@ -16,7 +16,7 @@ struct ProfileView: View {
                 case .failed(let message):
                     Section {
                         ErrorText(message: message)
-                        Button("Spróbuj ponownie") { Task { await load() } }
+                        Button("Try again") { Task { await load() } }
                     }
                 case .loaded(let settings):
                     profileCard(settings)
@@ -29,23 +29,23 @@ struct ProfileView: View {
                                 Text(person.displayName).tag(person.id)
                             }
                         } label: {
-                            IconLabel("Osoba", icon: "person.2")
+                            IconLabel("Person", icon: "person.2")
                         }
                     } footer: {
-                        Text("Treningi, profil i cel dotyczą wybranej osoby.")
+                        Text("Workouts, profile and goal belong to the selected person.")
                     }
                 }
 
                 if let account = appState.account {
                     Section {
                         if let email = account.email, !email.isEmpty {
-                            LabeledContent("E-mail", value: email)
+                            LabeledContent("Email", value: email)
                         }
                         if account.appleLinked {
-                            Label("Połączono z Apple ID", systemImage: "checkmark.circle.fill")
+                            Label("Connected with Apple ID", systemImage: "checkmark.circle.fill")
                         }
                     } header: {
-                        Text("Konto")
+                        Text("Account")
                     }
                 }
 
@@ -53,11 +53,11 @@ struct ProfileView: View {
                     NavigationLink {
                         SettingsView()
                     } label: {
-                        IconRow("Ustawienia", icon: "gearshape", badge: whatsNew.hasUnseen)
+                        IconRow("Settings", icon: "gearshape", badge: whatsNew.hasUnseen)
                     }
                 }
             }
-            .navigationTitle("Profil")
+            .navigationTitle("Profile")
             .refreshable { await load() }
             .sensoryFeedback(.selection, trigger: appState.activePersonId)
         }
@@ -89,14 +89,14 @@ struct ProfileView: View {
                 }
                 .padding(.vertical, 4)
             }
-            .accessibilityHint(Text("Edytuj profil"))
+            .accessibilityHint(Text("Edit profile"))
         }
     }
 
     private func displayName(_ settings: UserSettings) -> String {
         let name = settings.displayName
         if !name.isEmpty { return name }
-        return appState.activePerson?.displayName ?? String(localized: "Ja")
+        return appState.activePerson?.displayName ?? String(localized: "Me")
     }
 
     private func load() async {
@@ -118,7 +118,7 @@ enum ProfileSummary {
     static func text(_ s: UserSettings) -> String? {
         var parts: [String] = []
         if s.sex == "male" || s.sex == "female" { parts.append(String(localized: Labels.sex(s.sex))) }
-        if let age = s.effectiveAge { parts.append(String(localized: "\(age) lat")) }
+        if let age = s.effectiveAge { parts.append(String(localized: "\(age) years")) }
         if let height = Int(s.height), height > 0 { parts.append("\(height) cm") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }

@@ -36,11 +36,11 @@ struct WorkoutEditorView: View {
                 }
 
                 Section {
-                    Button("Dodaj ćwiczenie", systemImage: "plus.circle.fill") { pickingExercise = true }
+                    Button("Add exercise", systemImage: "plus.circle.fill") { pickingExercise = true }
                 }
 
-                Section("Notatki") {
-                    TextField("Jak poszło?", text: $draft.notes, axis: .vertical)
+                Section("Notes") {
+                    TextField("How did it go?", text: $draft.notes, axis: .vertical)
                         .maxLength($draft.notes, 4000)
                         .lineLimit(3...10)
                 }
@@ -49,25 +49,25 @@ struct WorkoutEditorView: View {
                     Section { ErrorText(message: error) }
                 }
             }
-            .navigationTitle(workoutId == nil ? Text("Nowy trening") : Text("Edytuj trening"))
+            .navigationTitle(workoutId == nil ? Text("New workout") : Text("Edit workout"))
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Anuluj") {
+                    Button("Cancel") {
                         if draft == original { dismiss() } else { confirmDiscard = true }
                     }
                 }
             }
             .bottomSaveBar(
-                title: "Zapisz",
+                title: "Save",
                 message: draft.validationError,
                 isEnabled: draft.validationError == nil,
                 isSaving: saving
             ) { Task { await save() } }
-            .alert("Odrzucić zmiany?", isPresented: $confirmDiscard) {
-                Button("Odrzuć zmiany", role: .destructive) { dismiss() }
-                Button("Anuluj", role: .cancel) {}
+            .alert("Discard changes?", isPresented: $confirmDiscard) {
+                Button("Discard changes", role: .destructive) { dismiss() }
+                Button("Cancel", role: .cancel) {}
             }
             .sheet(isPresented: $pickingExercise) {
                 ExercisePickerView { exercise in
@@ -88,17 +88,17 @@ struct WorkoutEditorView: View {
 
     private var sessionSection: some View {
         Section {
-            DatePicker("Data", selection: $draft.date, displayedComponents: .date)
-            TextField("Tytuł (opcjonalnie)", text: $draft.title)
+            DatePicker("Date", selection: $draft.date, displayedComponents: .date)
+            TextField("Title (optional)", text: $draft.title)
                 .maxLength($draft.title, 120)
-            Picker("Kategoria", selection: $draft.categoryId) {
-                Text("Brak").tag(String?.none)
+            Picker("Category", selection: $draft.categoryId) {
+                Text("None").tag(String?.none)
                 ForEach(appState.categories.filter { $0.archived != true || $0.id == draft.categoryId }) { category in
                     Text(verbatim: "\(category.icon) \(category.name)").tag(Optional(category.id))
                 }
             }
-            IntField("Czas trwania", value: $draft.durationMin, unit: "min", limit: Limits.sessionMinutes)
-            DecimalField("RPE sesji", value: $draft.rpe, limit: Limits.rpe)
+            IntField("Duration", value: $draft.durationMin, unit: "min", limit: Limits.sessionMinutes)
+            DecimalField("Session RPE", value: $draft.rpe, limit: Limits.rpe)
         }
     }
 
@@ -106,7 +106,7 @@ struct WorkoutEditorView: View {
         let value = exercise.wrappedValue
         let measurement = exercises.byId[value.exerciseId]?.measurement ?? "reps"
         return Section {
-            Toggle("Sesja (blok czasu)", isOn: Binding(
+            Toggle("Session (time block)", isOn: Binding(
                 get: { exercise.wrappedValue.isSession },
                 set: { on in
                     exercise.wrappedValue.kind = on ? "session" : "sets"
@@ -127,28 +127,28 @@ struct WorkoutEditorView: View {
                 }
                 .onDelete { offsets in exercise.wrappedValue.sets.remove(atOffsets: offsets) }
 
-                Button("Dodaj serię", systemImage: "plus") {
+                Button("Add set", systemImage: "plus") {
                     let template = exercise.wrappedValue.sets.last?.value ?? WorkoutSet()
                     exercise.wrappedValue.sets.append(DraftSet(value: template))
                 }
                 .disabled(value.sets.count >= 50)
             }
 
-            TextField("Wariant (opcjonalnie)", text: exercise.variant.orEmpty)
+            TextField("Variant (optional)", text: exercise.variant.orEmpty)
 
                 .maxLength(exercise.variant.orEmpty, 200)
-            TextField("Notatka do ćwiczenia", text: exercise.notes, axis: .vertical)
+            TextField("Exercise note", text: exercise.notes, axis: .vertical)
                 .maxLength(exercise.notes, 1000)
         } header: {
             HStack {
                 Text(comboTitle(value))
                 Spacer()
                 Menu {
-                    Button("Przenieś wyżej", systemImage: "arrow.up") { move(value.id, by: -1) }
+                    Button("workoutEditor.moveUp", systemImage: "arrow.up") { move(value.id, by: -1) }
                         .disabled(draft.exercises.first?.id == value.id)
-                    Button("Przenieś niżej", systemImage: "arrow.down") { move(value.id, by: 1) }
+                    Button("workoutEditor.moveDown", systemImage: "arrow.down") { move(value.id, by: 1) }
                         .disabled(draft.exercises.last?.id == value.id)
-                    Button("Usuń z treningu", systemImage: "trash", role: .destructive) {
+                    Button("Remove from workout", systemImage: "trash", role: .destructive) {
                         draft.exercises.removeAll { $0.id == value.id }
                     }
                 } label: {
@@ -172,9 +172,9 @@ struct WorkoutEditorView: View {
             }
         )
         return Group {
-            DurationField("Czas", wholeSeconds: set.durationSeconds)
-            IntField("Próby", value: set.attempts, limit: Limits.attempts)
-            TextField("Notatka (opcjonalnie)", text: set.notes, axis: .vertical)
+            DurationField("common.time", wholeSeconds: set.durationSeconds)
+            IntField("Attempts", value: set.attempts, limit: Limits.attempts)
+            TextField("Note (optional)", text: set.notes, axis: .vertical)
                 .maxLength(set.notes, 500)
         }
     }
@@ -195,7 +195,7 @@ struct WorkoutEditorView: View {
                     .frame(width: 26, alignment: .leading)
                 Text(SetFormat.summary(set.wrappedValue.value))
                 Spacer()
-                if set.wrappedValue.value.isWarmup { Tag("Rozgrzewka", color: .orange) }
+                if set.wrappedValue.value.isWarmup { Tag("Warm-up", color: .orange) }
             }
         }
     }
@@ -244,7 +244,7 @@ struct SetEditorView: View {
 
     var body: some View {
         Form {
-            Section("Wynik") {
+            Section("Result") {
                 if sequence.count > 1 {
                     ForEach(Array(sequence.enumerated()), id: \.offset) { index, id in
                         let field = SetField.forMeasurement(measurementOf(id))
@@ -254,61 +254,61 @@ struct SetEditorView: View {
                 } else {
                 switch measurement {
                 case "hold":
-                    DurationField("Czas utrzymania", seconds: $set.holdSeconds)
+                    DurationField("Hold time", seconds: $set.holdSeconds)
                 case "reps_weight":
-                    IntField("Powtórzenia", value: $set.reps, limit: Limits.reps)
-                    DecimalField("Ciężar", value: $set.weightKg, unit: "kg", limit: Limits.loadKg)
+                    IntField("Reps", value: $set.reps, limit: Limits.reps)
+                    DecimalField("workout.loadWeight", value: $set.weightKg, unit: "kg", limit: Limits.loadKg)
                 case "distance_time":
-                    DecimalField("Dystans", value: $set.distanceM, unit: "m", limit: Limits.distanceM)
-                    DurationField("Czas", wholeSeconds: $set.durationSeconds)
+                    DecimalField("Distance", value: $set.distanceM, unit: "m", limit: Limits.distanceM)
+                    DurationField("common.time", wholeSeconds: $set.durationSeconds)
                 default:
-                    IntField("Powtórzenia", value: $set.reps, limit: Limits.reps)
+                    IntField("Reps", value: $set.reps, limit: Limits.reps)
                 }
                 }
-                Toggle("Seria rozgrzewkowa", isOn: $set.isWarmup)
+                Toggle("Warm-up set", isOn: $set.isWarmup)
             }
 
             Section {
                 if measurement != "reps_weight" {
-                    DecimalField("Dodatkowy ciężar", value: $set.weightKg, unit: "kg", limit: Limits.loadKg)
+                    DecimalField("Added weight", value: $set.weightKg, unit: "kg", limit: Limits.loadKg)
                 }
-                Picker("Asysta", selection: $set.assistance) {
+                Picker("Assistance", selection: $set.assistance) {
                     ForEach(Labels.assistance, id: \.self) { value in
                         Text(Labels.assistance(value)).tag(value)
                     }
                 }
                 if set.assistance != "none" {
-                    TextField("Opis asysty (np. zielona guma)", text: $set.assistanceNote)
+                    TextField("Assistance details (e.g. green band)", text: $set.assistanceNote)
                         .maxLength($set.assistanceNote, 200)
                 }
             } header: {
-                Text("Obciążenie")
+                Text("Load")
             } footer: {
-                Text("Dodatkowy ciężar to obciążenie ponad masę ciała (pas, kamizelka).")
+                Text("Added weight is load on top of body weight (belt, vest).")
             }
 
             Section {
                 DecimalField("RPE", value: $set.rpe, limit: Limits.rpe)
                 IntField("RIR", value: $set.rir, limit: Limits.rir)
-                DurationField("Przerwa po serii", wholeSeconds: $set.restSeconds)
+                DurationField("Rest after set", wholeSeconds: $set.restSeconds)
             } header: {
-                Text("Intensywność")
+                Text("Intensity")
             } footer: {
-                Text("RPE 0–10 (wysiłek), RIR 0–10 (powtórzenia w zapasie).")
+                Text("RPE 0–10 (effort), RIR 0–10 (reps in reserve).")
             }
 
-            Section("Więcej") {
+            Section("More") {
                 if measurement != "reps" && measurement != "reps_weight" {
-                    IntField("Powtórzenia", value: $set.reps, limit: Limits.reps)
+                    IntField("Reps", value: $set.reps, limit: Limits.reps)
                 }
                 if measurement != "hold" {
-                    DurationField("Czas utrzymania", seconds: $set.holdSeconds)
+                    DurationField("Hold time", seconds: $set.holdSeconds)
                 }
-                TextField("Notatka", text: $set.notes, axis: .vertical)
+                TextField("Note", text: $set.notes, axis: .vertical)
                     .maxLength($set.notes, 500)
             }
         }
-        .navigationTitle(String(localized: "Seria \(number)"))
+        .navigationTitle(String(localized: "Set \(number)"))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: set.steps) { _, _ in
             set.applySteps(sequence: sequence)

@@ -60,7 +60,7 @@ struct ExercisePickerView<Placement: View>: View {
                 }
             }
             .modifier(PickerSearch(text: $query, enabled: placing == nil))
-            .navigationTitle("Wybierz ćwiczenie")
+            .navigationTitle("Choose exercise")
             .navigationBarTitleDisplayMode(.inline)
             .appNavigationChrome()
             .navigationDestination(item: $placing) { exercise in
@@ -72,7 +72,7 @@ struct ExercisePickerView<Placement: View>: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Anuluj") { dismiss() }
+                    Button("Cancel") { dismiss() }
                 }
             }
             .task { await store.loadIfNeeded() }
@@ -166,10 +166,10 @@ struct ExerciseRow: View {
             HStack(spacing: 6) {
                 Text(exercise.name)
                     .foregroundStyle(exercise.archived || hidden ? .secondary : .primary)
-                if exercise.isCustom { Tag("Własne") }
-                if exercise.archived { Tag("Archiwum", color: .secondary) }
+                if exercise.isCustom { Tag("Custom") }
+                if exercise.archived { Tag("exercise.archivedTag", color: .secondary) }
                 if hidden {
-                    Label("Ukryte", systemImage: "eye.slash")
+                    Label("Hidden", systemImage: "eye.slash")
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -201,7 +201,7 @@ private struct PickerSearch: ViewModifier {
             content.searchable(
                 text: $text,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: Text("Szukaj ćwiczenia")
+                prompt: Text("Search exercises")
             )
         } else {
             content

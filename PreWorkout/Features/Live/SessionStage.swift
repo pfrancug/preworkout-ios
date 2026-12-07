@@ -17,7 +17,7 @@ struct SessionStage: View {
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 8)
-            Text("Sesja").lvCaps()
+            Text("Session").lvCaps()
             Text(verbatim: name)
                 .font(.system(.title, weight: .heavy))
                 .multilineTextAlignment(.center)
@@ -35,23 +35,23 @@ struct SessionStage: View {
                 if running {
                     LVPill(action: onPause) {
                         Image(systemName: "pause.fill")
-                        Text("Pauza")
+                        Text("Pause")
                     }
                 } else if elapsed > 0 {
                     LVPill(action: onResume) {
                         Image(systemName: "play.fill")
-                        Text("Wznów")
+                        Text("Resume")
                     }
                 } else {
                     LVPill(action: onStart) {
                         Image(systemName: "play.fill")
-                        Text("Start")
+                        Text("live.start")
                     }
                 }
             }
             .padding(.top, 18)
             HStack(spacing: 14) {
-                Text("Próby").font(.system(.subheadline, weight: .semibold)).foregroundStyle(LV.muted)
+                Text("Attempts").font(.system(.subheadline, weight: .semibold)).foregroundStyle(LV.muted)
                 Button { onAttempts(max(0, attempts - 1)) } label: {
                     Image(systemName: "minus")
                         .frame(width: 44, height: 44)
@@ -67,10 +67,10 @@ struct SessionStage: View {
                         .frame(width: 44, height: 44)
                         .background(.white.opacity(0.08), in: Circle())
                 }
-                .accessibilityLabel(Text("Dodaj próbę"))
+                .accessibilityLabel(Text("Add attempt"))
             }
             .padding(.top, 22)
-            TextField("Notatka (opcjonalnie)", text: Binding(
+            TextField("Note (optional)", text: Binding(
                 get: { note },
                 set: { newValue in
                     MainActor.assumeIsolated { onNote(newValue) }

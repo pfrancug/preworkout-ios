@@ -24,7 +24,7 @@ struct PlanDetailView: View {
         .foregroundStyle(LV.text)
         .preferredColorScheme(.dark)
         .alert(
-            "Błąd",
+            "Error",
             isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })
         ) {
             Button("OK", role: .cancel) {}
@@ -42,9 +42,9 @@ struct PlanDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 header(plan)
 
-                Text("Dni").lvCaps()
+                Text("Days").lvCaps()
                 if plan.days.isEmpty {
-                    Text("Brak dni w planie")
+                    Text("No days in this plan")
                         .font(.subheadline)
                         .foregroundStyle(LV.muted)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -59,17 +59,17 @@ struct PlanDetailView: View {
                 Button(role: .destructive) {
                     confirmDelete = true
                 } label: {
-                    Label("Usuń plan", systemImage: "trash")
+                    Label("Delete plan", systemImage: "trash")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
                 }
                 .disabled(busy)
-                .confirmationDialog("Usunąć ten plan?", isPresented: $confirmDelete) {
-                    Button("Usuń plan", role: .destructive) { Task { await delete(plan) } }
-                    Button("Anuluj", role: .cancel) {}
+                .confirmationDialog("Delete this plan?", isPresented: $confirmDelete) {
+                    Button("Delete plan", role: .destructive) { Task { await delete(plan) } }
+                    Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("Tej operacji nie można cofnąć.")
+                    Text("This can't be undone.")
                 }
             }
             .padding(16)
@@ -93,7 +93,7 @@ struct PlanDetailView: View {
                     .foregroundStyle(LV.muted)
             }
             HStack(spacing: 8) {
-                if plan.isActive { Tag("Aktywny") }
+                if plan.isActive { Tag("Active") }
                 if let startDate = plan.startDate, let endDate = plan.endDate {
                     Text(verbatim: "\(DayString.short(startDate)) – \(DayString.short(endDate))")
                         .font(.caption)
@@ -105,13 +105,13 @@ struct PlanDetailView: View {
                 }
                 if let weeks = plan.weeks {
                     let count = weeks
-                    Text("\(count) tygodni")
+                    Text("\(count) weeks")
                         .font(.caption)
                         .foregroundStyle(LV.faint)
                 }
             }
             if live.session != nil {
-                Text("Trwa inny trening na żywo.")
+                Text("Another live workout is in progress.")
                     .font(.caption)
                     .foregroundStyle(LV.faint)
             }
@@ -119,7 +119,7 @@ struct PlanDetailView: View {
                 Task { await setActive(plan, !plan.isActive) }
             } label: {
                 Label(
-                    plan.isActive ? "Dezaktywuj plan" : "Aktywuj plan",
+                    plan.isActive ? "Deactivate plan" : "Activate plan",
                     systemImage: plan.isActive ? "power" : "bolt.fill"
                 )
                 .font(.subheadline.weight(.semibold))
@@ -140,7 +140,7 @@ struct PlanDetailView: View {
                     .font(.headline)
                 if let week = day.week {
                     let count = week
-                    Text("Tydzień \(count)")
+                    Text("Week \(count)")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -183,7 +183,7 @@ struct PlanDetailView: View {
                 }
             }
             if day.exercises.isEmpty {
-                Text("Brak ćwiczeń")
+                Text("No exercises")
                     .font(.caption)
                     .foregroundStyle(LV.faint)
             }
@@ -192,7 +192,7 @@ struct PlanDetailView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "play.fill")
-                    Text("Rozpocznij z tego dnia")
+                    Text("Start from this day")
                 }
                 .font(.subheadline.weight(.bold))
                 .frame(maxWidth: .infinity)

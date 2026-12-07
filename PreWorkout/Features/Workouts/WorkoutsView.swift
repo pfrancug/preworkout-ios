@@ -20,15 +20,15 @@ struct WorkoutsView: View {
                         NavigationLink {
                             PlansView()
                         } label: {
-                            Label("Plany treningowe", systemImage: "calendar.badge.clock")
+                            Label("Training plans", systemImage: "calendar.badge.clock")
                         }
                     }
                     if workouts.isEmpty && healthWorkouts.isEmpty {
                         Section {
                             ContentUnavailableView {
-                                Label("Brak treningów", systemImage: "dumbbell")
+                                Label("No workouts", systemImage: "dumbbell")
                             } description: {
-                                Text("Zacznij trening przyciskiem „Zacznij trening” na karcie Dziś albo dodaj go ręcznie przyciskiem +.")
+                                Text("Start a workout with the Start workout button on the Today card, or add it manually with +.")
                             }
                         }
                     }
@@ -43,7 +43,7 @@ struct WorkoutsView: View {
                                         WorkoutRow(workout: workout)
                                     }
                                     .swipeActions {
-                                        Button("Usuń", systemImage: "trash", role: .destructive) {
+                                        Button("Delete", systemImage: "trash", role: .destructive) {
                                             pendingDelete = workout
                                         }
                                     }
@@ -60,17 +60,17 @@ struct WorkoutsView: View {
                 }
                 .screenRefresh(loadOnAppear: false, refresh: load, onOutboxFlushed: load, onHealthSync: loadHealth)
             }
-            .navigationTitle("Treningi")
+            .navigationTitle("Workouts")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink {
                         ExercisesView()
                     } label: {
-                        Label("Ćwiczenia", systemImage: "figure.strengthtraining.traditional")
+                        Label("Exercises", systemImage: "figure.strengthtraining.traditional")
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Nowy trening", systemImage: "plus") { creating = true }
+                    Button("New workout", systemImage: "plus") { creating = true }
                 }
             }
             .sheet(isPresented: $creating) {
@@ -79,16 +79,16 @@ struct WorkoutsView: View {
                 }
             }
             .alert(
-                "Usunąć ten trening?",
+                "Delete this workout?",
                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                 presenting: pendingDelete
             ) { workout in
-                Button("Usuń", role: .destructive) { Task { await delete(workout) } }
-                Button("Anuluj", role: .cancel) {}
+                Button("Delete", role: .destructive) { Task { await delete(workout) } }
+                Button("Cancel", role: .cancel) {}
             } message: { _ in
-                Text("Tej operacji nie można cofnąć.")
+                Text("This can't be undone.")
             }
-            .alert("Błąd", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
+            .alert("Error", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(actionError ?? "")
@@ -206,7 +206,7 @@ struct WorkoutRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(workout.title.isEmpty ? (workout.planDayName ?? String(localized: "Trening")) : workout.title)
+                Text(workout.title.isEmpty ? (workout.planDayName ?? String(localized: "Workout")) : workout.title)
                     .font(.headline)
                     .lineLimit(1)
                 Spacer()
@@ -222,10 +222,10 @@ struct WorkoutRow: View {
             }
             HStack(spacing: 12) {
                 if workout.exerciseCount > 0 {
-                    Label("\(workout.exerciseCount) ćw.", systemImage: "figure.strengthtraining.traditional")
+                    Label("\(workout.exerciseCount) exercises", systemImage: "figure.strengthtraining.traditional")
                 }
                 if workout.setCount > 0 {
-                    Label("\(workout.setCount) serii", systemImage: "number")
+                    Label("\(workout.setCount) sets", systemImage: "number")
                 }
                 if let minutes = workout.durationMin {
                     Label("\(minutes) min", systemImage: "clock")

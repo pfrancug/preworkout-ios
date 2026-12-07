@@ -94,7 +94,7 @@ struct WorkoutDraft: Hashable {
         if let rpe, !Limits.rpe.contains(rpe) { return Limits.rpe.message }
         if let durationMin, !Limits.sessionMinutes.contains(Double(durationMin)) { return Limits.sessionMinutes.message }
         for exercise in exercises {
-            if exercise.sets.count > 50 { return String(localized: "Ćwiczenie może mieć najwyżej 50 serii.") }
+            if exercise.sets.count > 50 { return String(localized: "An exercise can have at most 50 sets.") }
             for set in exercise.sets.map(\.value) {
                 if let rpe = set.rpe, !Limits.rpe.contains(rpe) { return Limits.rpe.message }
                 if let rir = set.rir, !Limits.rir.contains(Double(rir)) { return Limits.rir.message }

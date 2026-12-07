@@ -104,7 +104,7 @@ struct Person: Decodable, Identifiable, Hashable {
     var displayName: String {
         let parts = [name, lastName].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         if !parts.isEmpty { return parts.joined(separator: " ") }
-        return isOwner ? String(localized: "Ja") : id
+        return isOwner ? String(localized: "Me") : id
     }
 
     private enum CodingKeys: String, CodingKey {

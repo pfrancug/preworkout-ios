@@ -72,7 +72,7 @@ enum OutboxRules {
     }
 
     static var rejectedNumberMessage: String {
-        String(localized: "Zmiana zawierała nieprawidłową liczbę i nie została zapisana.")
+        String(localized: "The change contained an invalid number and was not saved.")
     }
 
     static func isNetworkError(_ error: Error) -> Bool {

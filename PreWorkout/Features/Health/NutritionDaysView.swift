@@ -47,7 +47,7 @@ struct NutritionDaysView: View {
             }
             Section {
                 if items.isEmpty {
-                    Text("Brak wpisów w dzienniku.")
+                    Text("No diary entries yet.")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(items) { item in
@@ -60,15 +60,15 @@ struct NutritionDaysView: View {
                     }
                 }
             } footer: {
-                Text("PreWorkout to wartości z dziennika, Health to wpisy innych aplikacji z Apple Health. Przy pierwszeństwie „Zachowaj oba” dzień z różnymi wartościami ma ikonę konfliktu.")
+                Text("PreWorkout shows your diary values, Health shows entries from other apps in Apple Health. With the “Keep both” priority, a day with different values gets a conflict icon.")
             }
             }
         }
-        .navigationTitle("Odżywianie")
+        .navigationTitle("Nutrition")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Dodaj wpis", systemImage: "plus") {
+                Button("Add entry", systemImage: "plus") {
                     editor = NutritionEditor(
                         date: Date(),
                         kcal: nil, protein: nil, fat: nil, carbs: nil,
@@ -275,7 +275,7 @@ struct HealthConflictIcon: View {
     var body: some View {
         Image(systemName: "exclamationmark.triangle.fill")
             .foregroundStyle(.orange)
-            .accessibilityLabel(Text("Konflikt z Apple Health"))
+            .accessibilityLabel(Text("Conflict with Apple Health"))
     }
 }
 
@@ -284,9 +284,9 @@ enum NutritionText {
     static func summary(_ values: NutritionValues) -> String {
         var parts: [String] = []
         if let kcal = values.kcal { parts.append("\(kcal.short(0)) kcal") }
-        if let protein = values.protein { parts.append(String(localized: "B \(protein.short(0))")) }
-        if let carbs = values.carbs { parts.append(String(localized: "W \(carbs.short(0))")) }
-        if let fat = values.fat { parts.append(String(localized: "T \(fat.short(0))")) }
+        if let protein = values.protein { parts.append(String(localized: "P \(protein.short(0))")) }
+        if let carbs = values.carbs { parts.append(String(localized: "C \(carbs.short(0))")) }
+        if let fat = values.fat { parts.append(String(localized: "F \(fat.short(0))")) }
         return parts.isEmpty ? "–" : parts.joined(separator: " · ")
     }
 }
@@ -337,7 +337,7 @@ private struct NutritionEditorSheet: View {
     /// Why the save bar is disabled (the Fields/BottomSaveBar pattern).
     private var saveMessage: String? {
         if let invalidLimit { return invalidLimit.message }
-        return hasAnyValue ? nil : String(localized: "Podaj co najmniej jedną wartość, aby zapisać.")
+        return hasAnyValue ? nil : String(localized: "Enter at least one value to save.")
     }
 
     private var windowStart: Date {
@@ -350,16 +350,16 @@ private struct NutritionEditorSheet: View {
             Form {
                 Section {
                     if draft.allowsDateChange {
-                        DatePicker("Data", selection: $draft.date, in: windowStart...Date(), displayedComponents: .date)
+                        DatePicker("Date", selection: $draft.date, in: windowStart...Date(), displayedComponents: .date)
                     } else {
-                        LabeledContent("Data") {
+                        LabeledContent("Date") {
                             Text(verbatim: DayString.label(DayString.string(from: draft.date)))
                         }
                     }
-                    DecimalField("Kalorie", value: $draft.kcal, unit: "kcal", limit: Limits.goalKcal)
-                    DecimalField("Białko", value: $draft.protein, unit: "g", limit: Limits.goalMacroGrams)
-                    DecimalField("Tłuszcz", value: $draft.fat, unit: "g", limit: Limits.goalMacroGrams)
-                    DecimalField("Węglowodany", value: $draft.carbs, unit: "g", limit: Limits.goalMacroGrams)
+                    DecimalField("Calories", value: $draft.kcal, unit: "kcal", limit: Limits.goalKcal)
+                    DecimalField("Protein", value: $draft.protein, unit: "g", limit: Limits.goalMacroGrams)
+                    DecimalField("nutrition.fatGoalField", value: $draft.fat, unit: "g", limit: Limits.goalMacroGrams)
+                    DecimalField("Carbs", value: $draft.carbs, unit: "g", limit: Limits.goalMacroGrams)
                 }
                 if let error {
                     Section {
@@ -368,37 +368,37 @@ private struct NutritionEditorSheet: View {
                 }
                 if !draft.isNewDay {
                     Section {
-                        Button("Usuń wartości", role: .destructive) {
+                        Button("Delete values", role: .destructive) {
                             confirmingDelete = true
                         }
                     }
                 }
             }
-            .navigationTitle(draft.isNewDay ? String(localized: "Dodaj wpis") : String(localized: "Edytuj wpis"))
+            .navigationTitle(draft.isNewDay ? String(localized: "Add entry") : String(localized: "Edit entry"))
             .navigationBarTitleDisplayMode(.inline)
             .bottomSaveBar(
-                title: "Zapisz",
+                title: "Save",
                 message: saveMessage,
                 isEnabled: canSave,
                 isSaving: saving
             ) { save() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Anuluj") { dismiss() }
+                    Button("Cancel") { dismiss() }
                 }
             }
             .confirmationDialog(
-                "Usunąć wartości z tego dnia?",
+                "Delete this day's values?",
                 isPresented: $confirmingDelete,
                 titleVisibility: .visible
             ) {
                 // Clears only the day's nutrition fields (explicit nulls), so
                 // a weight logged the same day stays — like clearing a weight
                 // in WeightView, not deleting the whole diary row.
-                Button("Usuń wartości", role: .destructive) { deleteValues() }
-                Button("Anuluj", role: .cancel) {}
+                Button("Delete values", role: .destructive) { deleteValues() }
+                Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Tej operacji nie można cofnąć.")
+                Text("This can't be undone.")
             }
         }
         .appSheet()

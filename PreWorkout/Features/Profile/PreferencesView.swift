@@ -18,7 +18,7 @@ struct PreferencesView: View {
                         UIApplication.shared.open(url)
                     }
                 } label: {
-                    LabeledContent("Język") {
+                    LabeledContent("Language") {
                         HStack(spacing: 4) {
                             Text(currentLanguage)
                             Image(systemName: "arrow.up.forward.app")
@@ -28,38 +28,38 @@ struct PreferencesView: View {
                 }
                 .tint(.primary)
             } footer: {
-                Text("Język zmienisz w Ustawieniach iOS › PreWorkout › Język.")
+                Text("Change the language in iOS Settings › PreWorkout › Language.")
             }
 
             Section {
-                Picker("Domyślny tryb timera", selection: $store.defaultTimerMode) {
+                Picker("Default timer mode", selection: $store.defaultTimerMode) {
                     ForEach(TimedSetMode.allCases) { mode in
                         Text(verbatim: mode.title).tag(mode)
                     }
                 }
-                Picker("Domyślna przerwa", selection: $store.defaultRest) {
+                Picker("Default rest", selection: $store.defaultRest) {
                     ForEach(restPresets(including: store.defaultRest), id: \.self) { sec in
                         Text(verbatim: Clock.text(Double(sec))).tag(sec)
                     }
                 }
-                Toggle("Wibracje", isOn: $store.haptics)
-                Toggle("Dźwięk", isOn: $store.sound)
+                Toggle("Haptics", isOn: $store.haptics)
+                Toggle("Sound", isOn: $store.sound)
             } header: {
-                Text("Trening na żywo")
+                Text("Live workout")
             } footer: {
-                Text("Tryb timera jest używany, gdy ćwiczenie nie ma jeszcze zapamiętanego trybu.")
+                Text("The timer mode is used when an exercise does not have a remembered mode yet.")
             }
 
             Section {
-                Toggle("Oszczędzanie baterii", isOn: $batterySaver)
+                Toggle("Battery saver", isOn: $batterySaver)
             } footer: {
-                Text("Podczas treningu tło płynnie zmienia się na czarne, bez gradientu.")
+                Text("During a workout, the background fades to black and the gradient turns off.")
             }
 
             Section {
-                Toggle("Nie usypiaj ekranu podczas treningu", isOn: $keepScreenOn)
+                Toggle("Keep screen on during workout", isOn: $keepScreenOn)
             } footer: {
-                Text("Ekran zostaje włączony, dopóki trening trwa i aplikacja jest na pierwszym planie.")
+                Text("The screen stays on while a workout is in progress and the app is in the foreground.")
             }
             .onChange(of: keepScreenOn) { _, _ in live.refreshIdleTimer() }
 
@@ -67,13 +67,13 @@ struct PreferencesView: View {
                 healthSection
             }
         }
-        .navigationTitle("Preferencje")
+        .navigationTitle("Preferences")
         .navigationBarTitleDisplayMode(.inline)
     }
 
     private var healthSection: some View {
         Section {
-            Picker("Pierwszeństwo danych", selection: $healthPriority) {
+            Picker("Data source priority", selection: $healthPriority) {
                 ForEach(HealthPriority.allCases) { priority in
                     Text(verbatim: priority.title).tag(priority)
                 }
@@ -82,7 +82,7 @@ struct PreferencesView: View {
                 Task { await healthSync.sync(reason: "manual") }
             } label: {
                 HStack {
-                    Text("Synchronizuj teraz")
+                    Text("Sync now")
                     Spacer()
                     if healthSync.busy {
                         ProgressView()
@@ -97,7 +97,7 @@ struct PreferencesView: View {
         } header: {
             Text("Apple Health")
         } footer: {
-            Text("Gdy waga, kalorie lub makro w PreWorkout i Health różnią się tego samego dnia: Health – wartości z Health nadpisują PreWorkout. PreWorkout – PreWorkout zastępuje lub usuwa własne wpisy w Health. Zachowaj oba – zapisujemy obie wartości, a dzień dostaje ikonę konfliktu. Wpisów innych aplikacji w Health nie możemy zmienić ani usunąć.")
+            Text("When weight, calories or macros in PreWorkout and Health differ on the same day: Health – Health values overwrite PreWorkout. PreWorkout – PreWorkout replaces or deletes its own entries in Health. Keep both – both values are stored and the day gets a conflict icon. Entries from other apps in Health can't be changed or deleted.")
         }
         .onChange(of: healthPriority) { _, _ in
             Task { await healthSync.sync(reason: "priority") }

@@ -7,36 +7,36 @@ struct HealthWorkoutDetailView: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("Data") {
+                LabeledContent("Date") {
                     Text(verbatim: DayString.dayLong(workout.date))
                 }
                 if let time = workout.timeText {
-                    LabeledContent("Godzina") { Text(verbatim: time).monospacedDigit() }
+                    LabeledContent("common.clockTime") { Text(verbatim: time).monospacedDigit() }
                 }
-                LabeledContent("Czas trwania") {
+                LabeledContent("Duration") {
                     Text(verbatim: durationText(seconds: workout.durationSec)).monospacedDigit()
                 }
                 if let meters = workout.distanceM, meters > 0 {
-                    LabeledContent("Dystans") { Text(verbatim: HealthWorkoutFormat.distance(meters)).monospacedDigit() }
+                    LabeledContent("Distance") { Text(verbatim: HealthWorkoutFormat.distance(meters)).monospacedDigit() }
                     if let pace = HealthWorkoutFormat.pace(seconds: workout.durationSec, meters: meters) {
-                        LabeledContent("Tempo") { Text(verbatim: pace).monospacedDigit() }
+                        LabeledContent("Pace") { Text(verbatim: pace).monospacedDigit() }
                     }
                 }
                 if let kcal = workout.kcal, kcal > 0 {
-                    LabeledContent("Kalorie aktywne") { Text(verbatim: "\(kcal.short(0)) kcal").monospacedDigit() }
+                    LabeledContent("Active calories") { Text(verbatim: "\(kcal.short(0)) kcal").monospacedDigit() }
                 }
             }
 
             if workout.avgHr != nil || workout.maxHr != nil {
-                Section("Tętno") {
+                Section("Heart rate") {
                     if let avg = workout.avgHr {
-                        LabeledContent("Średnie") { Text(verbatim: "\(avg.short(0)) bpm").monospacedDigit() }
+                        LabeledContent("healthWorkout.average") { Text(verbatim: "\(avg.short(0)) bpm").monospacedDigit() }
                     }
                     if let max = workout.maxHr {
-                        LabeledContent("Maksymalne") { Text(verbatim: "\(max.short(0)) bpm").monospacedDigit() }
+                        LabeledContent("Maximum") { Text(verbatim: "\(max.short(0)) bpm").monospacedDigit() }
                     }
                     if let min = workout.minHr {
-                        LabeledContent("Minimalne") { Text(verbatim: "\(min.short(0)) bpm").monospacedDigit() }
+                        LabeledContent("Minimum") { Text(verbatim: "\(min.short(0)) bpm").monospacedDigit() }
                     }
                 }
             }
@@ -44,17 +44,17 @@ struct HealthWorkoutDetailView: View {
             if hasMore {
                 Section {
                     if let elevation = workout.elevationM, elevation > 0 {
-                        LabeledContent("Przewyższenie") { Text(verbatim: "\(elevation.short(0)) m").monospacedDigit() }
+                        LabeledContent("Elevation gain") { Text(verbatim: "\(elevation.short(0)) m").monospacedDigit() }
                     }
                     if let steps = workout.stepCount, steps > 0 {
-                        LabeledContent("Kroki") { Text(verbatim: Int(steps).formatted()).monospacedDigit() }
+                        LabeledContent("Steps") { Text(verbatim: Int(steps).formatted()).monospacedDigit() }
                     }
                     if let strokes = workout.swimStrokes, strokes > 0 {
-                        LabeledContent("Ruchy w wodzie") { Text(verbatim: Int(strokes).formatted()).monospacedDigit() }
+                        LabeledContent("Swim strokes") { Text(verbatim: Int(strokes).formatted()).monospacedDigit() }
                     }
                     if let indoor = workout.indoor {
-                        LabeledContent("Miejsce") {
-                            indoor ? Text("W pomieszczeniu") : Text("Na zewnątrz")
+                        LabeledContent("Location") {
+                            indoor ? Text("Indoor") : Text("Outdoor")
                         }
                     }
                 }
@@ -62,13 +62,13 @@ struct HealthWorkoutDetailView: View {
 
             Section {
                 if !workout.sourceName.isEmpty {
-                    LabeledContent("Źródło") { Text(verbatim: workout.sourceName) }
+                    LabeledContent("Source") { Text(verbatim: workout.sourceName) }
                 }
                 if !workout.device.isEmpty {
-                    LabeledContent("Urządzenie") { Text(verbatim: workout.device) }
+                    LabeledContent("Device") { Text(verbatim: workout.device) }
                 }
             } footer: {
-                Text("Zaimportowano z Apple Health. Zmieniaj ten trening w aplikacji, która go zapisała.")
+                Text("Imported from Apple Health. Edit this workout in the app that recorded it.")
             }
         }
         .navigationTitle(Text(verbatim: workout.title))

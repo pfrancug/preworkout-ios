@@ -69,7 +69,7 @@ struct TodayView: View {
                 .scrollIndicators(.hidden)
             }
             .foregroundStyle(LV.text)
-            .navigationTitle("Dziś")
+            .navigationTitle("Today")
             .safeAreaInset(edge: .bottom, spacing: 0) { startBar }
             .screenRefresh(
                 refresh: load,
@@ -142,18 +142,18 @@ struct TodayView: View {
         NavigationLink {
             NutritionDaysView()
         } label: {
-            card("Odżywianie") {
+            card("Nutrition") {
                 if let values = todayNutrition, !values.isEmpty {
                     HStack(spacing: 18) {
                         kcalRing(values.kcal ?? 0, goal: goal?.kcal)
                         VStack(spacing: 10) {
-                            macroBar("Białko", values.protein, goal?.protein, LV.ice)
-                            macroBar("Węglowodany", values.carbs, goal?.carbs, LV.gold)
-                            macroBar("Tłuszcze", values.fat, goal?.fat, LV.violet)
+                            macroBar("Protein", values.protein, goal?.protein, LV.ice)
+                            macroBar("Carbs", values.carbs, goal?.carbs, LV.gold)
+                            macroBar("nutrition.fatSummary", values.fat, goal?.fat, LV.violet)
                         }
                     }
                 } else {
-                    mutedText("Dziś nic nie wpisano w dzienniku.")
+                    mutedText("Nothing logged in the diary today.")
                 }
             }
         }
@@ -240,7 +240,7 @@ struct TodayView: View {
             NavigationLink {
                 StepsView()
             } label: {
-                card("Kroki") {
+                card("Steps") {
                     if stepsToday > 0 || stepsAverage > 0 {
                         HStack(alignment: .firstTextBaseline) {
                             Text(verbatim: stepsToday.formatted())
@@ -248,28 +248,28 @@ struct TodayView: View {
                                 .monospacedDigit()
                             Spacer()
                             if stepsAverage > 0 {
-                                Text("śr. \(stepsAverage.formatted()) / dzień")
+                                Text("avg \(stepsAverage.formatted()) / day")
                                     .font(.system(.footnote))
                                     .foregroundStyle(LV.muted)
                             }
                         }
                         stepsChart
                     } else {
-                        mutedText("Brak danych o krokach")
+                        mutedText("No step data")
                     }
                 }
             }
             .buttonStyle(LVPress(scale: 0.98))
         } else {
-            card("Kroki", chevron: false) {
-                mutedText("Połącz aplikację z Apple Health w ustawieniach, żeby widzieć kroki.")
+            card("Steps", chevron: false) {
+                mutedText("Connect the app to Apple Health in Settings to see your steps.")
                 Button {
                     Task {
                         _ = await HealthSync.shared.requestAccess()
                         await HealthSync.shared.sync(reason: "connect")
                     }
                 } label: {
-                    Label("Połącz z Apple Health", systemImage: "heart")
+                    Label("Connect to Apple Health", systemImage: "heart")
                         .font(.system(.subheadline, weight: .semibold))
                 }
                 .buttonStyle(.borderless)
@@ -283,8 +283,8 @@ struct TodayView: View {
         return Chart {
             ForEach(0..<24, id: \.self) { hour in
                 BarMark(
-                    x: .value(String(localized: "Czas"), Double(hour)),
-                    y: .value(String(localized: "Kroki"), byHour[hour] ?? 0)
+                    x: .value(String(localized: "common.time"), Double(hour)),
+                    y: .value(String(localized: "Steps"), byHour[hour] ?? 0)
                 )
                 .foregroundStyle(LV.ember.gradient)
                 .cornerRadius(2)
@@ -332,7 +332,7 @@ struct TodayView: View {
         return NavigationLink {
             WeightView()
         } label: {
-            card("Waga") {
+            card("weight.bodyWeight") {
                 if let latest = all.last {
                     HStack(alignment: .firstTextBaseline) {
                         Text(verbatim: "\(latest.kg.short()) kg")
@@ -351,7 +351,7 @@ struct TodayView: View {
                         weightChart(recent)
                     }
                 } else {
-                    mutedText("Brak pomiarów wagi")
+                    mutedText("No weight entries yet")
                 }
             }
         }
@@ -374,14 +374,14 @@ struct TodayView: View {
     private func weightChart(_ points: [WeightPoint]) -> some View {
         Chart(points) { point in
             LineMark(
-                x: .value(String(localized: "Data"), point.date, unit: .day),
-                y: .value(String(localized: "Waga"), point.kg)
+                x: .value(String(localized: "Date"), point.date, unit: .day),
+                y: .value(String(localized: "weight.bodyWeight"), point.kg)
             )
             .interpolationMethod(.monotone)
             .foregroundStyle(LV.ice)
             PointMark(
-                x: .value(String(localized: "Data"), point.date, unit: .day),
-                y: .value(String(localized: "Waga"), point.kg)
+                x: .value(String(localized: "Date"), point.date, unit: .day),
+                y: .value(String(localized: "weight.bodyWeight"), point.kg)
             )
             .symbolSize(24)
             .foregroundStyle(LV.ice)
@@ -411,7 +411,7 @@ struct TodayView: View {
                 NavigationLink {
                     WorkoutDetailView(workoutId: workout.id)
                 } label: {
-                    card("Ostatni trening") {
+                    card("Last workout") {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(verbatim: workoutTitle(workout))
@@ -427,10 +427,10 @@ struct TodayView: View {
                                     Label("\(minutes) min", systemImage: "clock")
                                 }
                                 if workout.exerciseCount > 0 {
-                                    Label("\(workout.exerciseCount) ćw.", systemImage: "figure.strengthtraining.traditional")
+                                    Label("\(workout.exerciseCount) exercises", systemImage: "figure.strengthtraining.traditional")
                                 }
                                 if workout.setCount > 0 {
-                                    Label("\(workout.setCount) serii", systemImage: "number")
+                                    Label("\(workout.setCount) sets", systemImage: "number")
                                 }
                             }
                             .font(.system(.footnote))
@@ -454,8 +454,8 @@ struct TodayView: View {
         } else if let health = newerHealthWorkout {
             healthWorkoutRow(health)
         } else {
-            card("Ostatni trening", chevron: false) {
-                mutedText("Nie masz jeszcze treningów. Zacznij pierwszy poniżej.")
+            card("Last workout", chevron: false) {
+                mutedText("No workouts yet. Start your first one below.")
             }
         }
     }
@@ -464,7 +464,7 @@ struct TodayView: View {
         NavigationLink {
             HealthWorkoutDetailView(workout: workout)
         } label: {
-            card("Ostatnia aktywność z Health") {
+            card("Latest activity from Health") {
                 HStack(spacing: 12) {
                     Image(systemName: workout.symbol)
                         .font(.system(.title3))
@@ -487,7 +487,7 @@ struct TodayView: View {
 
     private func workoutTitle(_ workout: WorkoutSummary) -> String {
         if !workout.title.isEmpty { return workout.title }
-        return workout.planDayName ?? String(localized: "Trening")
+        return workout.planDayName ?? String(localized: "Workout")
     }
 
     // MARK: Heatmap
@@ -521,7 +521,7 @@ struct TodayView: View {
         let thisWeekKey = DayString.string(from: thisWeek)
         let inWeek = Set(mine.keys).union(health.keys).filter { $0 >= thisWeekKey && $0 <= todayKey }.count
         return Button(action: onOpenCalendar) {
-            card("Ostatnie 12 tygodni") {
+            card("Last 12 weeks") {
                 HStack(spacing: 4) {
                     ForEach(0..<Self.heatmapWeeks, id: \.self) { week in
                         VStack(spacing: 4) {
@@ -535,7 +535,7 @@ struct TodayView: View {
                     }
                 }
                 HStack {
-                    Text("Dni z treningiem w tym tygodniu")
+                    Text("Workout days this week")
                         .font(.system(.footnote))
                         .foregroundStyle(LV.muted)
                     Spacer()
@@ -600,10 +600,10 @@ struct TodayView: View {
                 HStack(spacing: 10) {
                     if live.session != nil {
                         Image(systemName: "record.circle.fill")
-                        Text("Wróć do treningu")
+                        Text("Back to workout")
                     } else {
                         Image(systemName: "play.fill")
-                        Text("Zacznij trening")
+                        Text("Start workout")
                     }
                 }
                 .font(.system(.body, weight: .heavy))
@@ -622,7 +622,7 @@ struct TodayView: View {
                     live.tap()
                     showStartOptions = true
                 } label: {
-                    Text("Powtórz trening")
+                    Text("Repeat a workout")
                         .font(.system(.subheadline, weight: .semibold))
                         .foregroundStyle(LV.muted)
                         .frame(height: 44)
@@ -711,7 +711,7 @@ private struct StartOptionsSheet: View {
             LiveStartView()
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Zamknij") { dismiss() }
+                        Button("Close") { dismiss() }
                     }
                 }
         }

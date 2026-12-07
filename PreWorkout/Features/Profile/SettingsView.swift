@@ -10,18 +10,18 @@ struct SettingsView: View {
                 NavigationLink {
                     PreferencesView()
                 } label: {
-                    IconRow("Preferencje", icon: "slider.horizontal.3")
+                    IconRow("Preferences", icon: "slider.horizontal.3")
                 }
                 NavigationLink {
                     GeneralSettingsView()
                 } label: {
-                    IconRow("Ogólne", icon: "gearshape", badge: whatsNew.hasUnseen)
+                    IconRow("General", icon: "gearshape", badge: whatsNew.hasUnseen)
                 }
             } footer: {
-                Text("Preferencje: język, trening na żywo, ekran i bateria. Ogólne: konto, Apple Health, informacje o aplikacji.")
+                Text("Preferences: language, live workout, screen and battery. General: account, Apple Health, app info.")
             }
         }
-        .navigationTitle("Ustawienia")
+        .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
