@@ -462,6 +462,26 @@
         }
       }
     },
+    "BMR = 10 × kg + 6.25 × cm − 5 × wiek + 5": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BMR = 10 × kg + 6.25 × cm − 5 × age + 5"
+          }
+        }
+      }
+    },
+    "BMR = 10 × kg + 6.25 × cm − 5 × wiek − 161": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BMR = 10 × kg + 6.25 × cm − 5 × age − 161"
+          }
+        }
+      }
+    },
     "Badminton": {
       "localizations": {
         "en": {
@@ -592,6 +612,16 @@
         }
       }
     },
+    "Brak dostępnych danych kroków z Apple Health.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No available step data from Apple Health."
+          }
+        }
+      }
+    },
     "Brak pomiarów wagi": {
       "localizations": {
         "en": {
@@ -628,16 +658,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No diary entries yet."
-          }
-        }
-      }
-    },
-    "Brak zapisanych serii — nie ma czego zapisać.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No sets logged yet — nothing to save."
           }
         }
       }
@@ -887,7 +907,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Go!"
+            "value": "Time to start"
           }
         }
       }
@@ -903,16 +923,6 @@
       }
     },
     "Czas utrzymania": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hold time"
-          }
-        }
-      }
-    },
-    "Czas utrzymań": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1292,6 +1302,16 @@
         }
       }
     },
+    "Dzień": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day"
+          }
+        }
+      }
+    },
     "Dzień jest „w celu”, gdy wartość mieści się w ±10% celu. Makro są opcjonalne. Zmiany celu są zapisywane w historii.": {
       "localizations": {
         "en": {
@@ -1622,16 +1642,6 @@
         }
       }
     },
-    "Informacje": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "About"
-          }
-        }
-      }
-    },
     "Inna": {
       "localizations": {
         "en": {
@@ -1738,16 +1748,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "One timed entry, no sets or rest"
-          }
-        }
-      }
-    },
-    "Jeszcze nic nie zapisano": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nothing logged yet"
           }
         }
       }
@@ -4519,7 +4519,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Skill"
+            "value": "Skills"
           }
         }
       }
@@ -4784,16 +4784,6 @@
         }
       }
     },
-    "Używany, gdy ćwiczenie nie ma jeszcze zapamiętanego trybu.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Used when an exercise does not yet have a remembered mode."
-          }
-        }
-      }
-    },
     "W %@": {
       "localizations": {
         "en": {
@@ -4820,16 +4810,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weight"
-          }
-        }
-      }
-    },
-    "Waga jest synchronizowana z Apple Health w obie strony. Dane z Apple Health nie są nikomu udostępniane i nie służą do reklam.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weight stays in sync with Apple Health both ways. Data from Apple Health is not shared with anyone and is not used for ads."
           }
         }
       }
@@ -5444,6 +5424,16 @@
         }
       }
     },
+    "Zakończ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish"
+          }
+        }
+      }
+    },
     "Zakończ serię": {
       "localizations": {
         "en": {
@@ -6031,13 +6021,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ćwiczeń: %lld"
+                  "value": "Ćwiczenie: %lld"
                 }
               },
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ćwiczeń: %lld"
+                  "value": "Ćwiczenia: %lld"
                 }
               },
               "many": {
@@ -6061,13 +6051,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld exercise"
+                  "value": "Exercise: %lld"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld exercises"
+                  "value": "Exercises: %lld"
                 }
               }
             }

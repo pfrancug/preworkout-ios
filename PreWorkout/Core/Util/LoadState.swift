@@ -41,3 +41,23 @@ struct LoadStateView<Value, Content: View>: View {
         }
     }
 }
+
+/// Inline error + retry for cache-backed screens: shown instead of the empty
+/// state when nothing cached exists, and as a banner above cached content
+/// when a refresh fails (cached data is kept, never cleared on error).
+struct LoadErrorBanner: View {
+    let message: String
+    let retry: () async -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Nie udało się wczytać", systemImage: "exclamationmark.triangle")
+                .font(.headline)
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Button("Spróbuj ponownie") { Task { await retry() } }
+                .buttonStyle(.bordered)
+        }
+    }
+}

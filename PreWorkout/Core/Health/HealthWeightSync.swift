@@ -241,8 +241,16 @@ final class HealthWeightSync {
     func write(_ row: DiaryRow, person: String) async {
         guard canShare, row.source == .app, let kg = (row.appWeight ?? row.weight).within(Limits.bodyWeightKg) else { return }
         let day = String(row.date.prefix(10))
-        guard let sample = quantitySample(kg: kg, day: day, person: person) else { return }
+        let identifier = Self.syncIdentifier(person: person, day: day)
         do {
+            // Bump the sync version past the sample already in Health (the same
+            // forward-only pattern as in `pushDiary`), instead of re-saving
+            // version 1, which HealthKit would reject as not newer.
+            let existing = try await loadSamples().first {
+                ($0.metadata?[HKMetadataKeySyncIdentifier] as? String) == identifier
+            }
+            let version = ((existing?.metadata?[HKMetadataKeySyncVersion] as? NSNumber)?.intValue ?? 0) + 1
+            guard let sample = quantitySample(kg: kg, day: day, person: person, version: version) else { return }
             try await store.save(sample)
         } catch {
             lastError = error.localizedDescription
@@ -413,7 +421,12 @@ final class HealthWeightSync {
             if let already = known[identifier], abs(already.quantity.doubleValue(for: Self.kg) - kg) < 0.05 {
                 continue
             }
-            if let sample = quantitySample(kg: kg, day: day, person: person) {
+            // Same pattern as nutrition mirroring in HealthSync: the next version
+            // only moves forward from the sample already in Health, so samples
+            // synced before this change (version 1) are rewritten as 2, etc.
+            // The sync identifier is unchanged, so no duplicate sample is created.
+            let version = ((known[identifier]?.metadata?[HKMetadataKeySyncVersion] as? NSNumber)?.intValue ?? 0) + 1
+            if let sample = quantitySample(kg: kg, day: day, person: person, version: version) {
                 pending.append(sample)
             }
         }
@@ -433,7 +446,7 @@ final class HealthWeightSync {
         }
     }
 
-    private func quantitySample(kg: Double, day: String, person: String) -> HKQuantitySample? {
+    private func quantitySample(kg: Double, day: String, person: String, version: Int) -> HKQuantitySample? {
         guard let date = DayString.date(from: day) else { return nil }
         let quantity = HKQuantity(unit: Self.kg, doubleValue: kg)
         return HKQuantitySample(
@@ -443,7 +456,7 @@ final class HealthWeightSync {
             end: date,
             metadata: [
                 HKMetadataKeySyncIdentifier: Self.syncIdentifier(person: person, day: day),
-                HKMetadataKeySyncVersion: NSNumber(value: 1),
+                HKMetadataKeySyncVersion: NSNumber(value: version),
             ]
         )
     }

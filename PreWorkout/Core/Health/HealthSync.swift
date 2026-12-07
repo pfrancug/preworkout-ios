@@ -69,10 +69,16 @@ final class HealthSync {
     private var expired = false
 
     /// The user connected Health (new permission flow, or the older weight-only one).
+    /// Body mass is the anchor share type: an explicit denial (e.g. revoked in iOS
+    /// Settings) overrides the persisted flag, so a revoked connection is not
+    /// reported as connected. `notDetermined` keeps the persisted flag, for users
+    /// connected by the older weight-only flow. No write happens in this getter.
     var isConnected: Bool {
         guard Self.isAvailable else { return false }
+        let status = store.authorizationStatus(for: Self.bodyMass)
+        guard status != .sharingDenied else { return false }
         return UserDefaults.standard.bool(forKey: Self.connectedKey)
-            || store.authorizationStatus(for: Self.bodyMass) == .sharingAuthorized
+            || status == .sharingAuthorized
     }
 
     // MARK: Permissions
@@ -81,13 +87,21 @@ final class HealthSync {
         guard Self.isAvailable else { return false }
         do {
             try await store.requestAuthorization(toShare: Self.shareTypes, read: Self.readTypes)
-            UserDefaults.standard.set(true, forKey: Self.connectedKey)
-            startObservers()
-            return true
         } catch {
             lastError = error.localizedDescription
             return false
         }
+        // Denying the permission sheet does not throw, so the outcome has to be
+        // read back from the authorization status (body mass is the anchor share
+        // type `isConnected` is based on): a denial must not persist a connected
+        // state or start observers. A previously persisted flag is cleared too.
+        guard store.authorizationStatus(for: Self.bodyMass) == .sharingAuthorized else {
+            UserDefaults.standard.removeObject(forKey: Self.connectedKey)
+            return false
+        }
+        UserDefaults.standard.set(true, forKey: Self.connectedKey)
+        startObservers()
+        return true
     }
 
     /// After an update the system sheet asks once for the newly added types.
@@ -294,6 +308,14 @@ final class HealthSync {
         }
     }
 
+    private enum StepsImportError: LocalizedError {
+        case noReadableSamples
+
+        var errorDescription: String? {
+            String(localized: "Brak dostępnych danych kroków z Apple Health.")
+        }
+    }
+
     /// Hourly steps (de-duplicated across iPhone and Watch by HealthKit statistics).
     /// The last 7 days are re-sent every time (the Watch syncs late); older days are
     /// back-filled once, 30 days per batch, resuming from the saved cursor.
@@ -330,6 +352,15 @@ final class HealthSync {
             intervalComponents: DateComponents(hour: 1)
         )
         let collection = try await descriptor.result(for: store)
+        let statistics = collection.statistics()
+        // HealthKit does not expose read permission: a denied step read looks
+        // exactly like no samples in the range. An empty result therefore means
+        // "unavailable", not "genuinely zero steps" — sending 24 zeros per day
+        // would overwrite server history, and the backfill cursor advancing past
+        // the range would lose the real data once access is granted again.
+        // Throwing leaves server data and the cursor untouched; ranges that do
+        // return statistics still zero-fill their empty hours/days as genuine.
+        guard !statistics.isEmpty else { throw StepsImportError.noReadableSamples }
         var days: [String: [Int]] = [:]
         var day = from
         while day <= to {
@@ -337,7 +368,7 @@ final class HealthSync {
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             day = next
         }
-        for stats in collection.statistics() {
+        for stats in statistics {
             let key = DayString.string(from: stats.startDate)
             let hour = calendar.component(.hour, from: stats.startDate)
             let value = stats.sumQuantity()?.doubleValue(for: .count()) ?? 0

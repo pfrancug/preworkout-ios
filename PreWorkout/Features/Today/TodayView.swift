@@ -21,6 +21,8 @@ struct TodayView: View {
     @State private var steps: [HealthStepsHour] = []
     @State private var healthSync = HealthSync.shared
     @State private var loading = false
+    @State private var hasLoaded = false
+    @State private var loadError: String?
     @State private var showStartOptions = false
 
     private static let heatmapWeeks = 12
@@ -36,6 +38,20 @@ struct TodayView: View {
                             .font(.system(size: 15))
                             .foregroundStyle(LV.muted)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                        if showsInitialLoading {
+                            ProgressView().frame(maxWidth: .infinity)
+                                .padding(.top, 40)
+                        } else if showsInitialError {
+                            if let loadError {
+                                LoadErrorBanner(message: loadError, retry: load)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.top, 24)
+                            }
+                        } else {
+                        if let loadError {
+                            LoadErrorBanner(message: loadError, retry: load)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                         nutritionCard
                         if healthOn {
                             stepsCard
@@ -43,6 +59,7 @@ struct TodayView: View {
                         weightCard
                         lastWorkoutCard
                         heatmapCard
+                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
@@ -71,6 +88,14 @@ struct TodayView: View {
         .toolbarColorScheme(.dark, for: .tabBar)
         .keepsTabBarVisible("today")
     }
+
+    /// Cached/fetched data is shown as soon as any exists; loading and
+    /// error+retry only replace the cards when there is nothing cached.
+    private var hasCachedData: Bool {
+        !diary.isEmpty || goal != nil || !workouts.isEmpty || !steps.isEmpty || !healthWorkouts.isEmpty
+    }
+    private var showsInitialLoading: Bool { !hasLoaded && !hasCachedData }
+    private var showsInitialError: Bool { hasLoaded && !hasCachedData && loadError != nil }
 
     // MARK: Cards
 
@@ -632,18 +657,43 @@ struct TodayView: View {
             healthWorkouts = []
         }
 
-        async let diaryResult = try? APIClient.shared.diary(person: person)
-        async let goalResult = try? APIClient.shared.goal(person: person)
-        async let workoutsResult = try? APIClient.shared.workouts(person: person)
-        if let list = await diaryResult { diary = list }
-        if let value = await goalResult { goal = value }
-        if let list = await workoutsResult { workouts = list }
+        async let diaryResult = APIClient.shared.diary(person: person)
+        async let goalResult = APIClient.shared.goal(person: person)
+        async let workoutsResult = APIClient.shared.workouts(person: person)
+        // On failure keep the cached/current values untouched; only a
+        // successful response replaces them.
+        var failure: String?
+        do {
+            diary = try await diaryResult
+        } catch {
+            if failure == nil { failure = error.localizedDescription }
+        }
+        do {
+            goal = try await goalResult
+        } catch {
+            if failure == nil { failure = error.localizedDescription }
+        }
+        do {
+            workouts = try await workoutsResult
+        } catch {
+            if failure == nil { failure = error.localizedDescription }
+        }
 
         if health {
             let from = Calendar.current.date(byAdding: .day, value: -Self.stepsDays, to: Date()).map(DayString.string(from:)) ?? DayString.today
-            if let list = try? await APIClient.shared.healthSteps(person: person, from: from, to: DayString.today) { steps = list }
-            if let list = try? await APIClient.shared.healthWorkouts(person: person) { healthWorkouts = list }
+            do {
+                steps = try await APIClient.shared.healthSteps(person: person, from: from, to: DayString.today)
+            } catch {
+                if failure == nil { failure = error.localizedDescription }
+            }
+            do {
+                healthWorkouts = try await APIClient.shared.healthWorkouts(person: person)
+            } catch {
+                if failure == nil { failure = error.localizedDescription }
+            }
         }
+        loadError = failure
+        hasLoaded = true
     }
 }
 

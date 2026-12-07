@@ -115,10 +115,34 @@ targets:
         SKIP_INSTALL: YES
         SWIFT_EMIT_LOC_STRINGS: NO
 
+  # Minimal unit-test bundle, hosted in the app (the standard XcodeGen/Xcode
+  # setup for logic tests with `@testable import`). Mirrors the app target's
+  # settings structure; `GENERATE_INFOPLIST_FILE` is YES here only because the
+  # test bundle has no Info.plist file of its own in the repo.
+  PreWorkoutTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PreWorkoutTests
+    dependencies:
+      - target: PreWorkout
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).Tests
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/PreWorkout.app/PreWorkout
+        BUNDLE_LOADER: $(TEST_HOST)
+
 schemes:
   PreWorkout:
     build:
       targets:
         PreWorkout: all
+        PreWorkoutTests: [test]
+    test:
+      targets:
+        - PreWorkoutTests
     archive:
       config: Release

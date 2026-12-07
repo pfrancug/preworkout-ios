@@ -21,13 +21,37 @@ struct CalendarView: View {
     @State private var editor: CalendarEntryTarget?
     @State private var noteEditor: DayNoteTarget?
     @State private var pendingDelete: CalendarEntry?
+    @State private var hasLoaded = false
+    @State private var loadError: String?
     @State private var error: String?
 
     private var calendar: Calendar { Calendar.current }
 
+    /// Cached/fetched items are shown as soon as any exists; loading and
+    /// error+retry only replace the calendar when there is nothing cached.
+    /// (`error` stays reserved for save/delete alerts.)
+    private var showsInitialLoading: Bool { !hasLoaded && items.isEmpty }
+    private var showsInitialError: Bool { hasLoaded && items.isEmpty && loadError != nil }
+
     var body: some View {
         NavigationStack {
             List {
+                if showsInitialLoading {
+                    Section {
+                        ProgressView().frame(maxWidth: .infinity)
+                    }
+                } else if showsInitialError {
+                    Section {
+                        if let loadError {
+                            LoadErrorBanner(message: loadError, retry: load)
+                        }
+                    }
+                } else {
+                if let loadError {
+                    Section {
+                        LoadErrorBanner(message: loadError, retry: load)
+                    }
+                }
                 Section {
                     Picker("Widok", selection: $mode) {
                         Text("Miesiąc").tag(CalendarMode.month)
@@ -50,6 +74,7 @@ struct CalendarView: View {
                     ForEach(weekDays, id: \.self) { day in
                         daySection(DayString.string(from: day))
                     }
+                }
                 }
             }
             .listStyle(.insetGrouped)
@@ -493,13 +518,20 @@ struct CalendarView: View {
         do { notes = try await APIClient.shared.calendarNotes(person: person) } catch { failure = error.localizedDescription }
         do { workouts = try await APIClient.shared.workouts(person: person) } catch { failure = error.localizedDescription }
         if healthPerson {
-            if let list = try? await APIClient.shared.healthWorkouts(person: person) { healthWorkouts = list }
+            do {
+                healthWorkouts = try await APIClient.shared.healthWorkouts(person: person)
+            } catch {
+                if failure == nil { failure = error.localizedDescription }
+            }
         } else {
             healthWorkouts = []
         }
         rebuild()
-        if let failure, !Task.isCancelled, items.isEmpty {
-            error = failure
+        // Keep cached/current data on failure; the inline banner (not the
+        // mutation alert) reports a failed load, with retry.
+        if !Task.isCancelled {
+            loadError = failure
+            hasLoaded = true
         }
     }
 

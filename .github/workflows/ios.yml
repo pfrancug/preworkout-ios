@@ -60,11 +60,11 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
-      - name: Build (device SDK, unsigned)
+      - name: Build for testing (device SDK, unsigned)
         run: |
           set -o pipefail
           mkdir -p build
-          xcodebuild build \
+          xcodebuild build-for-testing \
             -project PreWorkout.xcodeproj \
             -scheme "$SCHEME" \
             -configuration Debug \
@@ -72,7 +72,11 @@ jobs:
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/xcodebuild.log
           echo '--- warnings ---'
-          grep -E 'warning:|deprecated' build/xcodebuild.log || echo 'No compiler warnings.'
+          if grep -E 'warning:|deprecated' build/xcodebuild.log; then
+            echo '::error::Compiler warnings present — failing the warning gate.'
+            exit 1
+          fi
+          echo 'No compiler warnings.'
 
       - name: Check localizations
         run: |

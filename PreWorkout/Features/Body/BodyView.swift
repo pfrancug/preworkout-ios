@@ -8,12 +8,30 @@ struct BodyView: View {
     @State private var goal: NutritionGoal?
     @State private var intake: DiaryRow?
     @State private var healthDays: [HealthDay] = []
+    @State private var hasLoaded = false
+    @State private var loadError: String?
     @State private var healthSync = HealthSync.shared
     @AppStorage(AppSettings.healthPriorityKey) private var priority: HealthPriority = .keepBoth
 
     var body: some View {
         NavigationStack {
             List {
+                if showsInitialLoading {
+                    Section {
+                        ProgressView().frame(maxWidth: .infinity)
+                    }
+                } else if showsInitialError {
+                    Section {
+                        if let loadError {
+                            LoadErrorBanner(message: loadError, retry: load)
+                        }
+                    }
+                } else {
+                if let loadError {
+                    Section {
+                        LoadErrorBanner(message: loadError, retry: load)
+                    }
+                }
                 Section {
                     NavigationLink {
                         WeightView()
@@ -80,6 +98,7 @@ struct BodyView: View {
                         Text("Brak wpisów w dzienniku.")
                     }
                 }
+                }
             }
             .navigationTitle("Ciało")
             .onAppear { Task { await load() } }
@@ -90,6 +109,12 @@ struct BodyView: View {
         .appNavigationChrome()
         .keepsTabBarVisible("body")
     }
+
+    /// Cached/fetched rows are shown as soon as any exists; the loading and
+    /// error+retry states only replace the content when there is nothing.
+    private var hasCachedData: Bool { weight != nil || goal != nil || intake != nil }
+    private var showsInitialLoading: Bool { !hasLoaded && !hasCachedData }
+    private var showsInitialError: Bool { hasLoaded && !hasCachedData && loadError != nil }
 
     /// "8 532 · śr. 7 900" (today and the 7-day average).
     private var stepsSummary: String {
@@ -154,30 +179,58 @@ struct BodyView: View {
         if goal == nil, let cached: NutritionGoal = DiskCache.read("goals", person: person) {
             goal = cached
         }
-        if let settings = try? await APIClient.shared.settings(person: person) {
+        // On failure keep whatever is cached/on screen: a failed fetch must
+        // never clear the goal (or weight/intake) to nil — only a successful
+        // response may replace it, including a successful "no goal" reply.
+        var failure: String?
+        do {
+            let settings = try await APIClient.shared.settings(person: person)
             heightCm = Double(settings.height)
+        } catch {
+            if failure == nil { failure = error.localizedDescription }
         }
-        if let value = try? await APIClient.shared.goal(person: person) { goal = value } else { goal = nil }
-        if let latest = try? await APIClient.shared.latestWeight(person: person) { weight = latest }
-        if let rows = try? await APIClient.shared.diary(person: person) { intake = Self.nutritionRow(rows) }
-        await loadHealth(person: person)
+        do {
+            goal = try await APIClient.shared.goal(person: person)
+        } catch {
+            if failure == nil { failure = error.localizedDescription }
+        }
+        do {
+            weight = try await APIClient.shared.latestWeight(person: person)
+        } catch {
+            if failure == nil { failure = error.localizedDescription }
+        }
+        do {
+            let rows = try await APIClient.shared.diary(person: person)
+            intake = Self.nutritionRow(rows)
+        } catch {
+            if failure == nil { failure = error.localizedDescription }
+        }
+        if let healthFailure = await loadHealth(person: person), failure == nil {
+            failure = healthFailure
+        }
+        loadError = failure
+        hasLoaded = true
     }
 
-    private func loadHealth(person: String) async {
+    private func loadHealth(person: String) async -> String? {
         guard HealthSync.isAvailable, HealthSync.syncPersonId() == person else {
             healthDays = []
-            return
+            return nil
         }
         if healthDays.isEmpty, let cached: [HealthDay] = DiskCache.read("health-days", person: person) {
             healthDays = cached
         }
-        guard let start = Calendar.current.date(byAdding: .day, value: -60, to: Date()) else { return }
-        if let days = try? await APIClient.shared.healthDays(
-            person: person,
-            from: DayString.string(from: start),
-            to: DayString.today
-        ) {
-            healthDays = days
+        guard let start = Calendar.current.date(byAdding: .day, value: -60, to: Date()) else { return nil }
+        do {
+            healthDays = try await APIClient.shared.healthDays(
+                person: person,
+                from: DayString.string(from: start),
+                to: DayString.today
+            )
+            return nil
+        } catch {
+            // Keep the cached/current days on failure.
+            return error.localizedDescription
         }
     }
 }

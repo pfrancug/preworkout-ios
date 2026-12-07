@@ -41,7 +41,7 @@ def code_keys():
         src = open(f, encoding="utf-8").read()
         for m in re.finditer(CALLS + r'\s*\(?\s*' + LIT, src):
             keys.add(to_key(m.group(1)))
-        if f.endswith(("Labels.swift", "SetEntry.swift")):
+        if f.endswith(("Labels.swift", "SetEntry.swift", "StepsView.swift")):
             for m in re.finditer(r'return ' + LIT, src):
                 keys.add(to_key(m.group(1)))
         # LocalizedStringResource fields (e.g. calculator activity levels)

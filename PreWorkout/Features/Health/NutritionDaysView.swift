@@ -8,6 +8,7 @@ struct NutritionDaysView: View {
     @State private var rows: [DiaryRow] = []
     @State private var healthDays: [HealthDay] = []
     @State private var loaded = false
+    @State private var loadError: String?
     @AppStorage(AppSettings.healthPriorityKey) private var priority: HealthPriority = .keepBoth
 
     private static let days = 60
@@ -26,6 +27,22 @@ struct NutritionDaysView: View {
 
     var body: some View {
         List {
+            if showsInitialLoading {
+                Section {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+            } else if showsInitialError {
+                Section {
+                    if let loadError {
+                        LoadErrorBanner(message: loadError, retry: load)
+                    }
+                }
+            } else {
+            if let loadError {
+                Section {
+                    LoadErrorBanner(message: loadError, retry: load)
+                }
+            }
             Section {
                 if items.isEmpty {
                     Text("Brak wpisów w dzienniku.")
@@ -37,6 +54,7 @@ struct NutritionDaysView: View {
                 }
             } footer: {
                 Text("PreWorkout to wartości z dziennika, Health to wpisy innych aplikacji z Apple Health. Przy pierwszeństwie „Zachowaj oba” dzień z różnymi wartościami ma ikonę konfliktu.")
+            }
             }
         }
         .navigationTitle("Odżywianie")
@@ -52,6 +70,11 @@ struct NutritionDaysView: View {
             Task { await load() }
         }
     }
+
+    /// Cached/fetched days are shown as soon as any exists; loading and
+    /// error+retry only replace the list when there is nothing cached.
+    private var showsInitialLoading: Bool { !loaded && items.isEmpty }
+    private var showsInitialError: Bool { loaded && items.isEmpty && loadError != nil }
 
     private func row(_ item: DayItem) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -119,15 +142,26 @@ struct NutritionDaysView: View {
         if healthDays.isEmpty, let cached: [HealthDay] = DiskCache.read("health-days", person: healthPerson) {
             healthDays = cached
         }
-        if let list = try? await APIClient.shared.diary(person: person) { rows = list }
-        if healthPerson == person, let start = Calendar.current.date(byAdding: .day, value: -Self.days, to: Date()),
-           let list = try? await APIClient.shared.healthDays(
-               person: person,
-               from: DayString.string(from: start),
-               to: DayString.today
-           ) {
-            healthDays = list
+        // On failure keep the cached/current rows and days untouched.
+        var failure: String?
+        do {
+            rows = try await APIClient.shared.diary(person: person)
+        } catch {
+            if failure == nil { failure = error.localizedDescription }
         }
+        if healthPerson == person,
+           let start = Calendar.current.date(byAdding: .day, value: -Self.days, to: Date()) {
+            do {
+                healthDays = try await APIClient.shared.healthDays(
+                    person: person,
+                    from: DayString.string(from: start),
+                    to: DayString.today
+                )
+            } catch {
+                if failure == nil { failure = error.localizedDescription }
+            }
+        }
+        loadError = failure
         loaded = true
     }
 }

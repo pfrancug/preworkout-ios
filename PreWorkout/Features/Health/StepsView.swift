@@ -9,6 +9,7 @@ struct StepsView: View {
     @State private var mode: Mode = .day
     @State private var day = DayString.today
     @State private var loaded = false
+    @State private var loadError: String?
 
     private static let loadDays = 35
 
@@ -44,6 +45,22 @@ struct StepsView: View {
 
     var body: some View {
         List {
+            if showsInitialLoading {
+                Section {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+            } else if showsInitialError {
+                Section {
+                    if let loadError {
+                        LoadErrorBanner(message: loadError, retry: load)
+                    }
+                }
+            } else {
+            if let loadError {
+                Section {
+                    LoadErrorBanner(message: loadError, retry: load)
+                }
+            }
             Section {
                 Picker("Zakres", selection: $mode) {
                     ForEach(Mode.allCases) { option in
@@ -83,6 +100,7 @@ struct StepsView: View {
             } footer: {
                 Text("Kroki z aplikacji Health (iPhone i Apple Watch bez podwójnego liczenia). Synchronizują się automatycznie.")
             }
+            }
         }
         .navigationTitle("Kroki")
         .navigationBarTitleDisplayMode(.inline)
@@ -97,6 +115,11 @@ struct StepsView: View {
             Task { await load() }
         }
     }
+
+    /// Cached/fetched hours are shown as soon as any exists; loading and
+    /// error+retry only replace the content when there is nothing cached.
+    private var showsInitialLoading: Bool { !loaded && hours.isEmpty }
+    private var showsInitialError: Bool { loaded && hours.isEmpty && loadError != nil }
 
     // MARK: Header and chart
 
@@ -254,13 +277,21 @@ struct StepsView: View {
             hours = cached
         }
         let calendar = Calendar.current
-        guard let start = calendar.date(byAdding: .day, value: -Self.loadDays, to: Date()) else { return }
-        if let list = try? await APIClient.shared.healthSteps(
-            person: person,
-            from: DayString.string(from: start),
-            to: DayString.today
-        ) {
-            hours = list
+        guard let start = calendar.date(byAdding: .day, value: -Self.loadDays, to: Date()) else {
+            loadError = String(localized: "Nie udało się wczytać")
+            loaded = true
+            return
+        }
+        do {
+            hours = try await APIClient.shared.healthSteps(
+                person: person,
+                from: DayString.string(from: start),
+                to: DayString.today
+            )
+            loadError = nil
+        } catch {
+            // Keep the cached/current hours on failure.
+            loadError = error.localizedDescription
         }
         loaded = true
     }

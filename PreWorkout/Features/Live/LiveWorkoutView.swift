@@ -874,7 +874,7 @@ struct LiveWorkoutView: View {
         let setNumber = e.item.sets.count + 1
         VStack(spacing: 6) {
             HStack(alignment: .center, spacing: 22) {
-                SideButton(icon: e.item.sets.isEmpty ? "forward.end" : "flag", label: e.item.sets.isEmpty ? Text("Pomiń") : Text("Koniec")) {
+                SideButton(icon: e.item.sets.isEmpty ? "forward.end" : "flag", label: e.item.sets.isEmpty ? Text("Pomiń") : Text("Zakończ")) {
                     if running && field != nil {
                         // A running hold is a set in progress: save it, don't drop it.
                         logSet(index: index)

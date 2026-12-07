@@ -398,10 +398,10 @@ struct CalculatorView: View {
                         .foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Mężczyzna").font(.footnote.bold())
-                        Text(verbatim: "BMR = 10 × kg + 6.25 × cm − 5 × age + 5")
+                        Text("BMR = 10 × kg + 6.25 × cm − 5 × wiek + 5")
                             .font(.footnote.monospaced())
                         Text("Kobieta").font(.footnote.bold()).padding(.top, 4)
-                        Text(verbatim: "BMR = 10 × kg + 6.25 × cm − 5 × age − 161")
+                        Text("BMR = 10 × kg + 6.25 × cm − 5 × wiek − 161")
                             .font(.footnote.monospaced())
                     }
                     Text("TDEE = BMR × współczynnik aktywności")

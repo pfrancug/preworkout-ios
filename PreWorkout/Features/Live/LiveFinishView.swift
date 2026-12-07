@@ -64,7 +64,7 @@ struct LiveFinishView: View {
                     }
                     if stats.hold > 0 {
                         GridRow {
-                            StatTile(value: Clock.text(stats.hold)) { Text("Czas utrzymań") }
+                            StatTile(value: Clock.text(stats.hold)) { Text("Czas utrzymania") }
                                 .gridCellColumns(2)
                         }
                     }
