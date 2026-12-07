@@ -1,7 +1,7 @@
 name: Release
 
 # Tag-driven GitHub Release: pushing a vX.Y.Z tag publishes a GitHub
-# Release whose notes are the matching CHANGELOG.md section. No assets.
+# Release whose notes are the matching changelog.md section. No assets.
 # The iOS/TestFlight build for the same tag still runs in ios.yml.
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Extract release notes from CHANGELOG.md
+      - name: Extract release notes from changelog.md
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -32,7 +32,7 @@ jobs:
           out = "release-notes.md"
 
           try:
-              text = open("CHANGELOG.md", encoding="utf-8").read()
+              text = open("changelog.md", encoding="utf-8").read()
           except FileNotFoundError:
               text = ""
 
@@ -44,10 +44,10 @@ jobs:
           if match and match.group(1).strip():
               notes = match.group(1).strip() + "\n"
           else:
-              # Fallback generated notes when CHANGELOG.md has no section
+              # Fallback generated notes when changelog.md has no section
               # for this tag yet.
               notes = f"PreWorkout iOS {tag}\n"
-              print(f"No CHANGELOG.md section for {tag}; using generated notes.", file=sys.stderr)
+              print(f"No changelog.md section for {tag}; using generated notes.", file=sys.stderr)
 
           open(out, "w", encoding="utf-8").write(notes)
           print(f"Wrote {out} for {tag} ({len(notes)} chars)")
