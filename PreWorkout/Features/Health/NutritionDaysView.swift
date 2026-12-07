@@ -11,6 +11,7 @@ struct NutritionDaysView: View {
     @State private var loaded = false
     @State private var loadError: String?
     @State private var editor: NutritionEditor?
+    @State private var diaryConflict: SyncConflictResolution.DiaryPair?
     @AppStorage(AppSettings.healthPriorityKey) private var priority: HealthPriority = .keepBoth
 
     private static let days = 60
@@ -54,7 +55,11 @@ struct NutritionDaysView: View {
                 } else {
                     ForEach(items) { item in
                         Button {
-                            editor = editor(for: item)
+                            if let pair = diaryConflictPair(for: item) {
+                                diaryConflict = pair
+                            } else {
+                                editor = editor(for: item)
+                            }
                         } label: {
                             row(item)
                         }
@@ -84,6 +89,14 @@ struct NutritionDaysView: View {
             NutritionEditorSheet(draft: item) { saved in
                 await save(saved)
             }
+        }
+        .sheet(item: $diaryConflict) { pair in
+            SyncConflictResolutionSheet(
+                first: .diary(pair.first),
+                second: .diary(pair.second),
+                onKeepFirst: { await resolveDiaryConflict(keepId: pair.first.id, dropId: pair.second.id) },
+                onKeepSecond: { await resolveDiaryConflict(keepId: pair.second.id, dropId: pair.first.id) }
+            )
         }
         .task {
             if !loaded { await load() }
@@ -208,6 +221,34 @@ struct NutritionDaysView: View {
             isNewDay: item.app == nil,
             allowsDateChange: false
         )
+    }
+
+    /// The flagged row of a conflict day and its divergent twin, when both
+    /// are in the loaded rows; otherwise the day tap keeps editing.
+    private func diaryConflictPair(for item: DayItem) -> SyncConflictResolution.DiaryPair? {
+        guard item.syncConflict,
+              let flagged = rows.first(where: {
+                  String($0.date.prefix(10)) == item.date && $0.hasSyncConflict
+              })
+        else { return nil }
+        return SyncConflictResolution.diaryPair(in: rows, recordId: flagged.id)
+    }
+
+    /// Server-first resolution for the sheet: only a successful answer
+    /// rewrites the local rows (keeper-only, marker cleared); a failure
+    /// returns the message for the sheet and leaves `rows` untouched.
+    private func resolveDiaryConflict(keepId: Int, dropId: Int) async -> String? {
+        let person = appState.activePersonId
+        do {
+            rows = try await SyncConflictResolution.resolveDiary(rows: rows, dropId: dropId) {
+                try await APIClient.shared.resolveDiarySyncConflict(
+                    person: person, keepId: keepId, dropId: dropId
+                )
+            }
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     /// Explicit save/delete of one day's PreWorkout totals. A day can hold

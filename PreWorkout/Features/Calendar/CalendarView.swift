@@ -19,6 +19,8 @@ struct CalendarView: View {
     @State private var items: [String: [CalendarItem]] = [:]
     @State private var loading = false
     @State private var editor: CalendarEntryTarget?
+    @State private var conflictPair: SyncConflictResolution.CalendarPair?
+    @State private var pendingWorkoutDetail: WorkoutSummary?
     @State private var noteEditor: DayNoteTarget?
     @State private var pendingDelete: CalendarEntry?
     @State private var hasLoaded = false
@@ -112,6 +114,25 @@ struct CalendarView: View {
                     await saveNote(day: target.day, text: text)
                 }
             }
+            .sheet(item: $conflictPair) { pair in
+                SyncConflictResolutionSheet(
+                    first: calendarDisplay(date: pair.firstDate, entry: pair.first),
+                    second: calendarDisplay(date: pair.secondDate, entry: pair.second),
+                    onKeepFirst: {
+                        await resolveCalendarConflict(
+                            keepId: pair.first.id, dropId: pair.second.id, fallbackDate: pair.firstDate
+                        )
+                    },
+                    onKeepSecond: {
+                        await resolveCalendarConflict(
+                            keepId: pair.second.id, dropId: pair.first.id, fallbackDate: pair.secondDate
+                        )
+                    }
+                )
+            }
+            .navigationDestination(item: $pendingWorkoutDetail) { workout in
+                WorkoutDetailView(workoutId: workout.id)
+            }
             .alert(
                 "Delete this activity?",
                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
@@ -161,6 +182,7 @@ struct CalendarView: View {
                 editor = CalendarEntryTarget(date: day, item: nil)
             },
             onEdit: { editor = CalendarEntryTarget(date: $0.date, item: $0) },
+            onResolveConflict: { handleConflictTap($0) },
             onDelete: { pendingDelete = $0 },
             onEditNote: { noteEditor = DayNoteTarget(day: day, text: note) }
         )
@@ -286,6 +308,53 @@ struct CalendarView: View {
         if !Task.isCancelled {
             loadError = failure
             hasLoaded = true
+        }
+    }
+
+    /// Tap on a sync-conflict row: open the resolution sheet when the
+    /// entry and its twin are loaded; otherwise keep the row's usual
+    /// action (entry editor, workout detail).
+    private func handleConflictTap(_ item: CalendarItem) {
+        let entryId = item.entry?.id ?? item.workout?.calendarEntryId
+        if let entryId,
+           let pair = SyncConflictResolution.calendarPair(in: entries, recordId: entryId) {
+            conflictPair = pair
+            return
+        }
+        if item.entry != nil {
+            editor = CalendarEntryTarget(date: item.date, item: item)
+        } else if let workout = item.workout {
+            pendingWorkoutDetail = workout
+        }
+    }
+
+    /// Sheet display for one entry; the title follows the same
+    /// category/name resolution as the calendar rows (`CalendarLogic`).
+    private func calendarDisplay(date: String, entry: CalendarEntry) -> SyncConflictRecordDisplay {
+        let category = entry.type == "activity" ? categories.first { $0.id == entry.activityId } : nil
+        let title = entry.type == "activity"
+            ? (category?.name ?? entry.activityId ?? String(localized: "Activity"))
+            : (entry.name ?? String(localized: "Activity"))
+        return .calendar(date: date, entry: entry, title: title)
+    }
+
+    /// Server-first resolution for the sheet: only a successful answer
+    /// rewrites the local entries (keeper-only, marker cleared); a
+    /// failure returns the message for the sheet, state untouched.
+    private func resolveCalendarConflict(keepId: String, dropId: String, fallbackDate: String) async -> String? {
+        let person = appState.activePersonId
+        do {
+            entries = try await SyncConflictResolution.resolveCalendar(
+                entries: entries, dropId: dropId, fallbackDate: fallbackDate
+            ) {
+                try await APIClient.shared.resolveCalendarSyncConflict(
+                    person: person, keepId: keepId, dropId: dropId
+                )
+            }
+            rebuild()
+            return nil
+        } catch {
+            return error.localizedDescription
         }
     }
 

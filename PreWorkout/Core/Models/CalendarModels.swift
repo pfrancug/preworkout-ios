@@ -21,6 +21,9 @@ struct CalendarEntry: Codable, Identifiable, Hashable {
     var clientUuid: String? = nil
     var contentHash: String? = nil
     var syncConflictAt: String? = nil
+    /// Set only on the keeper record in a resolve-endpoint response
+    /// (`syncConflictResolved: true`); absent everywhere else.
+    var syncConflictResolved: Bool? = nil
 
     /// The server kept a divergent twin of this record (display state only).
     var hasSyncConflict: Bool { SyncConflict.hasConflict(syncConflictAt) }

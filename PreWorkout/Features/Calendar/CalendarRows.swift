@@ -10,13 +10,16 @@ struct CalendarDaySection: View {
     let isToday: Bool
     var onAdd: () -> Void
     var onEdit: (CalendarItem) -> Void
+    var onResolveConflict: (CalendarItem) -> Void
     var onDelete: (CalendarEntry) -> Void
     var onEditNote: () -> Void
 
     var body: some View {
         Section {
             ForEach(dayItems) { item in
-                CalendarItemRow(item: item, onEdit: onEdit, onDelete: onDelete)
+                CalendarItemRow(
+                    item: item, onEdit: onEdit, onResolveConflict: onResolveConflict, onDelete: onDelete
+                )
             }
             CalendarDayNoteRow(note: note, onEdit: onEditNote)
             if dayItems.isEmpty && note.isEmpty && showsEmptyHint {
@@ -48,10 +51,13 @@ struct CalendarDaySection: View {
 }
 
 /// One calendar line: navigation for logged workouts, an edit button
-/// (with swipe-to-delete) for manual activities.
+/// (with swipe-to-delete) for manual activities. Tapping a sync-conflict
+/// row goes to the conflict owner instead (resolution sheet when the
+/// pair is loaded, the row's usual action otherwise).
 struct CalendarItemRow: View {
     let item: CalendarItem
     var onEdit: (CalendarItem) -> Void
+    var onResolveConflict: (CalendarItem) -> Void
     var onDelete: (CalendarEntry) -> Void
 
     var body: some View {
@@ -62,14 +68,27 @@ struct CalendarItemRow: View {
                 CalendarItemLabel(item: item)
             }
         } else if let workout = item.workout {
-            NavigationLink {
-                WorkoutDetailView(workoutId: workout.id)
-            } label: {
-                CalendarItemLabel(item: item)
+            if item.hasSyncConflict {
+                Button {
+                    onResolveConflict(item)
+                } label: {
+                    CalendarItemLabel(item: item)
+                }
+                .foregroundStyle(.primary)
+            } else {
+                NavigationLink {
+                    WorkoutDetailView(workoutId: workout.id)
+                } label: {
+                    CalendarItemLabel(item: item)
+                }
             }
         } else if let entry = item.entry {
             Button {
-                onEdit(item)
+                if item.hasSyncConflict {
+                    onResolveConflict(item)
+                } else {
+                    onEdit(item)
+                }
             } label: {
                 CalendarItemLabel(item: item)
             }

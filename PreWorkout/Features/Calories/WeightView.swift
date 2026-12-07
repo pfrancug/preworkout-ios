@@ -7,6 +7,7 @@ struct WeightView: View {
     @State private var rows: [DiaryRow] = []
     @State private var range: WeightRange = .months6
     @State private var editor: WeightEditor?
+    @State private var diaryConflict: SyncConflictResolution.DiaryPair?
     @State private var pendingDelete: DiaryRow?
     @State private var error: String?
     @State private var health = HealthWeightSync.shared
@@ -63,7 +64,12 @@ struct WeightView: View {
                 } else {
                     ForEach(Array(weighIns.reversed().prefix(visibleEntryCount))) { row in
                         Button {
-                            editor = WeightEditor(row: row)
+                            if row.hasSyncConflict,
+                               let pair = SyncConflictResolution.diaryPair(in: rows, recordId: row.id) {
+                                diaryConflict = pair
+                            } else {
+                                editor = WeightEditor(row: row)
+                            }
                         } label: {
                             WeightEntryRow(row: row)
                         }
@@ -97,6 +103,14 @@ struct WeightView: View {
             WeightEditorSheet(editor: item) { date, weight, id in
                 await save(date: date, weight: weight, id: id)
             }
+        }
+        .sheet(item: $diaryConflict) { pair in
+            SyncConflictResolutionSheet(
+                first: .diary(pair.first),
+                second: .diary(pair.second),
+                onKeepFirst: { await resolveDiaryConflict(keepId: pair.first.id, dropId: pair.second.id) },
+                onKeepSecond: { await resolveDiaryConflict(keepId: pair.second.id, dropId: pair.first.id) }
+            )
         }
         .confirmationDialog(
             "Delete this entry?",
@@ -312,6 +326,23 @@ struct WeightView: View {
         try? await Task.sleep(for: .seconds(2.5))
         if health.progress?.phase == .done {
             health.progress = nil
+        }
+    }
+
+    /// Server-first resolution for the sheet: only a successful answer
+    /// rewrites the local rows (keeper-only, marker cleared); a failure
+    /// returns the message for the sheet and leaves `rows` untouched.
+    private func resolveDiaryConflict(keepId: Int, dropId: Int) async -> String? {
+        let person = appState.activePersonId
+        do {
+            rows = try await SyncConflictResolution.resolveDiary(rows: rows, dropId: dropId) {
+                try await APIClient.shared.resolveDiarySyncConflict(
+                    person: person, keepId: keepId, dropId: dropId
+                )
+            }
+            return nil
+        } catch {
+            return error.localizedDescription
         }
     }
 

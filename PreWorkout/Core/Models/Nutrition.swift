@@ -119,6 +119,9 @@ struct DiaryRow: Decodable, Identifiable, Hashable {
     var clientUuid: String?
     var contentHash: String?
     var syncConflictAt: String?
+    /// Set only on the keeper record in a resolve-endpoint response
+    /// (`syncConflictResolved: true`); absent everywhere else.
+    var syncConflictResolved: Bool?
 
     /// The server kept a divergent twin of this record (display state only).
     var hasSyncConflict: Bool { SyncConflict.hasConflict(syncConflictAt) }
@@ -153,7 +156,7 @@ struct DiaryRow: Decodable, Identifiable, Hashable {
 
     private enum CodingKeys: String, CodingKey {
         case id, date, weight, source, healthWeight, kcal, protein, fat, carbs
-        case clientUuid, contentHash, syncConflictAt
+        case clientUuid, contentHash, syncConflictAt, syncConflictResolved
     }
 
     init(
@@ -168,7 +171,8 @@ struct DiaryRow: Decodable, Identifiable, Hashable {
         carbs: Double? = nil,
         clientUuid: String? = nil,
         contentHash: String? = nil,
-        syncConflictAt: String? = nil
+        syncConflictAt: String? = nil,
+        syncConflictResolved: Bool? = nil
     ) {
         self.kcal = kcal
         self.protein = protein
@@ -177,6 +181,7 @@ struct DiaryRow: Decodable, Identifiable, Hashable {
         self.clientUuid = clientUuid
         self.contentHash = contentHash
         self.syncConflictAt = syncConflictAt
+        self.syncConflictResolved = syncConflictResolved
         self.id = id
         self.date = date
         self.weight = weight
@@ -198,5 +203,6 @@ struct DiaryRow: Decodable, Identifiable, Hashable {
         clientUuid = try? c.decodeIfPresent(String.self, forKey: .clientUuid)
         contentHash = try? c.decodeIfPresent(String.self, forKey: .contentHash)
         syncConflictAt = try? c.decodeIfPresent(String.self, forKey: .syncConflictAt)
+        syncConflictResolved = try? c.decodeIfPresent(Bool.self, forKey: .syncConflictResolved)
     }
 }
