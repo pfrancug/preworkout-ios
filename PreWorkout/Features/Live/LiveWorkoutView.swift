@@ -23,9 +23,6 @@ struct LiveWorkoutView: View {
     /// Starts false so the ambient gradient can fade to black when a workout begins.
     @State private var hideAmbient = false
     @ScaledMetric(relativeTo: .largeTitle) private var heroNumberSize: CGFloat = 132
-    @ScaledMetric(relativeTo: .largeTitle) private var restTimerSize: CGFloat = 84
-    @ScaledMetric(relativeTo: .largeTitle) private var doneIconSize: CGFloat = 48
-    @ScaledMetric(relativeTo: .largeTitle) private var skippedIconSize: CGFloat = 44
     @ScaledMetric(relativeTo: .largeTitle) private var orbCheckSize: CGFloat = 42
     @ScaledMetric(relativeTo: .largeTitle) private var orbIconSize: CGFloat = 38
     @ScaledMetric(relativeTo: .largeTitle) private var orbStopSize: CGFloat = 32
@@ -508,79 +505,16 @@ struct LiveWorkoutView: View {
     // MARK: Rest: DONE chip on top, countdown ring, then what's NEXT
 
     private func restStage(_ session: LiveSession, now: Double) -> some View {
-        let rest = session.rest ?? LiveRest(startedAt: now, durationSec: 0, itemId: "", setIndex: 0)
-        let left = rest.remaining(now)
-        let over = left <= 0
-        let lastIndex = session.exercises.firstIndex { $0.item.id == rest.itemId }
-        let lastSet = lastIndex.flatMap { session.exercises[$0].item.sets[safe: rest.setIndex] }
-        return VStack(spacing: 0) {
-            if let lastIndex, let lastSet {
-                let setNumber = rest.setIndex + 1
-                Button {
-                    sheet = .log(.edit, index: lastIndex, setIndex: rest.setIndex)
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "checkmark")
-                            .font(.system(.footnote, weight: .heavy))
-                            .foregroundStyle(.black)
-                            .frame(width: 28, height: 28)
-                            .background(LV.lime, in: Circle())
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Set \(setNumber) done").font(.system(.footnote, weight: .bold)).foregroundStyle(LV.lime)
-                            Text(verbatim: "\(live.name(of: session.exercises[lastIndex])) · \(LiveFormat.set(lastSet))")
-                                .font(.system(.footnote)).foregroundStyle(LV.muted).lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        Text("Fix").font(.system(.footnote, weight: .semibold)).foregroundStyle(LV.muted)
-                    }
-                    .padding(.leading, 8)
-                    .padding(.trailing, 16)
-                    .frame(height: 54)
-                    .lvGlass(Capsule())
-                }
-                .buttonStyle(LVPress(scale: 0.97))
+        LiveRestStage(
+            session: session,
+            now: now,
+            nameOf: { live.name(of: $0) },
+            onEditLast: { index, setIndex in sheet = .log(.edit, index: index, setIndex: setIndex) },
+            onAdjustRest: { delta in
+                live.tap()
+                live.update { s, t in s.adjustRest(by: delta, t) }
             }
-            Spacer(minLength: 12)
-            VStack(spacing: 18) {
-                LVRing(size: 280, stroke: 16, progress: over ? 1 : left / max(1, rest.durationSec),
-                       from: over ? LV.ember : LV.ice, to: over ? LV.flame : LV.violet) {
-                    Group {
-                        if over { Text("Time to start") } else if rest.pausedRemaining != nil { Text("Rest (paused)") } else { Text("Rest") }
-                    }
-                    .lvCaps(over ? LV.gold : LV.muted)
-                    Text(verbatim: Clock.text(left))
-                        .font(.system(size: restTimerSize, weight: .heavy, design: .rounded))
-                        .monospacedDigit()
-                        .contentTransition(.numericText(countsDown: true))
-                        .foregroundStyle(over ? LV.gold : LV.text)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                    Text(verbatim: "/ \(Clock.text(rest.durationSec))")
-                        .font(.system(.subheadline)).foregroundStyle(LV.muted).monospacedDigit()
-                }
-                .scaleEffect(over && Int(now / 1000) % 2 == 0 ? 1.02 : 1)
-                .animation(.easeInOut(duration: 0.5), value: Int(now / 1000))
-                HStack(spacing: 12) {
-                    LVPill(action: { live.tap(); live.update { s, t in s.adjustRest(by: -LiveSession.restStep, t) } }) {
-                        Text(verbatim: "−15").monospacedDigit().frame(width: 48)
-                    }
-                    .accessibilityLabel(Text("Rest 15 seconds shorter"))
-                    LVPill(action: { live.tap(); live.update { s, t in s.adjustRest(by: LiveSession.restStep, t) } }) {
-                        Text(verbatim: "+15").monospacedDigit().frame(width: 48)
-                    }
-                    .accessibilityLabel(Text("Rest 15 seconds longer"))
-                }
-            }
-            Spacer(minLength: 12)
-            if let next = LiveWorkoutLogic.upNext(session) {
-                let (e, setNo) = next
-                NextCard(
-                    caption: Text("Up next"),
-                    name: live.name(of: e),
-                    detail: [String(localized: "Set \(setNo) of \(max(e.plannedSets, setNo))"), LiveFormat.pendingText(e)].compactMap { $0 }.joined(separator: " · ")
-                )
-            }
-        }
+        )
     }
 
     // MARK: Session block
@@ -630,90 +564,22 @@ struct LiveWorkoutView: View {
     @ViewBuilder
     private func completeStage(_ session: LiveSession) -> some View {
         if let e = session.currentExercise {
-        let index = session.current
-        let allDone = session.nextOpenIndex(after: index) == nil
-        let sets = e.item.sets
-        let count = sets.count
-        let reps = sets.reduce(0) { $0 + ($1.reps ?? 0) }
-        let best = sets.compactMap(\.weightKg).max() ?? 0
-        VStack(spacing: 0) {
-            Spacer()
-            VStack(spacing: 0) {
-                if e.status == .skipped {
-                    Image(systemName: "forward.end")
-                        .font(.system(size: skippedIconSize, weight: .heavy))
-                        .foregroundStyle(LV.text)
-                        .frame(width: 112, height: 112)
-                        .lvGlass(Circle())
-                } else {
-                    Image(systemName: allDone ? "flag.checkered" : "checkmark")
-                        .font(.system(size: doneIconSize, weight: .heavy))
-                        .foregroundStyle(.black)
-                        .frame(width: 112, height: 112)
-                        .background(LiveMood.done.cta, in: Circle())
-                        .shadow(color: LV.lime.opacity(0.6), radius: 40)
-                }
-                Group {
-                    if e.status == .skipped { Text("Skipped") } else if allDone { Text("All done") } else { Text("Exercise done") }
-                }
-                .lvCaps()
-                .padding(.top, 24)
-                Text(verbatim: live.name(of: e))
-                    .font(.system(.title, weight: .heavy))
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 4)
-                if e.item.isSession, e.status != .skipped {
-                    Text(SessionFormat.summary(e.item))
-                        .font(.system(.subheadline)).foregroundStyle(LV.muted).monospacedDigit()
-                        .padding(.top, 8)
-                } else if count > 0 {
-                    HStack(spacing: 6) {
-                        Text("\(count) sets")
-                        if reps > 0 { Text(verbatim: "· \(reps)"); Text("reps") }
-                        if best > 0 { Text(verbatim: "· +\(best.short(2)) kg") }
-                    }
-                    .font(.system(.subheadline)).foregroundStyle(LV.muted).monospacedDigit()
-                    .padding(.top, 8)
-                }
-                HStack(spacing: 10) {
-                    if e.status == .skipped {
-                        // Skipped exercises only offer restore, never "one more set".
-                        LVPill(action: {
-                            live.tap()
-                            live.update { s, _ in s.restoreExercise(index) }
-                        }) {
-                            Image(systemName: "arrow.uturn.backward")
-                            Text("Restore")
-                        }
-                    } else if !e.item.isSession {
-                        // One more set = set N+1 of N+1, never back to set 1.
-                        LVPill(action: {
-                            live.tap()
-                            live.update { s, _ in s.addOneMoreSet(index) }
-                        }) {
-                            Image(systemName: "plus")
-                            Text("One more set")
-                        }
-                    }
-                    LVPill(action: { openAdd() }) {
-                        Image(systemName: "plus")
-                        Text("Exercise")
-                    }
-                }
-                .padding(.top, 22)
-            }
-            Spacer()
-            if !allDone, let upcoming = LiveWorkoutLogic.upNext(session) {
-                let next = upcoming.0
-                NextCard(
-                    caption: Text("Up next"),
-                    name: live.name(of: next),
-                    detail: next.item.isSession
-                        ? String(localized: "Session")
-                        : [String(localized: "\(next.plannedSets) sets"), LiveFormat.pendingText(next)].compactMap { $0 }.joined(separator: " · ")
-                )
-            }
-        }
+            let index = session.current
+            LiveCompleteStage(
+                exercise: e,
+                index: index,
+                session: session,
+                nameOf: { live.name(of: $0) },
+                onRestore: {
+                    live.tap()
+                    live.update { s, _ in s.restoreExercise(index) }
+                },
+                onAddOneMore: {
+                    live.tap()
+                    live.update { s, _ in s.addOneMoreSet(index) }
+                },
+                onAddExercise: { openAdd() }
+            )
         }
     }
 
