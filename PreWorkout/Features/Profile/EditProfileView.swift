@@ -15,6 +15,7 @@ struct EditProfileView: View {
     @State private var saved = 0
     @State private var photo: PhotosPickerItem?
     @State private var updatingPhoto = false
+    @FocusState private var heightFocused: Bool
 
     init(settings: UserSettings, onSaved: @escaping (UserSettings) -> Void) {
         self.onSaved = onSaved
@@ -63,6 +64,13 @@ struct EditProfileView: View {
                     HStack(spacing: 4) {
                         TextField("–", text: $form.height)
                             .keyboardType(.numberPad)
+                            .focused($heightFocused)
+                            .toolbar {
+                                ToolbarItemGroup(placement: .keyboard) {
+                                    Spacer()
+                                    Button("Gotowe") { heightFocused = false }
+                                }
+                            }
                             .multilineTextAlignment(.trailing)
                             .onChange(of: form.height) { _, value in
                                 let digits = String(value.filter { $0.isASCII && $0.isNumber }.prefix(3))

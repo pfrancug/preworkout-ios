@@ -69,4 +69,26 @@ enum Labels {
         default: return "Nie podano"
         }
     }
+
+    /// Kind of an example link (`ExerciseLink.type`).
+    static func linkType(_ value: String) -> LocalizedStringResource {
+        switch value {
+        case "page": return "Strona"
+        case "image": return "Zdjęcie"
+        case "gif": return "Animacja"
+        default: return LocalizedStringResource(stringLiteral: value)
+        }
+    }
+
+    /// Dataset an exercise comes from (`Exercise.source`).
+    static func source(_ value: String) -> LocalizedStringResource {
+        switch value {
+        case "free-exercise-db": return "Free Exercise DB"
+        case "martjn": return "Martjn (kalistenika)"
+        case "rafaeljaime": return "RafaelJaime (kalistenika)"
+        case "merged": return "Kalistenika (połączone)"
+        case "custom": return "Własne"
+        default: return LocalizedStringResource(stringLiteral: value)
+        }
+    }
 }

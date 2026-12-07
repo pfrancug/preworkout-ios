@@ -2,11 +2,6 @@ import Foundation
 
 // Shapes mirror `shared/types.ts` of the web app (JSON is camelCase).
 
-struct Health: Decodable {
-    let ok: Bool
-    let ai: Bool
-}
-
 struct Account: Decodable, Equatable {
     let id: String
     let name: String
@@ -15,21 +10,14 @@ struct Account: Decodable, Equatable {
     let isAdmin: Bool
 }
 
-struct AuthMethods: Decodable, Equatable {
-    let apple: Bool
-    let password: Bool
-}
-
 struct AuthSession: Decodable {
     let required: Bool
     let authenticated: Bool
     let user: Account?
-    let methods: AuthMethods?
 }
 
 struct AppleAuthResponse: Decodable {
     let token: String
-    let expiresAt: String
     let user: Account
 }
 
@@ -138,12 +126,6 @@ struct Person: Decodable, Identifiable, Hashable {
         activity = c.lenientDouble(.activity, NumericLimit(min: 1, max: 2))
         weight = Limits.cleanWeight(try c.decodeIfPresent(String.self, forKey: .weight) ?? "")
     }
-}
-
-struct UserPreferences: Decodable {
-    let language: String?
-    /// xai | local (global AI provider preference)
-    let aiProvider: String?
 }
 
 struct ActivityCategory: Codable, Identifiable, Hashable {

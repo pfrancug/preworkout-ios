@@ -150,7 +150,7 @@ struct WorkoutEditorView: View {
                         .disabled(draft.exercises.first?.id == value.id)
                     Button("Przenieś niżej", systemImage: "arrow.down") { move(value.id, by: 1) }
                         .disabled(draft.exercises.last?.id == value.id)
-                    Button("Usuń ćwiczenie", systemImage: "trash", role: .destructive) {
+                    Button("Usuń z treningu", systemImage: "trash", role: .destructive) {
                         draft.exercises.removeAll { $0.id == value.id }
                     }
                 } label: {

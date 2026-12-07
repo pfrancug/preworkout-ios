@@ -347,6 +347,27 @@ final class LiveStore {
             : exerciseName(e.item.exerciseId)
     }
 
+    /// Name for the Live Activity: shortened only at exercise/word boundaries
+    /// (never mid-word), with an ellipsis when whole steps no longer fit.
+    private func activityName(of e: LiveExercise) -> String {
+        let full = name(of: e)
+        let limit = 48
+        guard full.count > limit else { return full }
+        var result = ""
+        for step in full.components(separatedBy: " → ") {
+            let next = result.isEmpty ? step : result + " → " + step
+            if next.count <= limit { result = next } else { break }
+        }
+        if result.isEmpty {
+            for word in full.split(separator: " ", omittingEmptySubsequences: true) {
+                let next = result.isEmpty ? String(word) : result + " " + word
+                if next.count <= limit { result = next } else { break }
+            }
+        }
+        guard !result.isEmpty, result.count < full.count else { return full }
+        return result + "…"
+    }
+
     // MARK: Live Activity
 
     private func content(_ s: LiveSession) -> WorkoutActivityAttributes.ContentState {
@@ -362,7 +383,7 @@ final class LiveStore {
         var detail = ""
         let shown = s.setTimerExercise ?? s.currentExercise
         if let e = shown {
-            exercise = name(of: e)
+            exercise = activityName(of: e)
             if e.item.isSession {
                 detail = String(localized: "Sesja")
             } else {

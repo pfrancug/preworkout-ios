@@ -60,6 +60,12 @@ struct ExerciseDetailView: View {
                 if let family = exercise.family, !family.isEmpty {
                     LabeledContent("Rodzina", value: family)
                 }
+                if let source = exercise.source, !source.isEmpty {
+                    LabeledContent("Źródło") { Text(Labels.source(source)) }
+                }
+                if let license = exercise.sourceLicense, !license.isEmpty {
+                    LabeledContent("Licencja") { Text(verbatim: license) }
+                }
             }
 
             if !exercise.muscles.isEmpty {
@@ -125,6 +131,25 @@ struct ExerciseDetailView: View {
                 Section("Opis") { MarkdownText(text: exercise.description) }
             }
 
+            Section("Linki") {
+                ForEach(exercise.links, id: \.url) { link in
+                    if let url = URL(string: link.url) {
+                        Link(destination: url) {
+                            Label {
+                                Text(verbatim: linkTitle(link))
+                            } icon: {
+                                Image(systemName: "arrow.up.forward.square")
+                            }
+                        }
+                    }
+                }
+                if exercise.links.isEmpty, let url = exampleSearchURL(exercise) {
+                    Link(destination: url) {
+                        Label("Szukaj przykładów (YouTube)", systemImage: "magnifyingglass")
+                    }
+                }
+            }
+
             Section {
                 Toggle(isOn: Binding(
                     get: { store.isHidden(exercise.id) },
@@ -142,7 +167,7 @@ struct ExerciseDetailView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button("Edytuj", systemImage: "pencil") { editing = true }
-                        Button("Usuń", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                        Button("Usuń ćwiczenie z biblioteki", systemImage: "trash", role: .destructive) { confirmDelete = true }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
@@ -151,12 +176,30 @@ struct ExerciseDetailView: View {
         }
         .sheet(isPresented: $editing) { ExerciseEditorView(exercise: exercise) }
         .sheet(isPresented: $editingAliases) { AliasesEditorView(exercise: exercise) }
-        .alert("Usunąć to ćwiczenie?", isPresented: $confirmDelete) {
+        .alert("Usunąć ćwiczenie z biblioteki?", isPresented: $confirmDelete) {
             Button("Usuń", role: .destructive) { Task { await delete(exercise) } }
             Button("Anuluj", role: .cancel) {}
         } message: {
             Text("Ćwiczenia użytego w planach lub treningach nie da się usunąć – możesz je zarchiwizować w edycji.")
         }
+    }
+
+    /// "`source`: type" label like the web exercise card, plus the link's license when present.
+    private func linkTitle(_ link: ExerciseLink) -> String {
+        var title = "\(link.source): \(String(localized: Labels.linkType(link.type)))"
+        if let license = link.license, !license.isEmpty {
+            title += " (\(license))"
+        }
+        return title
+    }
+
+    /// YouTube search for the canonical name (when the library has no example links),
+    /// mirroring the web `exampleSearchUrl`.
+    private func exampleSearchURL(_ exercise: Exercise) -> URL? {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+?#")
+        guard let query = "\(exercise.name) exercise".addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+        return URL(string: "https://www.youtube.com/results?search_query=\(query)")
     }
 
     /// Easier exercises (prev links) first, then this one, then harder (next links).

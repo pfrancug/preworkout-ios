@@ -7,6 +7,7 @@ import SwiftUI
 struct TodayView: View {
     @Environment(AppState.self) private var appState
     @Environment(LiveStore.self) private var live
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Starts an empty live workout and opens it.
     let onStart: () -> Void
     /// Opens the running live workout.
@@ -158,7 +159,7 @@ struct TodayView: View {
             .padding(.horizontal, 12)
         }
         .frame(width: 104, height: 104)
-        .animation(LV.spring, value: value)
+        .animation(reduceMotion ? nil : LV.spring, value: value)
     }
 
     private func macroBar(_ title: LocalizedStringKey, _ value: Double?, _ target: Double?, _ color: Color) -> some View {
@@ -596,7 +597,7 @@ struct TodayView: View {
                     Text("Powtórz trening")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(LV.muted)
-                        .frame(height: 30)
+                        .frame(height: 44)
                 }
                 .buttonStyle(LVPress(scale: 0.97))
             }

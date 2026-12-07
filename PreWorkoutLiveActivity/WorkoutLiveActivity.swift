@@ -18,7 +18,7 @@ struct WorkoutLiveActivity: Widget {
             LockScreenView(title: context.attributes.title, state: context.state)
                 .padding(16)
                 .activityBackgroundTint(Color.black.opacity(0.75))
-                .activitySystemActionForegroundColor(.green)
+                .activitySystemActionForegroundColor(ActivityColor.ember)
         } dynamicIsland: { context in
             let state = context.state
             return DynamicIsland {
@@ -27,7 +27,7 @@ struct WorkoutLiveActivity: Widget {
                         WorkoutClock(state: state).font(.title3.monospacedDigit().weight(.semibold))
                     } icon: {
                         Image(systemName: state.pausedElapsed == nil ? "figure.strengthtraining.traditional" : "pause.fill")
-                            .foregroundStyle(.green)
+                            .foregroundStyle(state.leadingColor)
                     }
                     .padding(.leading, 4)
                 }
@@ -43,22 +43,24 @@ struct WorkoutLiveActivity: Widget {
                         Label {
                             RestClock(state: state).font(.title3.monospacedDigit().weight(.semibold))
                         } icon: {
-                            Image(systemName: "timer").foregroundStyle(.orange)
+                            Image(systemName: "timer").foregroundStyle(state.restColor)
                         }
                         .padding(.trailing, 4)
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 2) {
-                        Text(verbatim: state.exercise).font(.headline).lineLimit(1)
+                        Text(verbatim: state.exercise).font(.headline).lineLimit(2).minimumScaleFactor(0.7)
                         if !state.detail.isEmpty {
                             Text(verbatim: state.detail).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
             } compactLeading: {
-                Image(systemName: state.hasSetTimer ? state.setTimerSymbol : (state.hasRest ? "timer" : "figure.strengthtraining.traditional"))
-                    .foregroundStyle(state.hasSetTimer ? state.setTimerColor : (state.hasRest ? .orange : .green))
+                // Pause wins over the timer glyph: icon + gold/grey reads as
+                // paused even in the compact island, without opening the app.
+                Image(systemName: state.isPaused ? "pause.fill" : (state.hasSetTimer ? state.setTimerSymbol : (state.hasRest ? "timer" : "figure.strengthtraining.traditional")))
+                    .foregroundStyle(state.trailingColor)
             } compactTrailing: {
                 Group {
                     if state.hasSetTimer {
@@ -72,10 +74,10 @@ struct WorkoutLiveActivity: Widget {
                 .monospacedDigit()
                 .font(.system(size: 14, weight: .semibold))
                 .frame(maxWidth: 72)
-                .foregroundStyle(state.hasSetTimer ? state.setTimerColor : (state.hasRest ? .orange : .green))
+                .foregroundStyle(state.trailingColor)
             } minimal: {
-                Image(systemName: state.hasSetTimer ? state.setTimerSymbol : (state.hasRest ? "timer" : "figure.strengthtraining.traditional"))
-                    .foregroundStyle(state.hasSetTimer ? state.setTimerColor : (state.hasRest ? .orange : .green))
+                Image(systemName: state.isPaused ? "pause.fill" : (state.hasSetTimer ? state.setTimerSymbol : (state.hasRest ? "timer" : "figure.strengthtraining.traditional")))
+                    .foregroundStyle(state.trailingColor)
             }
         }
     }
@@ -93,14 +95,15 @@ private struct LockScreenView: View {
                     Text(verbatim: title).lineLimit(1)
                 }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.green)
+                .foregroundStyle(state.leadingColor)
                 WorkoutClock(state: state)
                     .font(.title.monospacedDigit().weight(.bold))
                     .foregroundStyle(.white)
                 Text(verbatim: state.exercise)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
                 if !state.detail.isEmpty {
                     Text(verbatim: state.detail).font(.caption).foregroundStyle(.white.opacity(0.7))
                 }
@@ -122,7 +125,7 @@ private struct LockScreenView: View {
                         .font(.title.monospacedDigit().weight(.bold))
                         .multilineTextAlignment(.center)
                 }
-                .foregroundStyle(.orange)
+                .foregroundStyle(state.restColor)
                 .frame(minWidth: 90)
             }
         }
@@ -210,11 +213,37 @@ private func formatSigned(_ seconds: Int) -> String {
     return seconds < 0 ? "+" + body : body
 }
 
+/// Mirror of the app's LV palette (LiveStyle.swift) for the extension target,
+/// which does not compile the app sources: ember = active, ice = rest,
+/// gold = countdown and the paused dot, danger = overtime, grey = paused.
+private enum ActivityColor {
+    static let ember = Color(red: 1, green: 107 / 255, blue: 53 / 255)
+    static let gold = Color(red: 1, green: 179 / 255, blue: 64 / 255)
+    static let ice = Color(red: 90 / 255, green: 200 / 255, blue: 250 / 255)
+    static let danger = Color(red: 1, green: 69 / 255, blue: 58 / 255)
+    static let paused = Color(white: 0.72)
+}
+
 extension WorkoutActivityAttributes.ContentState {
+    var isPaused: Bool { pausedElapsed != nil }
+
+    /// Workout clock accent: ember while running, gold while paused (the
+    /// app's header dot), so pause is visible before the app is opened.
+    var leadingColor: Color { isPaused ? ActivityColor.gold : ActivityColor.ember }
+
+    /// Rest accent: ice like the in-app rest ring; grey while paused.
+    var restColor: Color { isPaused ? ActivityColor.paused : ActivityColor.ice }
+
+    var trailingColor: Color {
+        hasSetTimer ? setTimerColor : hasRest ? restColor : leadingColor
+    }
+
     var setTimerColor: Color {
-        if setOvertimeStart != nil || (setPausedSeconds ?? 0) < 0 { return .pink }
-        if setCountdownEnd != nil { return .orange }
-        return .green
+        // A frozen timer reads as paused first; overtime colour only while running.
+        if isPaused || setPausedSeconds != nil { return ActivityColor.paused }
+        if setOvertimeStart != nil { return ActivityColor.danger }
+        if setCountdownEnd != nil { return ActivityColor.gold }
+        return ActivityColor.ember
     }
 
     var setTimerSymbol: String {

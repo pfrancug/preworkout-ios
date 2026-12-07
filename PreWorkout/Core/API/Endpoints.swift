@@ -9,7 +9,6 @@ extension APIClient {
 
     // MARK: Health + auth
 
-    func health() async throws -> Health { try await get("/health") }
     func authSession() async throws -> AuthSession { try await get("/auth/session", cache: cacheKey("session")) }
 
     func logout() async throws { try await sendNoContent("POST", "/auth/logout") }
@@ -66,8 +65,6 @@ extension APIClient {
             OptimisticCache.settings(body, person: id)
         }
     }
-
-    func preferences() async throws -> UserPreferences { try await get("/preferences", cache: cacheKey("preferences")) }
 
     func categories(person id: String) async throws -> [ActivityCategory] {
         try await get(personPath(id) + "/categories", cache: cacheKey("categories", person: id))
@@ -153,11 +150,6 @@ extension APIClient {
         let row: DiaryRow = try decode(sent)
         invalidate(["diary"], person: person)
         return row
-    }
-
-    func deleteDiaryEntry(_ entryId: Int, person: String) async throws {
-        try await sendNoContent("DELETE", personPath(person) + "/diary/entries/\(entryId)")
-        invalidate(["diary"], person: person)
     }
 
     // MARK: Calendar

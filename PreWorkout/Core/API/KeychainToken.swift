@@ -4,7 +4,9 @@ import Security
 /// Stores the opaque Bearer session token in the device Keychain.
 enum KeychainToken {
     private static var service: String {
-        (Bundle.main.bundleIdentifier ?? "com.pfrancug.preworkout") + ".auth"
+        // Bundle.main.bundleIdentifier is always set in the app; the fallback
+        // only mirrors the unsigned-local placeholder in project.yml.
+        (Bundle.main.bundleIdentifier ?? "com.example.preworkout") + ".auth"
     }
     private static let account = "sessionToken"
 

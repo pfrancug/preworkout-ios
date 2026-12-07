@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Tab: exercise library with full-text search, filters and custom exercises.
+/// Exercise library with full-text search, filters and custom exercises.
+/// Pushed from the Workouts tab (no own NavigationStack).
 struct ExercisesView: View {
     @Environment(ExerciseStore.self) private var store
     @State private var query = ""
@@ -12,15 +13,9 @@ struct ExercisesView: View {
     @State private var showArchived = false
     @State private var creating = false
     @State private var choosingDatasets = false
-    /// Pushed from the Workouts tab (no own NavigationStack).
-    var embedded = false
 
     var body: some View {
-        if embedded {
-            screen
-        } else {
-            NavigationStack { screen }
-        }
+        screen
     }
 
     private var screen: some View {
@@ -119,6 +114,7 @@ struct ExercisesView: View {
                   ? "line.3.horizontal.decrease.circle.fill"
                   : "line.3.horizontal.decrease.circle")
         }
+        .accessibilityLabel(Text("Filtry"))
     }
 
     private var visible: [Exercise] {

@@ -372,6 +372,16 @@
         }
       }
     },
+    "Animacja": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animation"
+          }
+        }
+      }
+    },
     "Anuluj": {
       "localizations": {
         "en": {
@@ -712,32 +722,32 @@
         }
       }
     },
-    "Cel osiągnięty": {
+    "Cel ćwiczenia osiągnięty": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Target reached"
+            "value": "Exercise target reached"
           }
         }
       }
     },
-    "Cel utrzymania": {
+    "Cel ćwiczenia: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hold target"
+            "value": "Exercise target: %@"
           }
         }
       }
     },
-    "Cel: %@": {
+    "Cel ćwiczenia: utrzymanie": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Target: %@"
+            "value": "Exercise target: hold"
           }
         }
       }
@@ -1462,6 +1472,26 @@
         }
       }
     },
+    "Filtry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filters"
+          }
+        }
+      }
+    },
+    "Free Exercise DB": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free Exercise DB"
+          }
+        }
+      }
+    },
     "Gdy waga, kalorie lub makro w PreWorkout i Health różnią się tego samego dnia: Health – wartości z Health nadpisują PreWorkout. PreWorkout – PreWorkout zastępuje lub usuwa własne wpisy w Health. Zachowaj oba – zapisujemy obie wartości, a dzień dostaje ikonę konfliktu. Wpisów innych aplikacji w Health nie możemy zmienić ani usunąć.": {
       "localizations": {
         "en": {
@@ -1802,6 +1832,16 @@
         }
       }
     },
+    "Kalistenika (połączone)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calisthenics (merged)"
+          }
+        }
+      }
+    },
     "Kalkulator, cel dzienny i historia, która idzie za Tobą": {
       "localizations": {
         "en": {
@@ -2022,6 +2062,26 @@
         }
       }
     },
+    "Licencja": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "License"
+          }
+        }
+      }
+    },
+    "Linki": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links"
+          }
+        }
+      }
+    },
     "Lista": {
       "localizations": {
         "en": {
@@ -2058,6 +2118,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Maximum"
+          }
+        }
+      }
+    },
+    "Martjn (kalistenika)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Martjn (calisthenics)"
           }
         }
       }
@@ -2318,6 +2388,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Next day"
+          }
+        }
+      }
+    },
+    "Następny okres": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next period"
           }
         }
       }
@@ -2935,6 +3015,26 @@
         }
       }
     },
+    "Podaj kalorie celu dziennego, aby zapisać.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the daily goal calories to save."
+          }
+        }
+      }
+    },
+    "Podaj nazwę ćwiczenia, aby zapisać.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an exercise name to save."
+          }
+        }
+      }
+    },
     "Podczas treningu tło płynnie zmienia się na czarne, bez gradientu.": {
       "localizations": {
         "en": {
@@ -3071,6 +3171,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Previous day"
+          }
+        }
+      }
+    },
+    "Poprzedni okres": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous period"
           }
         }
       }
@@ -3474,6 +3584,16 @@
         }
       }
     },
+    "RafaelJaime (kalistenika)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RafaelJaime (calisthenics)"
+          }
+        }
+      }
+    },
     "Rodzaj": {
       "localizations": {
         "en": {
@@ -3844,6 +3964,16 @@
         }
       }
     },
+    "Strona": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page"
+          }
+        }
+      }
+    },
     "Super": {
       "localizations": {
         "en": {
@@ -3894,12 +4024,12 @@
         }
       }
     },
-    "Synchronizuj z Health": {
+    "Synchronizuj z Apple Health": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync with Health"
+            "value": "Sync with Apple Health"
           }
         }
       }
@@ -3910,6 +4040,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Martial arts"
+          }
+        }
+      }
+    },
+    "Szukaj przykładów (YouTube)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search examples (YouTube)"
           }
         }
       }
@@ -4464,16 +4604,6 @@
         }
       }
     },
-    "Usunąć to ćwiczenie?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete this exercise?"
-          }
-        }
-      }
-    },
     "Usunąć tę aktywność?": {
       "localizations": {
         "en": {
@@ -4490,6 +4620,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove with its sets?"
+          }
+        }
+      }
+    },
+    "Usunąć ćwiczenie z biblioteki?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this exercise from the library?"
           }
         }
       }
@@ -4584,12 +4724,22 @@
         }
       }
     },
-    "Usuń ćwiczenie": {
+    "Usuń z treningu": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove exercise"
+            "value": "Remove from workout"
+          }
+        }
+      }
+    },
+    "Usuń ćwiczenie z biblioteki": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete exercise from library"
           }
         }
       }
@@ -4674,12 +4824,12 @@
         }
       }
     },
-    "Waga jest synchronizowana z aplikacją Health w obie strony. Dane z Health nie są nikomu udostępniane i nie służą do reklam.": {
+    "Waga jest synchronizowana z Apple Health w obie strony. Dane z Apple Health nie są nikomu udostępniane i nie służą do reklam.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weight stays in sync with the Health app both ways. Health data is not shared with anyone and is not used for ads."
+            "value": "Weight stays in sync with Apple Health both ways. Data from Apple Health is not shared with anyone and is not used for ads."
           }
         }
       }
@@ -4694,12 +4844,12 @@
         }
       }
     },
-    "Waga, kalorie, makro, kroki i treningi synchronizują się z aplikacją Health w obie strony, automatycznie. Dane z Health nie są nikomu udostępniane i nie służą do reklam.": {
+    "Waga, kalorie, makro, kroki i treningi synchronizują się z Apple Health w obie strony, automatycznie. Dane z Apple Health nie są nikomu udostępniane i nie służą do reklam.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weight, calories, macros, steps and workouts sync with the Health app both ways, automatically. Health data is never shared with anyone and is not used for advertising."
+            "value": "Weight, calories, macros, steps and workouts sync with Apple Health both ways, automatically. Data from Apple Health is never shared with anyone and is not used for advertising."
           }
         }
       }
@@ -4984,6 +5134,16 @@
         }
       }
     },
+    "Wybierz aktywność albo podaj nazwę, aby zapisać.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an activity or enter a name to save."
+          }
+        }
+      }
+    },
     "Wybierz datę": {
       "localizations": {
         "en": {
@@ -5254,12 +5414,12 @@
         }
       }
     },
-    "Zacznij trening w zakładce Na żywo albo dodaj go ręcznie przyciskiem +.": {
+    "Zacznij trening przyciskiem „Zacznij trening” na karcie Dziś albo dodaj go ręcznie przyciskiem +.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start one in the Live tab or add it manually with +."
+            "value": "Start a workout with the Start workout button on the Today card, or add it manually with +."
           }
         }
       }
@@ -5474,6 +5634,16 @@
         }
       }
     },
+    "Zdjęcie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image"
+          }
+        }
+      }
+    },
     "Zmiana zawierała nieprawidłową liczbę i nie została zapisana.": {
       "localizations": {
         "en": {
@@ -5514,6 +5684,16 @@
         }
       }
     },
+    "Zmniejsza wartość": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decreases value"
+          }
+        }
+      }
+    },
     "Zobacz wszystkie zmiany": {
       "localizations": {
         "en": {
@@ -5550,6 +5730,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Synced"
+          }
+        }
+      }
+    },
+    "Zwiększa wartość": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Increases value"
           }
         }
       }

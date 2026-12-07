@@ -6,11 +6,12 @@ import SwiftUI
 enum LV {
     static let bg = Color(red: 5 / 255, green: 5 / 255, blue: 7 / 255)
     static let surface = Color.white.opacity(0.045)
-    static let surface2 = Color.white.opacity(0.07)
     static let stroke = Color.white.opacity(0.06)
     static let text = Color(red: 245 / 255, green: 245 / 255, blue: 247 / 255)
     static let muted = Color(red: 235 / 255, green: 235 / 255, blue: 245 / 255).opacity(0.58)
-    static let faint = Color(red: 235 / 255, green: 235 / 255, blue: 245 / 255).opacity(0.32)
+    // 0.55 opacity ≈ 5.4:1 on LV.bg (was 0.32 ≈ 2.5:1): small faint text must
+    // meet 4.5:1. Still below `muted` (0.58) so the hierarchy survives.
+    static let faint = Color(red: 235 / 255, green: 235 / 255, blue: 245 / 255).opacity(0.55)
     static let ember = Color(red: 1, green: 107 / 255, blue: 53 / 255)
     static let flame = Color(red: 1, green: 45 / 255, blue: 111 / 255)
     static let gold = Color(red: 1, green: 179 / 255, blue: 64 / 255)
@@ -70,6 +71,7 @@ struct LiveAmbient: View {
     let mood: LiveMood
     var lightsOff: Bool = false
     @State private var drift = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -86,8 +88,16 @@ struct LiveAmbient: View {
         .animation(.easeInOut(duration: 0.9), value: mood)
         .animation(.easeInOut(duration: 0.8), value: lightsOff)
         .onAppear {
-            withAnimation(.easeInOut(duration: 18).repeatForever(autoreverses: true)) { drift = true }
+            guard !reduceMotion else { return }
+            startDrift()
         }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced { drift = false } else { startDrift() }
+        }
+    }
+
+    private func startDrift() {
+        withAnimation(.easeInOut(duration: 18).repeatForever(autoreverses: true)) { drift = true }
     }
 }
 

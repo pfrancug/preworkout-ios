@@ -47,8 +47,8 @@ private struct ErrorBody: Decodable { let error: String? }
 private struct Empty: Encodable {}
 
 /// JSON client for the PreWorkout Hono API (`/api/*`).
-/// Auth = Keychain Bearer token from Sign in with Apple (`POST /api/auth/apple/native`);
-/// the shared cookie storage stays active during the transition from `APP_PASSWORD`.
+/// Auth = Keychain Bearer token from Sign in with Apple (`POST /api/auth/apple/native`) only;
+/// no cookies are stored or sent.
 final class APIClient: @unchecked Sendable {
     static let shared = APIClient()
 
@@ -58,9 +58,9 @@ final class APIClient: @unchecked Sendable {
 
     init() {
         let config = URLSessionConfiguration.default
-        config.httpCookieStorage = .shared
-        config.httpCookieAcceptPolicy = .always
-        config.httpShouldSetCookies = true
+        config.httpCookieStorage = nil
+        config.httpCookieAcceptPolicy = .never
+        config.httpShouldSetCookies = false
         config.timeoutIntervalForRequest = 30
         session = URLSession(configuration: config)
     }
@@ -106,13 +106,6 @@ final class APIClient: @unchecked Sendable {
             throw APIError.http(status: http.statusCode, message: message)
         }
         return (data, http)
-    }
-
-    func clearSessionCookies() {
-        let storage = session.configuration.httpCookieStorage ?? .shared
-        for cookie in storage.cookies ?? [] where cookie.name == "pw_session" {
-            storage.deleteCookie(cookie)
-        }
     }
 
     func decode<T: Decodable>(_ data: Data) throws -> T {

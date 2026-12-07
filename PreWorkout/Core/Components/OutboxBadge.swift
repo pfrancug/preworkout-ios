@@ -16,7 +16,7 @@ struct OutboxBadge: View {
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .frame(minHeight: 44)
                 .background(.thinMaterial, in: Capsule())
             }
             .buttonStyle(.plain)

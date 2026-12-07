@@ -145,7 +145,7 @@ private struct QueueRow: View {
                     Label("Przywróć", systemImage: "arrow.uturn.backward")
                         .font(.system(size: 13, weight: .semibold))
                         .padding(.horizontal, 12)
-                        .frame(height: 32)
+                        .frame(height: 44)
                         .background(LV.ember.opacity(0.18), in: Capsule())
                         .foregroundStyle(LV.text)
                 }

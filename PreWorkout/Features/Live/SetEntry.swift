@@ -250,6 +250,10 @@ struct LVStepButton: View {
     var size: CGFloat = 52
     var hit: CGFloat? = nil
     var disabled = false
+    /// VoiceOver field name; nil keeps the generic Więcej/Mniej label.
+    var fieldLabel: Text? = nil
+    /// VoiceOver value: the field's current value next to this stepper.
+    var fieldValue: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -261,7 +265,9 @@ struct LVStepButton: View {
             .frame(width: max(size, hit ?? size), height: max(size, hit ?? size))
             .stepPress(enabled: !disabled, action: action)
             .opacity(disabled ? 0.35 : 1)
-            .accessibilityLabel(up ? Text("Więcej") : Text("Mniej"))
+            .accessibilityLabel(fieldLabel ?? Text(up ? "Więcej" : "Mniej"))
+            .accessibilityValue(Text(verbatim: fieldValue ?? ""))
+            .accessibilityHint(Text(up ? "Zwiększa wartość" : "Zmniejsza wartość"))
     }
 }
 
@@ -281,9 +287,9 @@ struct NumberDial: View {
         VStack(spacing: 6) {
             Text(field.title).lvCaps()
             HStack(spacing: 10) {
-                LVStepButton(up: false, hit: 60, disabled: value == nil || (value ?? 0) <= field.range.lowerBound) { step(false) }
+                LVStepButton(up: false, hit: 60, disabled: value == nil || (value ?? 0) <= field.range.lowerBound, fieldLabel: Text(field.title), fieldValue: field.display(value)) { step(false) }
                 number(value)
-                LVStepButton(up: true, hit: 60, disabled: (value ?? 0) >= field.range.upperBound) { step(true) }
+                LVStepButton(up: true, hit: 60, disabled: (value ?? 0) >= field.range.upperBound, fieldLabel: Text(field.title), fieldValue: field.display(value)) { step(true) }
             }
             if isTime {
                 if wheels {
@@ -347,7 +353,9 @@ struct LVInlineStepper: View {
             Image(systemName: "minus").frame(width: 48, height: 48)
                 .stepPress(enabled: canDown) { withAnimation(.snappy) { field.bump(&set, up: false) } }
                 .opacity(canDown ? 1 : 0.35)
-                .accessibilityLabel(Text("Mniej"))
+                .accessibilityLabel(Text(field.title))
+                .accessibilityValue(Text(verbatim: field.display(value)))
+                .accessibilityHint(Text("Zmniejsza wartość"))
             VStack(spacing: 0) {
                 Text(verbatim: field == .weight ? "\(field.display(value ?? 0)) kg" : field.display(value))
                     .font(.system(size: 17, weight: .bold, design: .rounded))
@@ -362,7 +370,9 @@ struct LVInlineStepper: View {
             Image(systemName: "plus").frame(width: 48, height: 48)
                 .stepPress(enabled: canUp) { withAnimation(.snappy) { field.bump(&set, up: true) } }
                 .opacity(canUp ? 1 : 0.35)
-                .accessibilityLabel(Text("Więcej"))
+                .accessibilityLabel(Text(field.title))
+                .accessibilityValue(Text(verbatim: field.display(value)))
+                .accessibilityHint(Text("Zwiększa wartość"))
         }
         .font(.system(size: 15, weight: .bold))
         .foregroundStyle(LV.text)

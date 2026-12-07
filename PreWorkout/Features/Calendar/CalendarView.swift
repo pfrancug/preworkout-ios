@@ -159,6 +159,7 @@ struct CalendarView: View {
                     .font(.body.weight(.semibold))
                     .frame(width: 44, height: 44)
             }
+            .accessibilityLabel(Text("Poprzedni okres"))
             Spacer()
             Text(verbatim: periodTitle)
                 .font(.headline)
@@ -170,6 +171,7 @@ struct CalendarView: View {
                     .font(.body.weight(.semibold))
                     .frame(width: 44, height: 44)
             }
+            .accessibilityLabel(Text("Następny okres"))
         }
         .buttonStyle(.borderless)
     }
@@ -660,6 +662,13 @@ struct CalendarEntrySheet: View {
                         .maxLength($note, 1000)
                         .lineLimit(2...6)
                 }
+                if !canSave {
+                    Section {
+                        Text("Wybierz aktywność albo podaj nazwę, aby zapisać.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             .navigationTitle(target.item == nil ? String(localized: "Dodaj aktywność") : String(localized: "Edytuj aktywność"))
             .navigationBarTitleDisplayMode(.inline)
@@ -688,7 +697,7 @@ struct CalendarEntrySheet: View {
                 }
             }
         }
-        .presentationDetents([.large])
+        .appSheet([.large])
     }
 }
 
@@ -742,6 +751,6 @@ struct DayNoteSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .appSheet([.medium, .large])
     }
 }

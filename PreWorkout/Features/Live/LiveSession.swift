@@ -151,6 +151,7 @@ struct LiveSession: Codable, Hashable {
     var date: String
     var title: String
     var planId: String?
+    /// Reserved for future training plans; iOS has no plan screens yet (kept to mirror the server shape).
     var planDayId: String?
     var startedAt: Double
     var pausedAt: Double?
@@ -282,14 +283,6 @@ struct LiveSession: Codable, Hashable {
         }
         for i in 0..<min(from, exercises.count) where exercises[i].isOpen { return i }
         return nil
-    }
-
-    mutating func startExercise(_ index: Int, _ now: Double) {
-        guard exercises.indices.contains(index) else { return }
-        exercises[index].status = .active
-        if exercises[index].startedAt == nil { exercises[index].startedAt = now }
-        exercises[index].finishedAt = nil
-        current = index
     }
 
     mutating func goTo(_ index: Int) {

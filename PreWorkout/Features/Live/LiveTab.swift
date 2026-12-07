@@ -32,6 +32,7 @@ struct LiveStartView: View {
     @State private var loadingId: String?
     @State private var error: String?
     @State private var pulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -117,7 +118,15 @@ struct LiveStartView: View {
         .task { await loadRecent() }
         .sheet(isPresented: $showPrevious) { previousSheet }
         .onAppear {
+            guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { pulse = true }
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced {
+                pulse = false
+            } else {
+                withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { pulse = true }
+            }
         }
     }
 
@@ -180,7 +189,7 @@ struct LiveStartView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { showPrevious = false } }
             }
         }
-        .presentationDetents([.medium, .large])
+        .appSheet([.medium, .large])
     }
 
     private func repeatRow(_ w: WorkoutSummary) -> some View {

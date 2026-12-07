@@ -90,6 +90,14 @@ struct ExerciseEditorView: View {
                     }
                 }
 
+                if input.name.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Section {
+                        Text("Podaj nazwę ćwiczenia, aby zapisać.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 if let error {
                     Section { ErrorText(message: error) }
                 }

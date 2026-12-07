@@ -15,8 +15,6 @@ final class AppState {
     private(set) var phase: Phase = .checking
     private(set) var account: Account?
     private(set) var people: [Person] = []
-    /// AI endpoints are only available when the server says so (`GET /api/health`).
-    private(set) var aiEnabled = false
     /// Incremented after account deletion so stores drop local preferences too.
     private(set) var accountDeletedCount = 0
 
@@ -82,8 +80,6 @@ final class AppState {
 
     private func refreshFromNetwork(showErrors: Bool) async {
         do {
-            let health = try await api.health()
-            aiEnabled = health.ai
             let session = try await api.authSession()
             if session.required && !session.authenticated {
                 KeychainToken.clear()
@@ -115,7 +111,6 @@ final class AppState {
         )
         DiskCache.clearAll()
         KeychainToken.set(response.token)
-        api.clearSessionCookies()
         DiskCache.setCurrentUser(response.user.id)
         Outbox.shared.flush()
         account = response.user
@@ -136,7 +131,6 @@ final class AppState {
             link: true
         )
         KeychainToken.set(response.token)
-        api.clearSessionCookies()
         account = response.user
         try? await loadPeople()
     }
@@ -156,7 +150,6 @@ final class AppState {
 
     private func clearLocalSession(wipeUserDefaults: Bool) {
         KeychainToken.clear()
-        api.clearSessionCookies()
         account = nil
         people = []
         categories = []

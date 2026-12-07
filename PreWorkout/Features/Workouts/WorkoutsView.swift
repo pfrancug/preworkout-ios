@@ -21,7 +21,7 @@ struct WorkoutsView: View {
                             ContentUnavailableView {
                                 Label("Brak treningów", systemImage: "dumbbell")
                             } description: {
-                                Text("Zacznij trening w zakładce Na żywo albo dodaj go ręcznie przyciskiem +.")
+                                Text("Zacznij trening przyciskiem „Zacznij trening” na karcie Dziś albo dodaj go ręcznie przyciskiem +.")
                             }
                         }
                     }
@@ -61,7 +61,7 @@ struct WorkoutsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink {
-                        ExercisesView(embedded: true)
+                        ExercisesView()
                     } label: {
                         Label("Ćwiczenia", systemImage: "figure.strengthtraining.traditional")
                     }

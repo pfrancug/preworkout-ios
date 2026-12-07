@@ -48,6 +48,12 @@ struct IntField: View {
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
                     .focused($focused)
+                    .toolbar {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Spacer()
+                            Button("Gotowe") { focused = false }
+                        }
+                    }
                     if let unit { Text(unit).foregroundStyle(.secondary) }
                 }
             }
@@ -92,6 +98,12 @@ struct DecimalField: View {
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .focused($focused)
+                        .toolbar {
+                            ToolbarItemGroup(placement: .keyboard) {
+                                Spacer()
+                                Button("Gotowe") { focused = false }
+                            }
+                        }
                         .onChange(of: text) { oldValue, newValue in
                             let cleaned = Self.sanitize(newValue, limit: limit)
                             let parsed = Self.parse(cleaned)

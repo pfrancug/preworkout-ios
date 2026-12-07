@@ -90,6 +90,5 @@ struct WhatsNewSheet: View {
         }
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
-        .onAppear { Analytics.send("WhatsNew.viewed") }
     }
 }

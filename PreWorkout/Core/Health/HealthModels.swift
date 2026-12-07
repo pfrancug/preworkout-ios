@@ -263,11 +263,8 @@ extension APIClient {
         return DiskCache.Key(userId: userId, personId: person, name: name)
     }
 
-    private struct BatchResult: Decodable {
-        let upserted: Int?
-        let deleted: Int?
-        let days: Int?
-    }
+    /// Batch counts in the response are not read; decoding still validates the shape.
+    private struct BatchResult: Decodable {}
 
     func putHealthSamples(_ samples: [HealthSamplePayload], deleted: [String], person: String) async throws {
         struct Body: Encodable {

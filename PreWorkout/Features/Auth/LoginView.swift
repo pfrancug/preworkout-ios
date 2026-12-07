@@ -126,7 +126,7 @@ struct LoginView: View {
     }
 
     private func applyServerURL() -> Bool {
-        guard let url = ServerConfig.parse(server) else {
+        guard let url = ServerConfig.parseOverride(server) else {
             error = String(localized: "Podaj adres serwera (https://…).")
             return false
         }

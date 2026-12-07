@@ -355,6 +355,11 @@ struct CalculatorView: View {
                     }
                 }
                 .disabled(saving || (goal.kcal ?? 0) <= 0)
+                if (goal.kcal ?? 0) <= 0 {
+                    Text("Podaj kalorie celu dziennego, aby zapisać.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 if current != nil {
                     Button("Usuń cel", role: .destructive) { confirmClear = true }
                         .disabled(saving)

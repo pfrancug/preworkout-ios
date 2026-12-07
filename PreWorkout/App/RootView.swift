@@ -130,7 +130,9 @@ struct MainTabView: View {
 
     @ViewBuilder private var firstTab: some View {
         if liveActive {
+            // Pending-sync badge also during a live workout (N8), not only on Today.
             LiveTab()
+                .outboxBadge()
         } else {
             TodayView(
                 onStart: {

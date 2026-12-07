@@ -100,7 +100,7 @@ struct GeneralSettingsView: View {
             } header: {
                 Text("Apple Health")
             } footer: {
-                Text("Waga, kalorie, makro, kroki i treningi synchronizują się z aplikacją Health w obie strony, automatycznie. Dane z Health nie są nikomu udostępniane i nie służą do reklam.")
+                Text("Waga, kalorie, makro, kroki i treningi synchronizują się z Apple Health w obie strony, automatycznie. Dane z Apple Health nie są nikomu udostępniane i nie służą do reklam.")
             }
         }
     }

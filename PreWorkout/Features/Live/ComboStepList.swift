@@ -35,7 +35,7 @@ struct ComboStepList: View {
                     .lvCaps(LV.muted)
             }
             Spacer(minLength: 8)
-            LVStepButton(up: false, size: 44, disabled: (value ?? 0) <= field.range.lowerBound) {
+            LVStepButton(up: false, size: 44, disabled: (value ?? 0) <= field.range.lowerBound, fieldLabel: Text(verbatim: name), fieldValue: field.display(value)) {
                 onAdjust(index, field, false)
             }
             Text(verbatim: running ? Clock.text(value ?? 0) : field.display(value))
@@ -46,7 +46,7 @@ struct ComboStepList: View {
                 .foregroundStyle(running && runningOvertime ? LV.flame : LV.text)
                 .frame(minWidth: 64)
                 .contentTransition(.numericText())
-            LVStepButton(up: true, size: 44, disabled: (value ?? 0) >= field.range.upperBound) {
+            LVStepButton(up: true, size: 44, disabled: (value ?? 0) >= field.range.upperBound, fieldLabel: Text(verbatim: name), fieldValue: field.display(value)) {
                 onAdjust(index, field, true)
             }
             if field != .reps, let onToggleTimer {

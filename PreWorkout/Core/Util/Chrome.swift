@@ -15,6 +15,16 @@ extension View {
     func keepsTabBarVisible(_ screen: String) -> some View {
         modifier(KeepsTabBarVisible(screen: screen))
     }
+
+    /// Shared sheet chrome outside Live: same detents by default and a
+    /// visible drag handle everywhere (Live sheets use `lvSheet` in
+    /// LiveStyle.swift, which adds its dark background on top of this).
+    /// Detent choice stays content-driven at the call site.
+    func appSheet(_ detents: Set<PresentationDetent> = [.medium, .large]) -> some View {
+        self
+            .presentationDetents(detents)
+            .presentationDragIndicator(.visible)
+    }
 }
 
 private struct KeepsTabBarVisible: ViewModifier {

@@ -42,7 +42,7 @@ struct WeightView: View {
                         Button {
                             Task { await syncHealth() }
                         } label: {
-                            Label("Synchronizuj z Health", systemImage: "heart")
+                            Label("Synchronizuj z Apple Health", systemImage: "heart")
                         }
                         .disabled(health.busy)
                         syncProgress
@@ -55,7 +55,7 @@ struct WeightView: View {
                         .disabled(health.busy)
                     }
                 } footer: {
-                    Text("Waga, kalorie, makro, kroki i treningi synchronizują się z aplikacją Health w obie strony, automatycznie. Dane z Health nie są nikomu udostępniane i nie służą do reklam.")
+                    Text("Waga, kalorie, makro, kroki i treningi synchronizują się z Apple Health w obie strony, automatycznie. Dane z Apple Health nie są nikomu udostępniane i nie służą do reklam.")
                 }
             }
 
@@ -683,6 +683,6 @@ private struct WeightEditorSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .appSheet([.medium])
     }
 }

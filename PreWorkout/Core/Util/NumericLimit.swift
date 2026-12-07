@@ -57,7 +57,6 @@ enum Limits {
 
     /// Longest text typed into free-form fields (titles, notes).
     static let titleLength = 200
-    static let noteLength = 5_000
 }
 
 extension Double {
@@ -71,9 +70,6 @@ extension Double {
 
     /// Whole seconds from a duration of any magnitude (see `safeInt`).
     var safeSeconds: Int { Swift.max(0, safeInt) }
-
-    /// nil for NaN / ±∞.
-    var finiteOrNil: Double? { isFinite ? self : nil }
 }
 
 extension Optional where Wrapped == Double {

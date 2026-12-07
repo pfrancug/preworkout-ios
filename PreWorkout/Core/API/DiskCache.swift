@@ -81,10 +81,13 @@ enum DiskCache {
         try? FileManager.default.removeItem(at: url)
     }
 
+    /// Allowlist (same pattern as the outbox / weight checkpoint): anything but
+    /// alphanumerics and "-" becomes "_", so "..", "/" and "." can never traverse.
     private static func safe(_ raw: String) -> String {
-        raw.replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "\\", with: "_")
-            .replacingOccurrences(of: ":", with: "_")
+        let mapped = raw.unicodeScalars
+            .map { CharacterSet.alphanumerics.contains($0) || $0 == "-" ? String($0) : "_" }
+            .joined()
+        return mapped.isEmpty ? "_" : mapped
     }
 
     private struct Envelope: Codable {

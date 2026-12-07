@@ -38,7 +38,7 @@ struct CountdownTargetEditor: View {
                                 .monospacedDigit()
                                 .foregroundStyle(on ? LV.text : LV.muted)
                                 .padding(.horizontal, 10)
-                                .frame(height: 32)
+                                .frame(height: 44)
                                 .background(on ? LV.gold.opacity(0.28) : Color.white.opacity(0.08), in: Capsule())
                                 .overlay(Capsule().stroke(on ? LV.gold.opacity(0.75) : Color.clear, lineWidth: 1))
                         }
@@ -48,7 +48,7 @@ struct CountdownTargetEditor: View {
                 }
             }
             HStack(spacing: 14) {
-                LVStepButton(up: false, size: 44, disabled: seconds <= 1) {
+                LVStepButton(up: false, size: 44, disabled: seconds <= 1, fieldLabel: Text("Czas odliczania"), fieldValue: Clock.text(seconds)) {
                     bump(-step)
                 }
                 Button {
@@ -62,7 +62,7 @@ struct CountdownTargetEditor: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Czas odliczania"))
-                LVStepButton(up: true, size: 44, disabled: seconds >= Limits.durationSeconds.max) {
+                LVStepButton(up: true, size: 44, disabled: seconds >= Limits.durationSeconds.max, fieldLabel: Text("Czas odliczania"), fieldValue: Clock.text(seconds)) {
                     bump(step)
                 }
             }
@@ -166,7 +166,7 @@ struct TimedSetHero: View {
                 if overtime {
                     Text("Po czasie")
                 } else if timer != nil {
-                    if reached { Text("Cel osiągnięty") }
+                    if reached { Text("Cel ćwiczenia osiągnięty") }
                     else if timer?.countsDown == true { Text("Odliczanie") }
                     else if field == .hold { Text("Trzymasz") }
                     else { Text("Trwa") }
@@ -175,7 +175,7 @@ struct TimedSetHero: View {
                 } else if mode == .countdown {
                     Text("Odliczanie")
                 } else if field == .hold {
-                    Text("Cel utrzymania")
+                    Text("Cel ćwiczenia: utrzymanie")
                 } else {
                     Text("Na czas")
                 }

@@ -373,7 +373,7 @@ struct LiveWorkoutView: View {
                     .overlay(Capsule().stroke(mood.glow.opacity(0.5), lineWidth: 1))
                     hero(session, e, index: index, now: now)
                     if let target = LiveFormat.target(e.target) {
-                        Label { Text("Cel: \(target)") } icon: { Image(systemName: "scope") }
+                        Label { Text("Cel ćwiczenia: \(target)") } icon: { Image(systemName: "scope") }
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(LV.faint)
                     }
@@ -406,7 +406,7 @@ struct LiveWorkoutView: View {
             let main = primary.first ?? .reps
             VStack(spacing: 16) {
                 HStack(alignment: .center, spacing: 4) {
-                    LVStepButton(up: false, size: 54, hit: 68, disabled: (main.get(e.pending) ?? 0) <= main.range.lowerBound) {
+                    LVStepButton(up: false, size: 54, hit: 68, disabled: (main.get(e.pending) ?? 0) <= main.range.lowerBound, fieldLabel: Text(main.title), fieldValue: main.display(main.get(e.pending))) {
                         withAnimation(.snappy) { main.bump(&pending.wrappedValue, up: false) }
                     }
                     // Plain tap only (a tap gesture fails once the finger moves),
@@ -435,7 +435,7 @@ struct LiveWorkoutView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityLabel(Text("Zmień wartości serii"))
-                    LVStepButton(up: true, size: 54, hit: 68, disabled: (main.get(e.pending) ?? 0) >= main.range.upperBound) {
+                    LVStepButton(up: true, size: 54, hit: 68, disabled: (main.get(e.pending) ?? 0) >= main.range.upperBound, fieldLabel: Text(main.title), fieldValue: main.display(main.get(e.pending))) {
                         withAnimation(.snappy) { main.bump(&pending.wrappedValue, up: true) }
                     }
                 }
@@ -1039,7 +1039,7 @@ struct LiveWorkoutView: View {
                 }
                 .foregroundStyle(timer.isOvertime(now) ? LV.gold : LV.text)
                 .padding(.horizontal, 12)
-                .frame(height: 32)
+                .frame(height: 44)
                 .lvGlass(Capsule())
             }
             .buttonStyle(LVPress(scale: 0.96))
@@ -1191,7 +1191,7 @@ private struct DoneChip: View {
             }
             .padding(.leading, 6)
             .padding(.trailing, 12)
-            .frame(height: 34)
+            .frame(height: 44)
             .background(LV.lime.opacity(0.08), in: Capsule())
             .overlay(Capsule().stroke(LV.lime.opacity(0.25), lineWidth: 1))
         }

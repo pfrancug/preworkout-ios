@@ -10,12 +10,14 @@ options:
   groupSortPosition: top
 
 packages:
+  # Pinned exactly (no Package.resolved is committed): bump deliberately, then
+  # regenerate on a Mac/CI and commit the resolved lockfile there.
   sentry-cocoa:
     url: https://github.com/getsentry/sentry-cocoa
-    from: "9.27.0"
+    exactVersion: "9.27.0"
   TelemetryDeck:
     url: https://github.com/TelemetryDeck/SwiftSDK
-    from: "2.14.2"
+    exactVersion: "2.14.2"
 
 settings:
   base:
@@ -25,7 +27,9 @@ settings:
     # Catch Swift 6 isolation issues while staying on the Swift 5 language mode.
     SWIFT_STRICT_CONCURRENCY: complete
     # Overridden in CI from repository secrets / variables. The Live Activity
-    # extension uses the same id with a `.LiveActivity` suffix.
+    # extension uses the same id with a `.LiveActivity` suffix. The value here
+    # is only the unsigned local placeholder; the real bundle id is injected
+    # by CI and must not be committed.
     APP_BUNDLE_ID: com.example.preworkout
     DEVELOPMENT_TEAM: ""
     # Empty in the repository: CI injects it from the API_BASE_URL secret.
@@ -61,6 +65,11 @@ targets:
         UIApplicationSupportsIndirectInputEvents: true
         ITSAppUsesNonExemptEncryption: false
         APIBaseURL: $(API_BASE_URL)
+        # Decision: the Sentry DSN and TelemetryDeck AppID/namespace below are
+        # public client identifiers, not secrets — they ship in every binary
+        # and Info.plist, so anyone can read them; they only tell the services
+        # where to send crashes/signals (injecting noise is possible, and
+        # rotating them requires a rebuild). No Health values are ever sent.
         SentryDSN: https://80863e427b529486af2b8ed854df11fd@o197700.ingest.us.sentry.io/4512498932187136
         TelemetryDeckAppID: 12CA1782-5485-4ACC-835B-DC410468BA9F
         TelemetryDeckNamespace: com.hotcode

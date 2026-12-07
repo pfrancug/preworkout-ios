@@ -102,58 +102,8 @@ final class HealthWeightSync {
         return store.authorizationStatus(for: Self.type) == .sharingAuthorized
     }
 
-    var hasPendingCheckpoint: Bool {
-        !busy && progress?.phase == .paused
-    }
-
     static func syncIdentifier(person: String, day: String) -> String {
         prefix + person + "." + day
-    }
-
-    func requestAccess() async -> Bool {
-        guard Self.isAvailable else { return false }
-        do {
-            try await store.requestAuthorization(toShare: [Self.type], read: [Self.type])
-            reportPermission(samples: try? await loadSamples())
-            return canShare
-        } catch {
-            lastError = error.localizedDescription
-            reportPermission(samples: nil)
-            return false
-        }
-    }
-
-    /// HealthKit does not expose read-authorization status. `authorizationStatus`
-    /// only reflects write (share) access, so `result` is the share status
-    /// (granted / denied / notDetermined). `hasSamples` is whether a body-mass
-    /// query returned any samples after the prompt — empty can mean the user
-    /// denied read access *or* simply has no weight data in Health.
-    private func reportPermission(samples: [HKQuantitySample]?) {
-        let result: String
-        switch store.authorizationStatus(for: Self.type) {
-        case .sharingAuthorized: result = "granted"
-        case .sharingDenied: result = "denied"
-        case .notDetermined: result = "notDetermined"
-        @unknown default: result = "notDetermined"
-        }
-        let hasSamples: String
-        if let samples {
-            hasSamples = samples.isEmpty ? "false" : "true"
-        } else {
-            hasSamples = "unknown"
-        }
-        Analytics.send("HealthSync.permission", [
-            "result": result,
-            "hasSamples": hasSamples,
-        ])
-    }
-
-    /// Resume an interrupted import when the app returns to the foreground.
-    func resumeIfNeeded(person: String) async {
-        guard Self.isAvailable, !person.isEmpty else { return }
-        guard inFlight == nil, HealthSyncCheckpointStore.load(person: person) != nil else { return }
-        let rows = (try? await APIClient.shared.diary(person: person)) ?? []
-        _ = await synchronize(person: person, rows: rows)
     }
 
     /// Import Health samples we did not write, then write app-entered weigh-ins back to Health.
