@@ -102,7 +102,8 @@ enum CalendarLogic {
                         timeEnd: entry.timeEnd,
                         note: entry.note,
                         workout: nil,
-                        entry: entry
+                        entry: entry,
+                        syncConflictAt: entry.syncConflictAt
                     )
                 )
             }
@@ -126,7 +127,8 @@ enum CalendarLogic {
                     timeEnd: linked?.entry.timeEnd,
                     note: linked?.entry.note,
                     workout: workout,
-                    entry: nil
+                    entry: nil,
+                    syncConflictAt: linked?.entry.syncConflictAt
                 )
             )
         }

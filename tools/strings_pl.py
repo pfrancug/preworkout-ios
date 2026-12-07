@@ -504,6 +504,7 @@ PL = {
     "Surfing": "Surfing",
     "Swim strokes": "Ruchy w wodzie",
     "Swimming": "Pływanie",
+    "Sync conflict": "Konflikt synchronizacji",
     "Sync now": "Synchronizuj teraz",
     "Sync with Apple Health": "Synchronizuj z Apple Health",
     "Synced": "Zsynchronizowano",

@@ -411,6 +411,9 @@ private struct WeightEntryRow: View {
             HStack {
                 Text(DayString.label(String(row.date.prefix(10))))
                 Spacer()
+                if row.hasSyncConflict {
+                    SyncConflictBadge()
+                }
                 if hasConflict {
                     HealthConflictIcon()
                 }

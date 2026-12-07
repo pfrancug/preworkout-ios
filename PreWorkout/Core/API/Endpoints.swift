@@ -99,7 +99,10 @@ extension APIClient {
     }
 
     func diary(person id: String) async throws -> [DiaryRow] {
-        try await get(personPath(id) + "/diary", cache: cacheKey("diary", person: id))
+        let rows: [DiaryRow] = try await get(personPath(id) + "/diary", cache: cacheKey("diary", person: id))
+        // Shadow copies of one logical record collapse to one row; divergent
+        // flagged twins stay side by side (never overwritten by order).
+        return SyncConflict.dedupeDiaryRows(rows)
     }
 
     /// Latest logged body weight (kg) and its date, from the diary.
@@ -157,19 +160,28 @@ extension APIClient {
     }
 
     func upsertDiaryPatch(_ patch: DiaryWeightPatch, person: String) async throws -> DiaryRow {
-        let body = try encodeBody(patch)
+        // A new record gets one stable client UUID before the body is sent or
+        // queued: an outbox replay of the same body then deduplicates on the
+        // server (same UUID + identical content hash) instead of duplicating
+        // or re-flagging. Edits by server id keep the stored UUID server-side.
+        var stamped = patch
+        if (stamped.id ?? 0) == 0, SyncConflict.normalizedClientUuid(stamped.clientUuid) == nil {
+            stamped.clientUuid = newId()
+        }
+        let body = try encodeBody(stamped)
         let sent = try await writeOrQueue(
             "PUT", personPath(person) + "/diary/entries", body: body,
-            kind: .diary, key: "diary:" + patch.date, person: person
+            kind: .diary, key: "diary:" + stamped.date, person: person
         )
         guard let sent else {
-            OptimisticCache.diary(patch, person: person)
+            OptimisticCache.diary(stamped, person: person)
             return DiaryRow(
-                id: patch.id ?? 0,
-                date: patch.date,
-                weight: patch.weight,
-                source: patch.source ?? .app,
-                healthWeight: patch.healthWeight
+                id: stamped.id ?? 0,
+                date: stamped.date,
+                weight: stamped.weight,
+                source: stamped.source ?? .app,
+                healthWeight: stamped.healthWeight,
+                clientUuid: stamped.clientUuid
             )
         }
         let row: DiaryRow = try decode(sent)
@@ -191,7 +203,7 @@ extension APIClient {
         carbs: Double?,
         person: String
     ) async throws {
-        let patch = DiaryNutritionEntryPatch(
+        var patch = DiaryNutritionEntryPatch(
             id: (id ?? 0) > 0 ? id : nil,
             date: date,
             kcal: kcal,
@@ -199,6 +211,11 @@ extension APIClient {
             fat: fat,
             carbs: carbs
         )
+        // Same stable-UUID rule as the weight patch: only a brand-new record
+        // (no server id yet) is stamped, before the body is sent or queued.
+        if patch.id == nil, SyncConflict.normalizedClientUuid(patch.clientUuid) == nil {
+            patch.clientUuid = newId()
+        }
         let body = try encodeBody(patch)
         // A distinct key from the weight patch ("diary:<date>"): the outbox
         // replaces the body of a pending write with the same key, and a weight
@@ -229,9 +246,11 @@ extension APIClient {
         var path = personPath(id) + "/calendar/entries"
         if let from, let to {
             path += "?from=\(seg(from))&to=\(seg(to))"
-            return try await get(path)
+            let fetched: CalendarEntries = try await get(path)
+            return SyncConflict.dedupeCalendarEntries(fetched)
         }
-        return try await get(path, cache: cacheKey("calendar-entries", person: id))
+        let fetched: CalendarEntries = try await get(path, cache: cacheKey("calendar-entries", person: id))
+        return SyncConflict.dedupeCalendarEntries(fetched)
     }
 
     func calendarNotes(person id: String) async throws -> [String: String] {
@@ -245,17 +264,24 @@ extension APIClient {
         }
         // The server assigns the id; offline this is a placeholder that the
         // queued POST replaces on the next read (the cache is invalidated then).
+        // The placeholder id doubles as the stable client UUID stamped into
+        // the body, so replaying the queued POST deduplicates server-side
+        // (same UUID + identical hash) instead of creating a second entry.
         let tempId = newId()
-        let body = try encodeBody(Body(date: date, entry: entry))
+        var stampedEntry = entry
+        if SyncConflict.normalizedClientUuid(stampedEntry.clientUuid) == nil {
+            stampedEntry.clientUuid = tempId
+        }
+        let body = try encodeBody(Body(date: date, entry: stampedEntry))
         let sent = try await writeOrQueue(
             "POST", personPath(id) + "/calendar/entries", body: body,
             kind: .calendarEntry, key: "entry:" + tempId, person: id
         )
         guard let sent else {
             let created = CalendarEntry(
-                id: tempId, type: entry.type, activityId: entry.activityId, name: entry.name,
-                icon: entry.icon, color: entry.color, time: entry.time, timeEnd: entry.timeEnd,
-                note: entry.note
+                id: tempId, type: stampedEntry.type, activityId: stampedEntry.activityId, name: stampedEntry.name,
+                icon: stampedEntry.icon, color: stampedEntry.color, time: stampedEntry.time, timeEnd: stampedEntry.timeEnd,
+                note: stampedEntry.note, clientUuid: stampedEntry.clientUuid
             )
             OptimisticCache.createCalendarEntry(created, date: date, person: id)
             return created
@@ -565,7 +591,8 @@ extension APIClient {
 private struct HiddenExercisesResponse: Decodable { let ids: [String] }
 
 /// Body of `PUT /diary/entries` for manual day nutrition: the macro fields are
-/// always encoded (nil = null = clear), `id` only when the row is known.
+/// always encoded (nil = null = clear), `id` only when the row is known,
+/// `clientUuid` only when stamped for a new record (see `saveDiaryNutrition`).
 private struct DiaryNutritionEntryPatch: Encodable {
     var id: Int?
     var date: String
@@ -573,8 +600,9 @@ private struct DiaryNutritionEntryPatch: Encodable {
     var protein: Double?
     var fat: Double?
     var carbs: Double?
+    var clientUuid: String? = nil
 
-    private enum CodingKeys: String, CodingKey { case id, date, kcal, protein, fat, carbs }
+    private enum CodingKeys: String, CodingKey { case id, date, kcal, protein, fat, carbs, clientUuid }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -584,5 +612,6 @@ private struct DiaryNutritionEntryPatch: Encodable {
         try c.encode(protein, forKey: .protein)
         try c.encode(fat, forKey: .fat)
         try c.encode(carbs, forKey: .carbs)
+        try c.encodeIfPresent(clientUuid, forKey: .clientUuid)
     }
 }

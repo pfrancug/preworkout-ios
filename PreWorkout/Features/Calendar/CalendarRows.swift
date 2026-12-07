@@ -93,9 +93,14 @@ struct CalendarItemLabel: View {
                 .foregroundStyle(item.color)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.title)
-                    .font(.headline)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(verbatim: item.title)
+                        .font(.headline)
+                        .lineLimit(1)
+                    if item.hasSyncConflict {
+                        SyncConflictBadge()
+                    }
+                }
                 if let text = item.timeText {
                     Text(verbatim: text)
                         .font(.caption)

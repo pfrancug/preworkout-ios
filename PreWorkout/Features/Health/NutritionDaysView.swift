@@ -19,6 +19,8 @@ struct NutritionDaysView: View {
         let date: String
         let app: NutritionValues?
         let health: NutritionValues?
+        /// Any diary row of the day carries the server sync-conflict flag.
+        let syncConflict: Bool
         var id: String { date }
 
         var conflict: Bool {
@@ -108,6 +110,9 @@ struct NutritionDaysView: View {
                 Text(verbatim: DayString.short(item.date))
                     .font(.headline)
                 Spacer()
+                if item.syncConflict {
+                    SyncConflictBadge()
+                }
                 if item.conflict && priority == .keepBoth {
                     HealthConflictIcon()
                 }
@@ -152,10 +157,14 @@ struct NutritionDaysView: View {
         return Set(byDay.keys).union(health.keys)
             .sorted(by: >)
             .compactMap { day in
-                let app = byDay[day].flatMap(NutritionValues.diary)
+                let dayRows = byDay[day] ?? []
+                let app = NutritionValues.diary(dayRows)
                 let fromHealth = health[day]
                 guard app != nil || fromHealth != nil else { return nil }
-                return DayItem(date: day, app: app, health: fromHealth)
+                return DayItem(
+                    date: day, app: app, health: fromHealth,
+                    syncConflict: dayRows.contains(where: \.hasSyncConflict)
+                )
             }
     }
 
@@ -248,7 +257,9 @@ struct NutritionDaysView: View {
                 id: row.id, date: row.date, weight: row.weight, source: row.source,
                 healthWeight: row.healthWeight,
                 kcal: newValues.kcal, protein: newValues.protein,
-                fat: newValues.fat, carbs: newValues.carbs
+                fat: newValues.fat, carbs: newValues.carbs,
+                clientUuid: row.clientUuid, contentHash: row.contentHash,
+                syncConflictAt: row.syncConflictAt
             )
         }
         for id in otherIds {
@@ -258,7 +269,9 @@ struct NutritionDaysView: View {
         }
         if let targetId, let index = rows.firstIndex(where: { $0.id == targetId }) {
             rows[index] = withMacros(rows[index], values)
-        } else if let index = rows.firstIndex(where: { String($0.date.prefix(10)) == day }) {
+        } else if let index = rows.lastIndex(where: { String($0.date.prefix(10)) == day }) {
+            // No server id yet: patch the latest placeholder row of the day
+            // (the server's by-date target), leaving earlier rows untouched.
             rows[index] = withMacros(rows[index], values)
         } else {
             rows.append(DiaryRow(

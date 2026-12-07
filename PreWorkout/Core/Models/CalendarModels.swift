@@ -4,6 +4,8 @@ import SwiftUI
 // Shapes mirror `ICalendarEntry` / `ICalendarNotes` in the web app's `shared/types.ts`.
 
 /// A calendar activity (a category such as "Run", or a custom one) on a day.
+/// The sync fields are additive server fields, omitted by older servers and
+/// decoded tolerantly as nil (synthesized `Codable` for optionals).
 struct CalendarEntry: Codable, Identifiable, Hashable {
     let id: String
     /// "activity" (category) or "custom"
@@ -16,12 +18,21 @@ struct CalendarEntry: Codable, Identifiable, Hashable {
     var time: String?
     var timeEnd: String?
     var note: String?
+    var clientUuid: String? = nil
+    var contentHash: String? = nil
+    var syncConflictAt: String? = nil
+
+    /// The server kept a divergent twin of this record (display state only).
+    var hasSyncConflict: Bool { SyncConflict.hasConflict(syncConflictAt) }
 }
 
 /// `GET /calendar/entries`: date (YYYY-MM-DD) -> entry id -> entry.
 typealias CalendarEntries = [String: [String: CalendarEntry]]
 
 /// Body of `POST /calendar/entries` (`entry` part); nil keys are omitted.
+/// `clientUuid` is stamped by the endpoint layer with the same stable id as
+/// the optimistic placeholder, so a replayed create deduplicates server-side
+/// by client UUID + content hash instead of duplicating the entry.
 struct CalendarEntryInput: Encodable {
     var type: String
     var activityId: String?
@@ -31,6 +42,7 @@ struct CalendarEntryInput: Encodable {
     var time: String?
     var timeEnd: String?
     var note: String?
+    var clientUuid: String? = nil
 }
 
 /// Body of `PATCH /calendar/entries/:id`; time and timeEnd are sent as null to clear them.
@@ -63,6 +75,10 @@ struct CalendarItem: Identifiable, Hashable {
     let entry: CalendarEntry?
     /// A workout imported from Apple Health (recorded by another app).
     var healthWorkout: HealthWorkout? = nil
+    /// Server sync-conflict flag of the underlying entry, when present.
+    var syncConflictAt: String? = nil
+
+    var hasSyncConflict: Bool { SyncConflict.hasConflict(syncConflictAt) }
 
     var color: Color { ActivityStyle.color(colorId) }
 

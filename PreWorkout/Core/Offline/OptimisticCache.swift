@@ -27,14 +27,28 @@ enum OptimisticCache {
 
     static func diary(_ patch: DiaryWeightPatch, person: String) {
         var rows = (read("diary", person: person) as? [Object]) ?? []
-        let index = rows.firstIndex { row in
-            if let id = patch.id, id > 0, (row["id"] as? Int) == id { return true }
-            return (row["date"] as? String)?.hasPrefix(patch.date) == true
+        // Match the same logical record the server would merge into, never
+        // just the first row of the day: a divergent twin of the same day
+        // must survive an optimistic patch of the other record.
+        let index: Int?
+        if let id = patch.id, id > 0 {
+            index = rows.firstIndex { ($0["id"] as? Int) == id }
+        } else if let uuid = SyncConflict.normalizedClientUuid(patch.clientUuid) {
+            index = rows.firstIndex {
+                SyncConflict.normalizedClientUuid($0["clientUuid"] as? String) == uuid
+            }
+        } else {
+            // Legacy by-date patch (no id/UUID): the server merges into the
+            // latest row of the day, so patch that one and keep earlier rows.
+            index = rows.lastIndex { ($0["date"] as? String)?.hasPrefix(patch.date) == true }
         }
         var row: Object = index.map { rows[$0] } ?? ["id": 0, "date": patch.date]
         if patch.includeWeight { row["weight"] = patch.weight ?? NSNull() }
         if let source = patch.source { row["source"] = source.rawValue }
         if patch.includeHealthWeight { row["healthWeight"] = patch.healthWeight ?? NSNull() }
+        if let uuid = SyncConflict.normalizedClientUuid(patch.clientUuid) {
+            row["clientUuid"] = uuid
+        }
         if let index { rows[index] = row } else { rows.append(row) }
         write(rows, name: "diary", person: person)
     }
@@ -127,6 +141,7 @@ enum OptimisticCache {
             "time": entry.time ?? NSNull(),
             "timeEnd": entry.timeEnd ?? NSNull(),
             "note": entry.note ?? NSNull(),
+            "clientUuid": entry.clientUuid ?? entry.id,
         ]
         byId[entry.id] = object
         days[date] = byId

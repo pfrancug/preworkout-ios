@@ -258,3 +258,13 @@ struct Tag: View {
             .foregroundStyle(color)
     }
 }
+
+/// Marker for a record the server kept alongside a divergent twin
+/// (`syncConflictAt` set). Display only in this slice — no resolution
+/// action yet — so the badge explains the state and nothing is disabled.
+struct SyncConflictBadge: View {
+    var body: some View {
+        Tag("Sync conflict", color: LV.gold)
+            .accessibilityLabel(Text("Sync conflict"))
+    }
+}

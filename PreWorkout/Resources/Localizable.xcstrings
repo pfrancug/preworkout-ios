@@ -8348,6 +8348,22 @@
         }
       }
     },
+    "Sync conflict": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync conflict"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konflikt synchronizacji"
+          }
+        }
+      }
+    },
     "Sync now": {
       "localizations": {
         "en": {

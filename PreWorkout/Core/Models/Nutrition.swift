@@ -79,9 +79,13 @@ struct DiaryWeightPatch: Encodable {
     var healthWeight: Double?
     var includeWeight: Bool = true
     var includeHealthWeight: Bool = false
+    /// Stable sync identity of a new record, stamped by the endpoint layer
+    /// before the body is queued/sent, so an outbox replay carries the same
+    /// UUID and the server can deduplicate (or flag a divergent twin).
+    var clientUuid: String? = nil
 
     private enum CodingKeys: String, CodingKey {
-        case id, date, weight, source, healthWeight
+        case id, date, weight, source, healthWeight, clientUuid
     }
 
     func encode(to encoder: Encoder) throws {
@@ -95,10 +99,13 @@ struct DiaryWeightPatch: Encodable {
         if includeHealthWeight {
             try c.encode(healthWeight, forKey: .healthWeight)
         }
+        try c.encodeIfPresent(clientUuid, forKey: .clientUuid)
     }
 }
 
 /// Diary row (only the fields the app reads). `id` is 0 when an older cache omitted it.
+/// The sync fields (`clientUuid`, `contentHash`, `syncConflictAt`) are additive
+/// server fields: absent on older servers/caches and decoded tolerantly as nil.
 struct DiaryRow: Decodable, Identifiable, Hashable {
     var id: Int
     var date: String
@@ -109,6 +116,12 @@ struct DiaryRow: Decodable, Identifiable, Hashable {
     var protein: Double?
     var fat: Double?
     var carbs: Double?
+    var clientUuid: String?
+    var contentHash: String?
+    var syncConflictAt: String?
+
+    /// The server kept a divergent twin of this record (display state only).
+    var hasSyncConflict: Bool { SyncConflict.hasConflict(syncConflictAt) }
 
     /// Any logged intake for the day.
     var hasNutrition: Bool { kcal != nil || protein != nil || fat != nil || carbs != nil }
@@ -140,6 +153,7 @@ struct DiaryRow: Decodable, Identifiable, Hashable {
 
     private enum CodingKeys: String, CodingKey {
         case id, date, weight, source, healthWeight, kcal, protein, fat, carbs
+        case clientUuid, contentHash, syncConflictAt
     }
 
     init(
@@ -151,12 +165,18 @@ struct DiaryRow: Decodable, Identifiable, Hashable {
         kcal: Double? = nil,
         protein: Double? = nil,
         fat: Double? = nil,
-        carbs: Double? = nil
+        carbs: Double? = nil,
+        clientUuid: String? = nil,
+        contentHash: String? = nil,
+        syncConflictAt: String? = nil
     ) {
         self.kcal = kcal
         self.protein = protein
         self.fat = fat
         self.carbs = carbs
+        self.clientUuid = clientUuid
+        self.contentHash = contentHash
+        self.syncConflictAt = syncConflictAt
         self.id = id
         self.date = date
         self.weight = weight
@@ -175,5 +195,8 @@ struct DiaryRow: Decodable, Identifiable, Hashable {
         protein = c.lenientDouble(.protein, Limits.goalMacroGrams)
         fat = c.lenientDouble(.fat, Limits.goalMacroGrams)
         carbs = c.lenientDouble(.carbs, Limits.goalMacroGrams)
+        clientUuid = try? c.decodeIfPresent(String.self, forKey: .clientUuid)
+        contentHash = try? c.decodeIfPresent(String.self, forKey: .contentHash)
+        syncConflictAt = try? c.decodeIfPresent(String.self, forKey: .syncConflictAt)
     }
 }
