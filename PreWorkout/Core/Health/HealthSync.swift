@@ -317,7 +317,7 @@ final class HealthSync {
         case noReadableSamples
 
         var errorDescription: String? {
-            String(localized: "Brak dostępnych danych kroków z Apple Health.")
+            String(localized: "No available step data from Apple Health.")
         }
     }
 
