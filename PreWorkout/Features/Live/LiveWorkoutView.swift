@@ -24,7 +24,6 @@ struct LiveWorkoutView: View {
     @State private var hideAmbient = false
     @ScaledMetric(relativeTo: .largeTitle) private var heroNumberSize: CGFloat = 132
     @ScaledMetric(relativeTo: .largeTitle) private var restTimerSize: CGFloat = 84
-    @ScaledMetric(relativeTo: .largeTitle) private var pausedTimerSize: CGFloat = 72
     @ScaledMetric(relativeTo: .largeTitle) private var doneIconSize: CGFloat = 48
     @ScaledMetric(relativeTo: .largeTitle) private var skippedIconSize: CGFloat = 44
     @ScaledMetric(relativeTo: .largeTitle) private var orbCheckSize: CGFloat = 42
@@ -42,8 +41,6 @@ struct LiveWorkoutView: View {
             }
         }
     }
-
-    private enum Stage: String { case empty, active, rest, complete }
 
     var body: some View {
         NavigationStack {
@@ -121,26 +118,9 @@ struct LiveWorkoutView: View {
 
     // MARK: Layout
 
-    private func stage(_ session: LiveSession) -> Stage {
-        guard let e = session.currentExercise else { return .empty }
-        if session.rest != nil { return .rest }
-        let closed = e.status == .done || e.status == .skipped
-        if closed || (e.plannedSets > 0 && e.item.sets.count >= e.plannedSets) { return .complete }
-        return .active
-    }
-
-    private func mood(_ session: LiveSession, _ stage: Stage) -> LiveMood {
-        if session.isPaused { return .paused }
-        switch stage {
-        case .rest: return .rest
-        case .complete: return .done
-        default: return .active
-        }
-    }
-
     private func screen(_ session: LiveSession, now: Double) -> some View {
-        let st = stage(session)
-        let md = mood(session, st)
+        let st = LiveWorkoutLogic.stage(session)
+        let md = LiveWorkoutLogic.mood(session, st)
         let key = "\(st.rawValue)-\(session.currentExercise?.id ?? "")-\(session.rest?.startedAt ?? 0)"
         return ZStack {
             LiveAmbient(mood: md, lightsOff: hideAmbient)
@@ -148,7 +128,7 @@ struct LiveWorkoutView: View {
                 header(session, now: now, mood: md)
                 Group {
                     switch st {
-                    case .empty: emptyStage.browsable(browseGesture(session))
+                    case .empty: LiveEmptyStage().browsable(browseGesture(session))
                     case .active:
                         if session.currentExercise?.item.isSession == true {
                             sessionStage(session, now: now).browsable(browseGesture(session))
@@ -168,7 +148,12 @@ struct LiveWorkoutView: View {
                     removal: .opacity
                 ))
                 if session.exercises.count > 1 {
-                    exerciseNav(session)
+                    LiveExerciseNav(
+                        current: session.current,
+                        total: session.exercises.count,
+                        onPrevious: { goToExercise(session, offset: -1) },
+                        onNext: { goToExercise(session, offset: 1) }
+                    )
                         .padding(.horizontal, 20)
                         .padding(.top, 8)
                 }
@@ -177,7 +162,23 @@ struct LiveWorkoutView: View {
                     .padding(.bottom, 12)
             }
             .animation(LV.spring, value: key)
-            if session.isPaused { pausedOverlay(session, now: now) }
+            if session.isPaused {
+                LivePausedOverlay(
+                    elapsedText: Clock.elapsed(session.elapsedMs(now)),
+                    onResume: {
+                        live.tap()
+                        live.update { s, t in s.resume(t) }
+                    },
+                    onFinish: {
+                        live.tap()
+                        requestFinish()
+                    },
+                    onDiscard: {
+                        live.tap()
+                        confirmDiscard = true
+                    }
+                )
+            }
         }
         .foregroundStyle(LV.text)
     }
@@ -203,34 +204,6 @@ struct LiveWorkoutView: View {
         forward = offset > 0
         live.tap()
         live.update { s, _ in s.goTo(target) }
-    }
-
-    /// Visible previous/next exercise buttons just above the dock, in the
-    /// thumb zone: the swipe above stays, but browsing no longer depends on
-    /// discovering it. Same LV pills and 44 pt hit height as the rest stage.
-    private func exerciseNav(_ session: LiveSession) -> some View {
-        let isFirst = session.current <= 0
-        let isLast = session.current >= session.exercises.count - 1
-        return HStack(spacing: 12) {
-            LVPill(action: { goToExercise(session, offset: -1) }) {
-                Image(systemName: "chevron.left")
-                Text("Poprzednie")
-            }
-            .opacity(isFirst ? 0.35 : 1)
-            .disabled(isFirst)
-            Spacer(minLength: 8)
-            Text("Ćwiczenie \(session.current + 1) z \(session.exercises.count)")
-                .lvCaps()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Spacer(minLength: 8)
-            LVPill(action: { goToExercise(session, offset: 1) }) {
-                Text("Następne ćwiczenie")
-                Image(systemName: "chevron.right")
-            }
-            .opacity(isLast ? 0.35 : 1)
-            .disabled(isLast)
-        }
     }
 
     // MARK: Header: add · clock (tap = pause) · menu, then exercise progress
@@ -289,7 +262,7 @@ struct LiveWorkoutView: View {
                     get: { e.restSeconds },
                     set: { v in live.update { s, _ in if s.exercises.indices.contains(index) { s.exercises[index].restSeconds = v } } }
                 )) {
-                    ForEach(Self.restChoices(including: e.restSeconds), id: \.self) { sec in
+                    ForEach(LiveWorkoutLogic.restChoices(including: e.restSeconds), id: \.self) { sec in
                         Text(verbatim: Clock.text(Double(sec))).tag(sec)
                     }
                 } label: {
@@ -299,7 +272,7 @@ struct LiveWorkoutView: View {
             }
             Menu {
                 Picker(selection: $store.defaultRest) {
-                    ForEach(Self.restChoices(including: store.defaultRest).filter { $0 > 0 }, id: \.self) { sec in
+                    ForEach(LiveWorkoutLogic.restChoices(including: store.defaultRest).filter { $0 > 0 }, id: \.self) { sec in
                         Text(verbatim: Clock.text(Double(sec))).tag(sec)
                     }
                 } label: {
@@ -336,37 +309,6 @@ struct LiveWorkoutView: View {
         .accessibilityLabel(Text("Menu treningu"))
     }
 
-    private static func restChoices(including current: Int) -> [Int] {
-        Array(Set([0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300, current])).sorted()
-    }
-
-    // MARK: Exercise title
-
-    private func title(_ session: LiveSession, _ e: LiveExercise, index: Int) -> some View {
-        let n = index + 1
-        let total = session.exercises.count
-        return VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Text("Ćwiczenie \(n) z \(total)").lvCaps()
-                if let g = e.item.groupId, let label = session.groupLabels[g] {
-                    LVBadge(text: Text("Superseria \(label)"), colors: [LV.violet, LV.flame])
-                }
-                if e.item.sequence.count > 1 {
-                    LVBadge(text: Text("Combo"), colors: [LV.ice, LV.violet])
-                }
-            }
-            Text(verbatim: live.name(of: e))
-                .font(.system(e.item.sequence.count > 1 ? .title2 : .title, weight: .semibold))
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .minimumScaleFactor(0.7)
-            if let variant = e.item.variant, !variant.isEmpty {
-                Text(verbatim: variant).font(.system(.subheadline)).foregroundStyle(LV.muted)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
     // MARK: Active: NOW set N, hero, DONE strip
 
     private func measurement(_ e: LiveExercise) -> String {
@@ -374,15 +316,7 @@ struct LiveWorkoutView: View {
     }
 
     private func timerField(_ e: LiveExercise) -> LiveSession.TimerField? {
-        switch measurement(e) {
-        case "hold": return .hold
-        case "distance_time": return .duration
-        default: return nil
-        }
-    }
-
-    private func holdTarget(_ e: LiveExercise) -> Double? {
-        e.target?["targetHoldMax"] ?? e.target?["targetHoldMin"] ?? e.pending.holdSeconds
+        LiveWorkoutLogic.timerField(measurement: measurement(e))
     }
 
     private func pendingBinding(_ index: Int) -> Binding<WorkoutSet> {
@@ -401,7 +335,14 @@ struct LiveWorkoutView: View {
         let setNumber = done + 1
         VStack(spacing: 0) {
             VStack(spacing: 0) {
-                title(session, e, index: index)
+                LiveExerciseTitle(
+                    name: live.name(of: e),
+                    index: index,
+                    total: session.exercises.count,
+                    groupLabel: e.item.groupId.flatMap { session.groupLabels[$0] },
+                    isCombo: e.item.sequence.count > 1,
+                    variant: e.item.variant
+                )
                 Spacer(minLength: 16)
                 VStack(spacing: 18) {
                     // NOW: the set you are about to do. Never shows a logged set.
@@ -426,7 +367,9 @@ struct LiveWorkoutView: View {
                 Spacer(minLength: 16)
             }
             .browsable(browseGesture(session))
-            doneStrip(e, index: index, planned: planned, mood: mood)
+            LiveDoneStrip(exercise: e, planned: planned, mood: mood) { setIndex in
+                sheet = .log(.edit, index: index, setIndex: setIndex)
+            }
         }
         }
     }
@@ -444,7 +387,7 @@ struct LiveWorkoutView: View {
                 measurement: measurement(e),
                 now: now,
                 pending: pending,
-                timedJustFinished: timedKey == stopKey(e)
+                timedJustFinished: timedKey == LiveWorkoutLogic.stopKey(e)
             )
         } else {
             let primary = SetField.primary(measurement(e))
@@ -562,46 +505,7 @@ struct LiveWorkoutView: View {
         }
     }
 
-    /// DONE: logged sets of this exercise as lime-checked chips (tap = fix).
-    private func doneStrip(_ e: LiveExercise, index: Int, planned: Int, mood: LiveMood) -> some View {
-        VStack(spacing: 10) {
-            LVDots(done: e.item.sets.count, total: planned, mood: mood)
-            if e.item.sets.isEmpty {
-                Text("Jeszcze nic nie zrobione").font(.system(.footnote)).foregroundStyle(LV.faint)
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Zrobione").lvCaps(LV.lime.opacity(0.85))
-                    ScrollViewReader { proxy in
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(Array(e.item.sets.enumerated()), id: \.offset) { setIndex, set in
-                                    DoneChip(number: setIndex + 1, text: LiveFormat.set(set), warmup: set.isWarmup) {
-                                        sheet = .log(.edit, index: index, setIndex: setIndex)
-                                    }
-                                    .id(setIndex)
-                                }
-                            }
-                        }
-                        .onAppear { proxy.scrollTo(e.item.sets.count - 1, anchor: .trailing) }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .padding(.bottom, 6)
-    }
-
     // MARK: Rest: DONE chip on top, countdown ring, then what's NEXT
-
-    private func upNext(_ session: LiveSession) -> (LiveExercise, Int)? {
-        if let e = session.currentExercise, e.isOpen, e.item.sets.count < max(e.plannedSets, 1) {
-            return (e, e.item.sets.count + 1)
-        }
-        if let i = session.nextOpenIndex(after: session.current) {
-            return (session.exercises[i], session.exercises[i].item.sets.count + 1)
-        }
-        return nil
-    }
 
     private func restStage(_ session: LiveSession, now: Double) -> some View {
         let rest = session.rest ?? LiveRest(startedAt: now, durationSec: 0, itemId: "", setIndex: 0)
@@ -668,7 +572,7 @@ struct LiveWorkoutView: View {
                 }
             }
             Spacer(minLength: 12)
-            if let next = upNext(session) {
+            if let next = LiveWorkoutLogic.upNext(session) {
                 let (e, setNo) = next
                 NextCard(
                     caption: Text("Następnie"),
@@ -799,7 +703,7 @@ struct LiveWorkoutView: View {
                 .padding(.top, 22)
             }
             Spacer()
-            if !allDone, let upcoming = upNext(session) {
+            if !allDone, let upcoming = LiveWorkoutLogic.upNext(session) {
                 let next = upcoming.0
                 NextCard(
                     caption: Text("Następnie"),
@@ -813,41 +717,23 @@ struct LiveWorkoutView: View {
         }
     }
 
-    private var emptyStage: some View {
-        VStack(spacing: 10) {
-            Spacer()
-            Text("Trening bez planu").lvCaps()
-            Text("Dodaj pierwsze ćwiczenie")
-                .font(.system(.title, weight: .semibold))
-                .multilineTextAlignment(.center)
-            Text("Dodawaj ćwiczenia na bieżąco: wyszukiwarka wybacza literówki.")
-                .font(.system(.subheadline))
-                .foregroundStyle(LV.muted)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 290)
-            Spacer()
-        }
-    }
-
     // MARK: Dock: side · ORB · side
 
-    private func stopKey(_ e: LiveExercise) -> String { "\(e.id)-\(e.item.sets.count)" }
-
     @ViewBuilder
-    private func dock(_ session: LiveSession, stage: Stage, now: Double, mood: LiveMood) -> some View {
+    private func dock(_ session: LiveSession, stage: LiveWorkoutLogic.Stage, now: Double, mood: LiveMood) -> some View {
         switch stage {
         case .empty:
-            orbColumn(mood: mood, label: Text("Dodaj ćwiczenie"), a11y: "Dodaj ćwiczenie", icon: "plus") { openAdd() }
+            OrbColumn(mood: mood, label: Text("Dodaj ćwiczenie"), a11y: "Dodaj ćwiczenie", icon: "plus") { openAdd() }
         case .rest:
             let over = (session.rest?.remaining(now) ?? 0) <= 0
-            orbColumn(mood: mood, label: over ? Text("Start") : Text("Pomiń przerwę"), a11y: "Pomiń przerwę", icon: "arrow.right") {
+            OrbColumn(mood: mood, label: over ? Text("Start") : Text("Pomiń przerwę"), a11y: "Pomiń przerwę", icon: "arrow.right") {
                 live.tap()
                 live.update { s, t in s.closeRest(t) }
             }
         case .complete:
             let index = session.current
             let allDone = session.nextOpenIndex(after: index) == nil
-            orbColumn(mood: mood, label: allDone ? Text("Zakończ trening") : Text("Następne ćwiczenie"),
+            OrbColumn(mood: mood, label: allDone ? Text("Zakończ trening") : Text("Następne ćwiczenie"),
                       a11y: allDone ? "Zakończ trening" : "Następne ćwiczenie",
                       icon: allDone ? "flag.checkered" : "arrow.right") {
                 live.tap()
@@ -915,7 +801,7 @@ struct LiveWorkoutView: View {
         let field = timerField(e)
         let running = session.setTimer(ownedBy: e.item.id) != nil
         let mode = field != nil ? live.timerMode(for: e.item.exerciseId) : nil
-        let needsStart = field != nil && !running && timedKey != stopKey(e) && mode != .manual
+        let needsStart = field != nil && !running && timedKey != LiveWorkoutLogic.stopKey(e) && mode != .manual
         let setNumber = e.item.sets.count + 1
         VStack(spacing: 6) {
             HStack(alignment: .center, spacing: 22) {
@@ -979,64 +865,6 @@ struct LiveWorkoutView: View {
             .frame(height: 28)
         }
         }
-    }
-
-    private func orbColumn(mood: LiveMood, label: Text, a11y: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
-        VStack(spacing: 8) {
-            LVOrb(mood: mood, label: a11y, action: action) {
-                Image(systemName: icon).font(.system(size: orbIconSize, weight: .bold))
-            }
-            label.font(.system(.subheadline, weight: .bold))
-        }
-        .padding(.bottom, 34)
-    }
-
-    private func pausedOverlay(_ session: LiveSession, now: Double) -> some View {
-        VStack(spacing: 22) {
-            Text("Pauza").lvCaps()
-            Text(verbatim: Clock.elapsed(session.elapsedMs(now)))
-                .font(.system(size: pausedTimerSize, weight: .heavy, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .padding(.horizontal, 24)
-            Text("Pauza: zegar treningu i przerwa są zatrzymane.")
-                .font(.system(.subheadline)).foregroundStyle(LV.muted)
-                .multilineTextAlignment(.center).frame(maxWidth: 260)
-            LVOrb(mood: .active, label: "Wznów") {
-                live.tap()
-                live.update { s, t in s.resume(t) }
-            } content: {
-                Image(systemName: "play.fill").font(.system(size: orbIconSize)).offset(x: 3)
-            }
-            VStack(spacing: 10) {
-                pausedAction("Zakończ trening", icon: "flag.checkered", color: LV.text) {
-                    live.tap()
-                    requestFinish()
-                }
-                pausedAction("Porzuć trening", icon: "trash", color: LV.danger) {
-                    live.tap()
-                    confirmDiscard = true
-                }
-            }
-            .frame(maxWidth: 280)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Material.ultraThinMaterial.opacity(0.9))
-        .background(Color.black.opacity(0.55))
-        .transition(.opacity)
-    }
-
-    private func pausedAction(_ title: LocalizedStringKey, icon: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.system(.callout, weight: .semibold))
-                .foregroundStyle(color)
-                .frame(maxWidth: .infinity)
-                .frame(height: 48)
-                .lvGlass(Capsule())
-        }
-        .buttonStyle(LVPress(scale: 0.97))
     }
 
     // MARK: Actions
@@ -1103,7 +931,7 @@ struct LiveWorkoutView: View {
             live.setCountdownTarget(target, for: e.item.exerciseId)
             live.update { s, t in s.startSetTimer(t, target: target, countsDown: true) }
         } else {
-            live.update { s, t in s.startSetTimer(t, target: field == .hold ? holdTarget(e) : nil, countsDown: false) }
+            live.update { s, t in s.startSetTimer(t, target: field == .hold ? LiveWorkoutLogic.holdTarget(e) : nil, countsDown: false) }
         }
     }
 
@@ -1214,80 +1042,4 @@ struct LiveWorkoutView: View {
         let clean = live.session?.incomplete.isEmpty ?? true
         afterSheet { if clean { finishing = true } else { confirmUnfinished = true } }
     }
-}
-
-/// Lime check + "1 · 8 × +10 kg": a set that is done.
-private struct DoneChip: View {
-    let number: Int
-    let text: String
-    let warmup: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: "checkmark")
-                    .font(.system(.caption2, weight: .heavy))
-                    .foregroundStyle(.black)
-                    .frame(width: 20, height: 20)
-                    .background(warmup ? LV.gold : LV.lime, in: Circle())
-                Text(verbatim: "\(number)").font(.system(.footnote, weight: .heavy)).foregroundStyle(LV.lime)
-                Text(verbatim: text).font(.system(.subheadline, weight: .medium)).foregroundStyle(LV.muted).monospacedDigit()
-            }
-            .padding(.leading, 6)
-            .padding(.trailing, 12)
-            .frame(height: 44)
-            .background(LV.lime.opacity(0.08), in: Capsule())
-            .overlay(Capsule().stroke(LV.lime.opacity(0.25), lineWidth: 1))
-        }
-        .buttonStyle(LVPress(scale: 0.94))
-        .accessibilityLabel(Text("Zrobiona seria \(number)"))
-    }
-}
-
-private struct SideButton: View {
-    let icon: String
-    let label: Text
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(.body, weight: .semibold))
-                    .frame(width: 56, height: 56)
-                    .lvGlass(Circle())
-                label.font(.system(.caption, weight: .medium)).foregroundStyle(LV.muted)
-            }
-        }
-        .buttonStyle(LVPress())
-        .foregroundStyle(LV.text)
-    }
-}
-
-private struct NextCard: View {
-    let caption: Text
-    let name: String
-    let detail: String
-
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                caption.lvCaps()
-                Text(verbatim: name).font(.system(.body, weight: .bold)).lineLimit(1)
-                if !detail.isEmpty {
-                    Text(verbatim: detail).font(.system(.subheadline)).foregroundStyle(LV.muted).lineLimit(1).monospacedDigit()
-                }
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").foregroundStyle(LV.faint)
-        }
-        .padding(16)
-        .lvGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.bottom, 8)
-    }
-}
-
-extension Array {
-    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
