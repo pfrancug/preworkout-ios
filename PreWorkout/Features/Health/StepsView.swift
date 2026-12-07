@@ -164,7 +164,7 @@ struct StepsView: View {
                     x: .value(String(localized: "Czas"), bar.date, unit: mode == .day ? .hour : .day),
                     y: .value(String(localized: "Kroki"), bar.steps)
                 )
-                .foregroundStyle(Color.orange.gradient)
+                .foregroundStyle(LV.ember.gradient)
                 .cornerRadius(2)
             }
             if let mean, mean > 0 {

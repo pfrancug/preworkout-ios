@@ -610,7 +610,7 @@ struct TodayView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 58)
                 .background(
-                    LinearGradient(colors: [LV.ember, LV.flame], startPoint: .leading, endPoint: .trailing),
+                    LiveMood.active.cta,
                     in: Capsule()
                 )
                 .shadow(color: LV.ember.opacity(0.35), radius: 16, y: 6)

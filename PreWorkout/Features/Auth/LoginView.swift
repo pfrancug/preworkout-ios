@@ -66,11 +66,11 @@ struct LoginView: View {
         VStack(spacing: 16) {
             ZStack {
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(Color(red: 0.72, green: 0.93, blue: 0.22).opacity(0.16))
+                    .fill(LV.ember.opacity(0.16))
                     .frame(width: 96, height: 96)
                 Image(systemName: "dumbbell.fill")
                     .font(.system(size: 40, weight: .bold))
-                    .foregroundStyle(Color(red: 0.72, green: 0.93, blue: 0.22))
+                    .foregroundStyle(LV.ember)
             }
             Text("PreWorkout")
                 .font(.system(size: 36, weight: .heavy, design: .rounded))
@@ -94,7 +94,7 @@ struct LoginView: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon)
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Color(red: 0.72, green: 0.93, blue: 0.22))
+                .foregroundStyle(LV.ember)
                 .frame(width: 36, height: 36)
                 .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {

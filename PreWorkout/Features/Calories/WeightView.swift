@@ -246,7 +246,7 @@ struct WeightView: View {
                                 yEnd: .value(String(localized: "Waga"), bucket.high)
                             )
                             .interpolationMethod(.monotone)
-                            .foregroundStyle(Color.accentColor.opacity(0.15))
+                            .foregroundStyle(LV.ember.opacity(0.15))
                         }
                     }
                     if data.count >= 2 {
@@ -257,7 +257,7 @@ struct WeightView: View {
                             )
                             .interpolationMethod(.monotone)
                             .lineStyle(StrokeStyle(lineWidth: 2))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(LV.ember)
                         }
                     }
                     if showPoints {
@@ -273,8 +273,8 @@ struct WeightView: View {
                     }
                 }
                 .chartForegroundStyleScale([
-                    String(localized: "Aplikacja"): Color.accentColor,
-                    String(localized: "Health"): Color.cyan,
+                    String(localized: "Aplikacja"): LV.ember,
+                    String(localized: "Health"): LV.ice,
                 ])
                 .chartYScale(domain: yDomain(for: data))
                 .chartXScale(domain: xDomain)
@@ -549,13 +549,15 @@ private struct WeightEntryRow: View {
 private struct WeightSourceBadge: View {
     let source: DiaryWeightSource
 
+    private var color: Color { source == .app ? LV.ember : LV.ice }
+
     var body: some View {
         Text(source == .app ? String(localized: "Aplikacja") : String(localized: "Health"))
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background((source == .app ? Color.accentColor : Color.cyan).opacity(0.15))
-            .foregroundStyle(source == .app ? Color.accentColor : Color.cyan)
+            .background(color.opacity(0.15))
+            .foregroundStyle(color)
             .clipShape(Capsule())
             .accessibilityHidden(true)
     }
