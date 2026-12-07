@@ -21,12 +21,32 @@
         }
       }
     },
+    "%@ kg": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kg"
+          }
+        }
+      }
+    },
     "%@ powt. w serii": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ reps per set"
+          }
+        }
+      }
+    },
+    "%@ s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ s"
           }
         }
       }
@@ -53,6 +73,78 @@
     },
     "%@–%@": {
       "shouldTranslate": false
+    },
+    "%@–%@ powt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@–%@ reps"
+          }
+        }
+      }
+    },
+    "%@–%@ s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@–%@ s"
+          }
+        }
+      }
+    },
+    "%lld dni": {
+      "localizations": {
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dzień"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dni"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dni"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dni"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld lat": {
       "localizations": {
@@ -240,6 +332,58 @@
         }
       }
     },
+    "%lld tygodni": {
+      "localizations": {
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tydzień"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tygodnie"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tygodni"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tygodni"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld week"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weeks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld ćw.": {
       "localizations": {
         "pl": {
@@ -328,6 +472,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Active"
+          }
+        }
+      }
+    },
+    "Aktywuj plan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activate plan"
           }
         }
       }
@@ -612,12 +766,32 @@
         }
       }
     },
+    "Brak dni w planie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No days in this plan"
+          }
+        }
+      }
+    },
     "Brak dostępnych danych kroków z Apple Health.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "No available step data from Apple Health."
+          }
+        }
+      }
+    },
+    "Brak planów": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No plans"
           }
         }
       }
@@ -742,6 +916,16 @@
         }
       }
     },
+    "Cel planu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan goal"
+          }
+        }
+      }
+    },
     "Cel ćwiczenia osiągnięty": {
       "localizations": {
         "en": {
@@ -768,16 +952,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Exercise target: hold"
-          }
-        }
-      }
-    },
-    "Cele": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Goals"
           }
         }
       }
@@ -972,12 +1146,32 @@
         }
       }
     },
+    "Dezaktywuj plan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deactivate plan"
+          }
+        }
+      }
+    },
     "Dla nowych ćwiczeń w tym treningu.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "For new exercises in this workout."
+          }
+        }
+      }
+    },
+    "Dni": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Days"
           }
         }
       }
@@ -1052,6 +1246,16 @@
         }
       }
     },
+    "Dodaj dzień": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add day"
+          }
+        }
+      }
+    },
     "Dodaj notatkę": {
       "localizations": {
         "en": {
@@ -1118,6 +1322,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add a weight or connect Health to import earlier measurements."
+          }
+        }
+      }
+    },
+    "Dodaj wpis": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add entry"
           }
         }
       }
@@ -1438,6 +1652,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edit weight"
+          }
+        }
+      }
+    },
+    "Edytuj wpis": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit entry"
           }
         }
       }
@@ -2412,6 +2636,16 @@
         }
       }
     },
+    "Nazwa dnia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day name"
+          }
+        }
+      }
+    },
     "Nazwa może mieć najwyżej 120 znaków.": {
       "localizations": {
         "en": {
@@ -2662,6 +2896,16 @@
         }
       }
     },
+    "Nowy plan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New plan"
+          }
+        }
+      }
+    },
     "Nowy trening": {
       "localizations": {
         "en": {
@@ -2711,6 +2955,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Waiting to sync: %lld"
+          }
+        }
+      }
+    },
+    "Od zera": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From scratch"
           }
         }
       }
@@ -2965,6 +3219,16 @@
         }
       }
     },
+    "Plany treningowe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Training plans"
+          }
+        }
+      }
+    },
     "Po czasie": {
       "localizations": {
         "en": {
@@ -3015,12 +3279,32 @@
         }
       }
     },
+    "Podaj co najmniej jedną wartość, aby zapisać.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter at least one value to save."
+          }
+        }
+      }
+    },
     "Podaj kalorie celu dziennego, aby zapisać.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Enter the daily goal calories to save."
+          }
+        }
+      }
+    },
+    "Podaj nazwę planu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a plan name."
           }
         }
       }
@@ -3670,6 +3954,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Warm-up"
+          }
+        }
+      }
+    },
+    "Rozpocznij z tego dnia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start from this day"
           }
         }
       }
@@ -4334,6 +4628,16 @@
         }
       }
     },
+    "Trwa inny trening na żywo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another live workout is in progress."
+          }
+        }
+      }
+    },
     "Trwale usuwa konto razem ze wszystkimi profilami, wpisami i własnymi ćwiczeniami.": {
       "localizations": {
         "en": {
@@ -4384,6 +4688,16 @@
         }
       }
     },
+    "Twoje plany": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your plans"
+          }
+        }
+      }
+    },
     "Twój czas": {
       "localizations": {
         "en": {
@@ -4410,6 +4724,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Week"
+          }
+        }
+      }
+    },
+    "Tydzień %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Week %lld"
           }
         }
       }
@@ -4584,6 +4908,16 @@
         }
       }
     },
+    "Usunąć ten plan?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this plan?"
+          }
+        }
+      }
+    },
     "Usunąć ten pomiar?": {
       "localizations": {
         "en": {
@@ -4610,6 +4944,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete this activity?"
+          }
+        }
+      }
+    },
+    "Usunąć wartości z tego dnia?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this day's values?"
           }
         }
       }
@@ -4654,6 +4998,16 @@
         }
       }
     },
+    "Usuń dzień": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete day"
+          }
+        }
+      }
+    },
     "Usuń konto": {
       "localizations": {
         "en": {
@@ -4684,6 +5038,16 @@
         }
       }
     },
+    "Usuń plan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete plan"
+          }
+        }
+      }
+    },
     "Usuń serię": {
       "localizations": {
         "en": {
@@ -4700,6 +5064,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete permanently"
+          }
+        }
+      }
+    },
+    "Usuń wartości": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete values"
           }
         }
       }
@@ -4770,6 +5144,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Maintain weight"
+          }
+        }
+      }
+    },
+    "Utwórz plan od zera albo z zapisanego treningu i zacznij trening z wybranego dnia.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a plan from scratch or from a saved workout and start a workout from a chosen day."
           }
         }
       }
@@ -5144,6 +5528,26 @@
         }
       }
     },
+    "Wybierz zapisany trening": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a saved workout"
+          }
+        }
+      }
+    },
+    "Wybierz zapisany trening.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a saved workout."
+          }
+        }
+      }
+    },
     "Wybierz ćwiczenie": {
       "localizations": {
         "en": {
@@ -5350,6 +5754,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Turn all on"
+          }
+        }
+      }
+    },
+    "Z treningu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From a workout"
           }
         }
       }
@@ -5850,8 +6264,28 @@
         }
       }
     },
+    "preworkout.live.write": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "preworkout.live.write"
+          }
+        }
+      }
+    },
     "preworkout.outbox.path": {
       "shouldTranslate": false
+    },
+    "preworkout.outbox.write": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "preworkout.outbox.write"
+          }
+        }
+      }
     },
     "przerwa %@": {
       "localizations": {
@@ -5969,6 +6403,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Exercise"
+          }
+        }
+      }
+    },
+    "Ćwiczenie %@ z %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exercise %@ of %lld"
           }
         }
       }

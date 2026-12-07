@@ -118,6 +118,7 @@ struct MainTabView: View {
             if ended { liveOpen = false }
         }
         .onChange(of: live.savedCount) { tab = .workouts }
+        .onChange(of: live.presentLiveCount) { liveOpen = true; tab = .today }
         .task {
             whatsNew.checkOnLaunch()
             live.exerciseName = { [exercises] id in exercises.name(id) }

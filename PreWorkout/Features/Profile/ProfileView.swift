@@ -5,7 +5,6 @@ struct ProfileView: View {
     @State private var whatsNew = WhatsNewStore.shared
     @Environment(AppState.self) private var appState
     @State private var state: LoadState<UserSettings> = .idle
-    @State private var goal: NutritionGoal?
 
     var body: some View {
         @Bindable var appState = appState
@@ -35,16 +34,6 @@ struct ProfileView: View {
                     } footer: {
                         Text("Treningi, profil i cel dotyczą wybranej osoby.")
                     }
-                }
-
-                Section {
-                    NavigationLink {
-                        CalculatorView()
-                    } label: {
-                        IconRow("Cel dzienny", icon: "target", value: goalSummary)
-                    }
-                } header: {
-                    Text("Cele")
                 }
 
                 if let account = appState.account {
@@ -104,13 +93,6 @@ struct ProfileView: View {
         }
     }
 
-    private var goalSummary: String {
-        guard let goal, goal.kcal != nil || goal.protein != nil || goal.fat != nil || goal.carbs != nil else {
-            return String(localized: "Brak celu")
-        }
-        return GoalFormat.summary(goal.kcal, goal.protein, goal.fat, goal.carbs)
-    }
-
     private func displayName(_ settings: UserSettings) -> String {
         let name = settings.displayName
         if !name.isEmpty { return name }
@@ -122,8 +104,6 @@ struct ProfileView: View {
         if state.value == nil, let cached: UserSettings = DiskCache.read("settings", person: person) {
             state = .loaded(cached)
         }
-        if goal == nil, let cached: NutritionGoal = DiskCache.read("goals", person: person) { goal = cached }
-        Task { goal = try? await APIClient.shared.goal(person: person) }
         do {
             state = .loaded(try await APIClient.shared.settings(person: person))
         } catch {

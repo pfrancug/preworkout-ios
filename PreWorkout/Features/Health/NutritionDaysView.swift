@@ -2,13 +2,15 @@ import SwiftUI
 
 /// Daily kcal and macros: the PreWorkout diary next to what other apps logged in
 /// Apple Health. With the "Keep both" priority a day with different values gets
-/// a conflict icon.
+/// a conflict icon. Tapping a day (or +) edits the PreWorkout values of the day;
+/// the sheet keeps a local draft until its explicit Save/Delete.
 struct NutritionDaysView: View {
     @Environment(AppState.self) private var appState
     @State private var rows: [DiaryRow] = []
     @State private var healthDays: [HealthDay] = []
     @State private var loaded = false
     @State private var loadError: String?
+    @State private var editor: NutritionEditor?
     @AppStorage(AppSettings.healthPriorityKey) private var priority: HealthPriority = .keepBoth
 
     private static let days = 60
@@ -49,7 +51,12 @@ struct NutritionDaysView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(items) { item in
-                        row(item)
+                        Button {
+                            editor = editor(for: item)
+                        } label: {
+                            row(item)
+                        }
+                        .foregroundStyle(.primary)
                     }
                 }
             } footer: {
@@ -59,6 +66,23 @@ struct NutritionDaysView: View {
         }
         .navigationTitle("Odżywianie")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Dodaj wpis", systemImage: "plus") {
+                    editor = NutritionEditor(
+                        date: Date(),
+                        kcal: nil, protein: nil, fat: nil, carbs: nil,
+                        isNewDay: true,
+                        allowsDateChange: true
+                    )
+                }
+            }
+        }
+        .sheet(item: $editor) { item in
+            NutritionEditorSheet(draft: item) { saved in
+                await save(saved)
+            }
+        }
         .task {
             if !loaded { await load() }
         }
@@ -166,6 +190,84 @@ struct NutritionDaysView: View {
         loadError = failure
         loaded = true
     }
+
+    private func editor(for item: DayItem) -> NutritionEditor {
+        NutritionEditor(
+            date: DayString.date(from: item.date) ?? Date(),
+            kcal: item.app?.kcal, protein: item.app?.protein,
+            fat: item.app?.fat, carbs: item.app?.carbs,
+            isNewDay: item.app == nil,
+            allowsDateChange: false
+        )
+    }
+
+    /// Explicit save/delete of one day's PreWorkout totals. A day can hold
+    /// several diary rows and the screen shows their sum, so the older
+    /// nutrition rows are cleared first and the totals land on the latest
+    /// row (the same target HealthSync writes its day patch to); with no row
+    /// the server merges/creates by date. Returns nil on success, else the
+    /// error to show in the sheet.
+    private func save(_ draft: NutritionEditor) async -> String? {
+        let person = appState.activePersonId
+        let day = DayString.string(from: draft.date)
+        let dayRows = rows.filter { String($0.date.prefix(10)) == day }
+        let targetId = dayRows.filter { $0.id > 0 }.max { $0.id < $1.id }?.id
+        let otherIds = dayRows
+            .filter { $0.hasNutrition && $0.id > 0 && $0.id != targetId }
+            .map(\.id)
+        let newValues = NutritionValues(
+            kcal: draft.kcal, protein: draft.protein, fat: draft.fat, carbs: draft.carbs
+        )
+        do {
+            for id in otherIds {
+                try await APIClient.shared.saveDiaryNutrition(
+                    id: id, date: day, kcal: nil, protein: nil, fat: nil, carbs: nil,
+                    person: person
+                )
+            }
+            try await APIClient.shared.saveDiaryNutrition(
+                id: targetId, date: day,
+                kcal: newValues.kcal, protein: newValues.protein,
+                fat: newValues.fat, carbs: newValues.carbs,
+                person: person
+            )
+        } catch {
+            return error.localizedDescription
+        }
+        await load()
+        applyLocalSave(day: day, targetId: targetId, otherIds: otherIds, values: newValues)
+        return nil
+    }
+
+    /// Shows the just-saved totals right away. A queued (offline) write is not
+    /// in the cached diary yet, so the reload above may have fallen back to
+    /// that cache; the next refresh (or the outbox flush) replaces this.
+    private func applyLocalSave(day: String, targetId: Int?, otherIds: [Int], values: NutritionValues) {
+        func withMacros(_ row: DiaryRow, _ newValues: NutritionValues) -> DiaryRow {
+            DiaryRow(
+                id: row.id, date: row.date, weight: row.weight, source: row.source,
+                healthWeight: row.healthWeight,
+                kcal: newValues.kcal, protein: newValues.protein,
+                fat: newValues.fat, carbs: newValues.carbs
+            )
+        }
+        for id in otherIds {
+            if let index = rows.firstIndex(where: { $0.id == id }) {
+                rows[index] = withMacros(rows[index], NutritionValues())
+            }
+        }
+        if let targetId, let index = rows.firstIndex(where: { $0.id == targetId }) {
+            rows[index] = withMacros(rows[index], values)
+        } else if let index = rows.firstIndex(where: { String($0.date.prefix(10)) == day }) {
+            rows[index] = withMacros(rows[index], values)
+        } else {
+            rows.append(DiaryRow(
+                id: 0, date: day, weight: nil, source: .app, healthWeight: nil,
+                kcal: values.kcal, protein: values.protein,
+                fat: values.fat, carbs: values.carbs
+            ))
+        }
+    }
 }
 
 /// Orange warning shown on a day where PreWorkout and Health disagree.
@@ -186,5 +288,152 @@ enum NutritionText {
         if let carbs = values.carbs { parts.append(String(localized: "W \(carbs.short(0))")) }
         if let fat = values.fat { parts.append(String(localized: "T \(fat.short(0))")) }
         return parts.isEmpty ? "–" : parts.joined(separator: " · ")
+    }
+}
+
+/// Local draft of one day's PreWorkout totals; nothing is sent until the
+/// sheet's explicit Save (or Delete values) submits it.
+private struct NutritionEditor: Identifiable {
+    let id = UUID()
+    var date: Date
+    var kcal: Double?
+    var protein: Double?
+    var fat: Double?
+    var carbs: Double?
+    /// No PreWorkout values for the day yet (title "Add entry").
+    var isNewDay: Bool
+    /// Only a brand-new entry may pick its day; an opened day keeps its date
+    /// (moving the date would also move the weight of the day's row).
+    var allowsDateChange: Bool
+}
+
+private struct NutritionEditorSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State var draft: NutritionEditor
+    var onSave: (NutritionEditor) async -> String?
+    @State private var saving = false
+    @State private var error: String?
+    @State private var confirmingDelete = false
+
+    private var hasAnyValue: Bool {
+        draft.kcal != nil || draft.protein != nil
+            || draft.fat != nil || draft.carbs != nil
+    }
+
+    private var invalidLimit: NumericLimit? {
+        if let kcal = draft.kcal, !Limits.goalKcal.contains(kcal) {
+            return Limits.goalKcal
+        }
+        for value in [draft.protein, draft.fat, draft.carbs] {
+            if let value, !Limits.goalMacroGrams.contains(value) {
+                return Limits.goalMacroGrams
+            }
+        }
+        return nil
+    }
+
+    private var canSave: Bool { hasAnyValue && invalidLimit == nil }
+
+    /// Why the save bar is disabled (the Fields/BottomSaveBar pattern).
+    private var saveMessage: String? {
+        if let invalidLimit { return invalidLimit.message }
+        return hasAnyValue ? nil : String(localized: "Podaj co najmniej jedną wartość, aby zapisać.")
+    }
+
+    private var windowStart: Date {
+        // The list window of NutritionDaysView (60 days back from today).
+        Calendar.current.date(byAdding: .day, value: -60, to: Date()) ?? Date()
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if draft.allowsDateChange {
+                        DatePicker("Data", selection: $draft.date, in: windowStart...Date(), displayedComponents: .date)
+                    } else {
+                        LabeledContent("Data") {
+                            Text(verbatim: DayString.label(DayString.string(from: draft.date)))
+                        }
+                    }
+                    DecimalField("Kalorie", value: $draft.kcal, unit: "kcal", limit: Limits.goalKcal)
+                    DecimalField("Białko", value: $draft.protein, unit: "g", limit: Limits.goalMacroGrams)
+                    DecimalField("Tłuszcz", value: $draft.fat, unit: "g", limit: Limits.goalMacroGrams)
+                    DecimalField("Węglowodany", value: $draft.carbs, unit: "g", limit: Limits.goalMacroGrams)
+                }
+                if let error {
+                    Section {
+                        ErrorText(message: error)
+                    }
+                }
+                if !draft.isNewDay {
+                    Section {
+                        Button("Usuń wartości", role: .destructive) {
+                            confirmingDelete = true
+                        }
+                    }
+                }
+            }
+            .navigationTitle(draft.isNewDay ? String(localized: "Dodaj wpis") : String(localized: "Edytuj wpis"))
+            .navigationBarTitleDisplayMode(.inline)
+            .bottomSaveBar(
+                title: "Zapisz",
+                message: saveMessage,
+                isEnabled: canSave,
+                isSaving: saving
+            ) { save() }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Anuluj") { dismiss() }
+                }
+            }
+            .confirmationDialog(
+                "Usunąć wartości z tego dnia?",
+                isPresented: $confirmingDelete,
+                titleVisibility: .visible
+            ) {
+                // Clears only the day's nutrition fields (explicit nulls), so
+                // a weight logged the same day stays — like clearing a weight
+                // in WeightView, not deleting the whole diary row.
+                Button("Usuń wartości", role: .destructive) { deleteValues() }
+                Button("Anuluj", role: .cancel) {}
+            } message: {
+                Text("Tej operacji nie można cofnąć.")
+            }
+        }
+        .appSheet()
+    }
+
+    private func save() {
+        guard canSave, !saving else { return }
+        saving = true
+        error = nil
+        Task {
+            if let message = await onSave(draft) {
+                error = message
+                saving = false
+            } else {
+                dismiss()
+            }
+        }
+    }
+
+    private func deleteValues() {
+        guard !saving else { return }
+        saving = true
+        error = nil
+        var cleared = draft
+        cleared.kcal = nil
+        cleared.protein = nil
+        cleared.fat = nil
+        cleared.carbs = nil
+        Task {
+            if let message = await onSave(cleared) {
+                error = message
+                saving = false
+            } else {
+                dismiss()
+            }
+        }
     }
 }

@@ -8,7 +8,7 @@ extension Notification.Name {
 }
 
 enum OutboxKind: String, Codable, Sendable {
-    case diary, profile, workout, calendarNote, calendarEntry
+    case diary, profile, workout, calendarNote, calendarEntry, goal, exercise
 }
 
 /// One write that could not be sent (no network) and waits for the connection.
@@ -103,6 +103,51 @@ enum OutboxRules {
         default:
             return .retry
         }
+    }
+
+    /// How a new write coalesces with the pending write of the same logical entity.
+    enum CoalesceResult {
+        /// Pending create + delete: neither write reaches the server.
+        case cancelBoth
+        /// Single queued item to store in place of the pending one.
+        case merged(OutboxItem)
+    }
+
+    /// Coalescence rule: a pending create (POST) absorbs a later PUT/PATCH for
+    /// the same entity and stays a POST on the create path; PUT carries the
+    /// full body, PATCH fields are merged into it. Any other sequence replaces
+    /// method/path/body as before.
+    static func coalesce(existing: OutboxItem, method: String, path: String, body: Data?) -> CoalesceResult {
+        if existing.method == "POST", method == "DELETE" { return .cancelBoth }
+        var merged = existing
+        if existing.method == "POST" && (method == "PUT" || method == "PATCH") {
+            merged.body = mergedCreateBody(existing.body, incoming: body, method: method)
+        } else {
+            merged.method = method
+            merged.path = path
+            merged.body = body
+        }
+        return .merged(merged)
+    }
+
+    /// Body for a create absorbing a later update. Calendar creates wrap the
+    /// entry (`{"date": ..., "entry": {...}}`, nil fields omitted), so a PATCH
+    /// null removes the entry field rather than writing it into the create.
+    private static func mergedCreateBody(_ existing: Data?, incoming: Data?, method: String) -> Data? {
+        guard method == "PATCH" else { return incoming }
+        guard let existing, let incoming,
+              var target = (try? JSONSerialization.jsonObject(with: existing)) as? [String: Any],
+              let patch = (try? JSONSerialization.jsonObject(with: incoming)) as? [String: Any]
+        else { return existing ?? incoming }
+        if var entry = target["entry"] as? [String: Any] {
+            for (key, value) in patch {
+                if value is NSNull { entry.removeValue(forKey: key) } else { entry[key] = value }
+            }
+            target["entry"] = entry
+        } else {
+            for (key, value) in patch { target[key] = value }
+        }
+        return (try? JSONSerialization.data(withJSONObject: target)) ?? existing
     }
 }
 
@@ -244,18 +289,12 @@ final class Outbox {
         if let index = items.firstIndex(where: {
             $0.kind == kind && $0.personId == person && $0.key == key && $0.id != inFlight
         }) {
-            var existing = items[index]
-            if existing.method == "POST" && method == "DELETE" {
+            switch OutboxRules.coalesce(existing: items[index], method: method, path: path, body: body) {
+            case .cancelBoth:
                 // Created and deleted before it ever reached the server.
                 items.remove(at: index)
-            } else {
-                // A pending create absorbs later edits (same id, full body).
-                if !(existing.method == "POST" && method == "PUT") {
-                    existing.method = method
-                    existing.path = path
-                }
-                existing.body = body
-                items[index] = existing
+            case .merged(let merged):
+                items[index] = merged
             }
         } else {
             items.append(OutboxItem(
@@ -361,6 +400,8 @@ final class Outbox {
                 names = ["workouts", "workout-\(id)"]
             case .calendarNote: names = ["calendar-notes"]
             case .calendarEntry: names = ["calendar-entries"]
+            case .goal: names = ["goals", "goals-history"]
+            case .exercise: names = ["exercises"]
             }
             for name in names {
                 DiskCache.remove(.init(userId: userId, personId: item.personId, name: name))

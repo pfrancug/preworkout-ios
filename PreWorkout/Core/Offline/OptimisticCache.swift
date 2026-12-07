@@ -46,6 +46,33 @@ enum OptimisticCache {
         DiskCache.writeRaw(key, etag: nil, data: body)
     }
 
+    // MARK: Goal
+
+    /// A removed goal (all values nil) is cached as `null`, like the server answers.
+    static func goal(_ goal: NutritionGoalInput, body: Data, person: String) {
+        guard let key = cacheKey("goals", person: person) else { return }
+        let removed = goal.kcal == nil && goal.protein == nil && goal.fat == nil && goal.carbs == nil
+        DiskCache.writeRaw(key, etag: nil, data: removed ? Data("null".utf8) : body)
+    }
+
+    // MARK: Exercises (shared library, cached without a person)
+
+    static func upsertExercise(_ object: Object, id: String) {
+        var list = (read("exercises", person: nil) as? [Object]) ?? []
+        if let index = list.firstIndex(where: { ($0["id"] as? String) == id }) {
+            list[index] = object
+        } else {
+            list.append(object)
+        }
+        write(list, name: "exercises", person: nil)
+    }
+
+    static func removeExercise(_ id: String) {
+        var list = (read("exercises", person: nil) as? [Object]) ?? []
+        list.removeAll { ($0["id"] as? String) == id }
+        write(list, name: "exercises", person: nil)
+    }
+
     // MARK: Workouts
 
     static func workout(_ input: WorkoutInput, body: Data, person: String) {
@@ -85,6 +112,25 @@ enum OptimisticCache {
         var notes = (read("calendar-notes", person: person) as? [String: String]) ?? [:]
         if note.isEmpty { notes[date] = nil } else { notes[date] = note }
         write(notes, name: "calendar-notes", person: person)
+    }
+
+    static func createCalendarEntry(_ entry: CalendarEntry, date: String, person: String) {
+        var days = (read("calendar-entries", person: person) as? [String: [String: Object]]) ?? [:]
+        var byId = days[date] ?? [:]
+        let object: Object = [
+            "id": entry.id,
+            "type": entry.type,
+            "activityId": entry.activityId ?? NSNull(),
+            "name": entry.name ?? NSNull(),
+            "icon": entry.icon ?? NSNull(),
+            "color": entry.color ?? NSNull(),
+            "time": entry.time ?? NSNull(),
+            "timeEnd": entry.timeEnd ?? NSNull(),
+            "note": entry.note ?? NSNull(),
+        ]
+        byId[entry.id] = object
+        days[date] = byId
+        write(days, name: "calendar-entries", person: person)
     }
 
     static func calendarEntry(_ id: String, patch: CalendarEntryPatch, person: String) {

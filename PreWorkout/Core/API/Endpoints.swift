@@ -83,7 +83,17 @@ extension APIClient {
 
     /// The server answers `null` when the goal was removed (all values nil).
     func saveGoal(_ goal: NutritionGoalInput, person id: String) async throws -> NutritionGoal? {
-        let saved: NutritionGoal? = try await send("PUT", personPath(id) + "/goals", body: goal)
+        let body = try encodeBody(goal)
+        let sent = try await writeOrQueue(
+            "PUT", personPath(id) + "/goals", body: body, kind: .goal, key: "goal", person: id
+        )
+        guard let sent else {
+            OptimisticCache.goal(goal, body: body, person: id)
+            if goal.kcal == nil && goal.protein == nil && goal.fat == nil && goal.carbs == nil { return nil }
+            let queuedGoal: NutritionGoal = try decode(body)
+            return queuedGoal
+        }
+        let saved: NutritionGoal? = try decode(sent)
         invalidate(["goals", "goals-history"], person: id)
         return saved
     }
@@ -122,11 +132,26 @@ extension APIClient {
 
     func upsertDiaryWeights(_ patches: [DiaryWeightPatch], person: String) async throws -> [DiaryRow] {
         struct Body: Encodable { let entries: [DiaryWeightPatch] }
-        let rows: [DiaryRow] = try await send(
-            "PUT",
-            personPath(person) + "/diary/entries/batch",
-            body: Body(entries: patches)
+        let body = try encodeBody(Body(entries: patches))
+        // A fresh key per batch: batches must never coalesce into each other,
+        // or dates from an earlier queued batch would be silently dropped.
+        let sent = try await writeOrQueue(
+            "PUT", personPath(person) + "/diary/entries/batch", body: body,
+            kind: .diary, key: "diary-batch:" + newId(), person: person
         )
+        guard let sent else {
+            for patch in patches { OptimisticCache.diary(patch, person: person) }
+            return patches.map { patch in
+                DiaryRow(
+                    id: patch.id ?? 0,
+                    date: patch.date,
+                    weight: patch.weight,
+                    source: patch.source ?? .app,
+                    healthWeight: patch.healthWeight
+                )
+            }
+        }
+        let rows: [DiaryRow] = try decode(sent)
         invalidate(["diary"], person: person)
         return rows
     }
@@ -150,6 +175,47 @@ extension APIClient {
         let row: DiaryRow = try decode(sent)
         invalidate(["diary"], person: person)
         return row
+    }
+
+    /// Manual day nutrition (kcal/protein/fat/carbs) as one `PUT /diary/entries`
+    /// patch, sent or queued offline like the weight patch above. Unlike the
+    /// Health import patch (`DiaryNutritionPatch`, batch, direct send) the
+    /// four fields are always encoded, so an explicit null clears a macro the
+    /// user emptied; omitted weight fields keep the day's weight untouched.
+    func saveDiaryNutrition(
+        id: Int?,
+        date: String,
+        kcal: Double?,
+        protein: Double?,
+        fat: Double?,
+        carbs: Double?,
+        person: String
+    ) async throws {
+        let patch = DiaryNutritionEntryPatch(
+            id: (id ?? 0) > 0 ? id : nil,
+            date: date,
+            kcal: kcal,
+            protein: protein,
+            fat: fat,
+            carbs: carbs
+        )
+        let body = try encodeBody(patch)
+        // A distinct key from the weight patch ("diary:<date>"): the outbox
+        // replaces the body of a pending write with the same key, and a weight
+        // patch and a nutrition patch for one day must not replace each other.
+        let entryKey: String
+        if let id, id > 0 {
+            entryKey = "diary-nutrition:\(id)"
+        } else {
+            entryKey = "diary-nutrition:" + date
+        }
+        let sent = try await writeOrQueue(
+            "PUT", personPath(person) + "/diary/entries", body: body,
+            kind: .diary, key: entryKey, person: person
+        )
+        if sent != nil {
+            invalidate(["diary"], person: person)
+        }
     }
 
     // MARK: Calendar
@@ -177,11 +243,24 @@ extension APIClient {
             let date: String
             let entry: CalendarEntryInput
         }
-        let created: CalendarEntry = try await send(
-            "POST",
-            personPath(id) + "/calendar/entries",
-            body: Body(date: date, entry: entry)
+        // The server assigns the id; offline this is a placeholder that the
+        // queued POST replaces on the next read (the cache is invalidated then).
+        let tempId = newId()
+        let body = try encodeBody(Body(date: date, entry: entry))
+        let sent = try await writeOrQueue(
+            "POST", personPath(id) + "/calendar/entries", body: body,
+            kind: .calendarEntry, key: "entry:" + tempId, person: id
         )
+        guard let sent else {
+            let created = CalendarEntry(
+                id: tempId, type: entry.type, activityId: entry.activityId, name: entry.name,
+                icon: entry.icon, color: entry.color, time: entry.time, timeEnd: entry.timeEnd,
+                note: entry.note
+            )
+            OptimisticCache.createCalendarEntry(created, date: date, person: id)
+            return created
+        }
+        let created: CalendarEntry = try decode(sent)
         invalidate(["calendar-entries"], person: id)
         return created
     }
@@ -226,15 +305,6 @@ extension APIClient {
     }
 
     // MARK: Workouts
-
-    /// Live workout left in the server drafts table (`workout` / `live-session`); nil when none or unreadable.
-    func liveDraft(person id: String) async throws -> LiveDraft? {
-        try await get(personPath(id) + "/drafts/workout/" + LiveSession.draftKey)
-    }
-
-    func deleteLiveDraft(person id: String) async throws {
-        try await sendNoContent("DELETE", personPath(id) + "/drafts/workout/" + LiveSession.draftKey)
-    }
 
     func workouts(person id: String) async throws -> [WorkoutSummary] {
         try await get(personPath(id) + "/workouts", cache: cacheKey("workouts", person: id))
@@ -292,6 +362,41 @@ extension APIClient {
         }
     }
 
+    // MARK: Training plans
+
+    func plans(person id: String) async throws -> [TrainingPlanSummary] {
+        try await get(personPath(id) + "/plans", cache: cacheKey("plans", person: id))
+    }
+
+    func plan(_ planId: String, person id: String) async throws -> TrainingPlan {
+        try await get(personPath(id) + "/plans/\(seg(planId))", cache: cacheKey("plan-\(planId)", person: id))
+    }
+
+    /// The body carries a client-generated id, so a retried create does not
+    /// duplicate the plan. Plain send (no outbox kind for plans yet): a
+    /// failed save is reported to the user and the editor stays open.
+    func createPlan(_ input: TrainingPlanInput, person id: String) async throws -> TrainingPlan {
+        let plan: TrainingPlan = try await send("POST", personPath(id) + "/plans", body: input)
+        invalidate(["plans"], person: id)
+        return plan
+    }
+
+    func updatePlan(_ planId: String, _ input: TrainingPlanInput, person id: String) async throws -> TrainingPlan {
+        let plan: TrainingPlan = try await send("PUT", personPath(id) + "/plans/\(seg(planId))", body: input)
+        invalidate(["plans", "plan-\(planId)"], person: id)
+        return plan
+    }
+
+    func setPlanActive(_ planId: String, active: Bool, person id: String) async throws {
+        try await sendNoContent("POST", personPath(id) + "/plans/\(seg(planId))/activate", body: ["active": active])
+        invalidate(["plans", "plan-\(planId)"], person: id)
+    }
+
+    func deletePlan(_ planId: String, person id: String) async throws {
+        try await sendNoContent("DELETE", personPath(id) + "/plans/\(seg(planId))")
+        invalidate(["plans", "plan-\(planId)"], person: id)
+    }
+
     // MARK: Exercise library (shared by all people)
 
     func exercises() async throws -> [Exercise] { try await get("/exercises", cache: cacheKey("exercises")) }
@@ -309,19 +414,56 @@ extension APIClient {
     }
 
     func createExercise(_ input: ExerciseInput) async throws -> Exercise {
-        let exercise: Exercise = try await send("POST", "/exercises", body: input)
+        // The server assigns the id; offline a placeholder id stands in (and
+        // keys the queue entry, so a later offline edit/delete of the new
+        // exercise coalesces with its pending POST like a workout does).
+        let tempId = newId()
+        let body = try encodeBody(input)
+        let sent = try await writeOrQueue(
+            "POST", "/exercises", body: body,
+            kind: .exercise, key: "exercise:" + tempId, person: ""
+        )
+        guard let sent else {
+            let object = exerciseObject(input, in: exerciseCacheObject(tempId))
+            OptimisticCache.upsertExercise(object, id: tempId)
+            return try decodeExercise(object)
+        }
+        let exercise: Exercise = try decode(sent)
         invalidate(["exercises"])
         return exercise
     }
 
     func updateExercise(_ exerciseId: String, _ input: ExerciseInput) async throws -> Exercise {
-        let exercise: Exercise = try await send("PUT", "/exercises/\(seg(exerciseId))", body: input)
+        let body = try encodeBody(input)
+        let sent = try await writeOrQueue(
+            "PUT", "/exercises/\(seg(exerciseId))", body: body,
+            kind: .exercise, key: "exercise:" + exerciseId, person: ""
+        )
+        guard let sent else {
+            let object = exerciseObject(input, in: exerciseCacheObject(exerciseId))
+            OptimisticCache.upsertExercise(object, id: exerciseId)
+            return try decodeExercise(object)
+        }
+        let exercise: Exercise = try decode(sent)
         invalidate(["exercises"])
         return exercise
     }
 
     func saveAliases(_ aliases: [String], exercise exerciseId: String) async throws -> Exercise {
-        let exercise: Exercise = try await send("PUT", "/exercises/\(seg(exerciseId))/aliases", body: ["aliases": aliases])
+        let body = try encodeBody(["aliases": aliases])
+        // Own key, not "exercise:<id>": a pending update must not be replaced
+        // by (or replace) the aliases save — both replay in order.
+        let sent = try await writeOrQueue(
+            "PUT", "/exercises/\(seg(exerciseId))/aliases", body: body,
+            kind: .exercise, key: "exercise-aliases:" + exerciseId, person: ""
+        )
+        guard let sent else {
+            var object = exerciseCacheObject(exerciseId)
+            object["aliases"] = aliases
+            OptimisticCache.upsertExercise(object, id: exerciseId)
+            return try decodeExercise(object)
+        }
+        let exercise: Exercise = try decode(sent)
         invalidate(["exercises"])
         return exercise
     }
@@ -333,15 +475,114 @@ extension APIClient {
     }
 
     func setExerciseHidden(_ exerciseId: String, hidden: Bool) async throws {
-        let _: HiddenExerciseState = try await send("PUT", "/exercises/\(seg(exerciseId))/hidden", body: ["hidden": hidden])
+        let body = try encodeBody(["hidden": hidden])
+        _ = try await writeOrQueue(
+            "PUT", "/exercises/\(seg(exerciseId))/hidden", body: body,
+            kind: .exercise, key: "exercise-hidden:" + exerciseId, person: ""
+        )
     }
 
     /// Only unused custom exercises can be deleted (409 otherwise: archive instead).
     func deleteExercise(_ exerciseId: String) async throws {
-        try await sendNoContent("DELETE", "/exercises/\(seg(exerciseId))")
-        invalidate(["exercises"])
+        let sent = try await writeOrQueue(
+            "DELETE", "/exercises/\(seg(exerciseId))", body: nil,
+            kind: .exercise, key: "exercise:" + exerciseId, person: ""
+        )
+        if sent != nil {
+            invalidate(["exercises"])
+        } else {
+            OptimisticCache.removeExercise(exerciseId)
+        }
+    }
+
+    // MARK: Queued exercise values
+
+    /// The cached exercise as a JSON object (minimal defaults when uncached):
+    /// the base an offline create/update/aliases save is applied onto, so
+    /// fields the input does not carry (aliases, links, source) survive.
+    private func exerciseCacheObject(_ exerciseId: String) -> [String: Any] {
+        let cachedList: [Exercise]? = DiskCache.read("exercises")
+        guard let cached = cachedList?.first(where: { $0.id == exerciseId }) else {
+            return [
+                "id": exerciseId, "name": "", "aliases": [String](),
+                "modality": "other", "category": "skill",
+                "muscles": [String](), "musclesPrimary": [String](), "equipment": [String](),
+                "family": NSNull(), "difficulty": NSNull(), "measurement": "reps",
+                "description": "", "variants": [String](),
+                "prevExerciseId": NSNull(), "nextExerciseId": NSNull(),
+                "source": NSNull(), "sourceLicense": NSNull(), "links": [Any](),
+                "isCustom": true, "archived": false,
+            ]
+        }
+        let links: [[String: Any]] = cached.links.map { link in
+            [
+                "source": link.source, "type": link.type, "url": link.url,
+                "license": link.license ?? NSNull(),
+            ]
+        }
+        return [
+            "id": cached.id, "name": cached.name, "aliases": cached.aliases,
+            "modality": cached.modality, "category": cached.category,
+            "muscles": cached.muscles, "musclesPrimary": cached.musclesPrimary,
+            "equipment": cached.equipment,
+            "family": cached.family ?? NSNull(), "difficulty": cached.difficulty ?? NSNull(),
+            "measurement": cached.measurement, "description": cached.description,
+            "variants": cached.variants,
+            "prevExerciseId": cached.prevExerciseId ?? NSNull(),
+            "nextExerciseId": cached.nextExerciseId ?? NSNull(),
+            "source": cached.source ?? NSNull(), "sourceLicense": cached.sourceLicense ?? NSNull(),
+            "links": links, "isCustom": cached.isCustom, "archived": cached.archived,
+        ]
+    }
+
+    /// The input fields applied onto a cached exercise object.
+    private func exerciseObject(_ input: ExerciseInput, in object: [String: Any]) -> [String: Any] {
+        var object = object
+        object["name"] = input.name
+        object["modality"] = input.modality
+        object["category"] = input.category
+        object["muscles"] = input.muscles
+        object["musclesPrimary"] = input.musclesPrimary
+        object["equipment"] = input.equipment
+        object["family"] = input.family ?? NSNull()
+        object["difficulty"] = input.difficulty ?? NSNull()
+        object["measurement"] = input.measurement
+        object["description"] = input.description
+        object["variants"] = input.variants
+        object["prevExerciseId"] = input.prevExerciseId ?? NSNull()
+        object["nextExerciseId"] = input.nextExerciseId ?? NSNull()
+        object["archived"] = input.archived
+        return object
+    }
+
+    private func decodeExercise(_ object: [String: Any]) throws -> Exercise {
+        let data = try JSONSerialization.data(withJSONObject: object)
+        let exercise: Exercise = try decode(data)
+        return exercise
     }
 }
 
 private struct HiddenExercisesResponse: Decodable { let ids: [String] }
-private struct HiddenExerciseState: Decodable { let hidden: Bool }
+
+/// Body of `PUT /diary/entries` for manual day nutrition: the macro fields are
+/// always encoded (nil = null = clear), `id` only when the row is known.
+private struct DiaryNutritionEntryPatch: Encodable {
+    var id: Int?
+    var date: String
+    var kcal: Double?
+    var protein: Double?
+    var fat: Double?
+    var carbs: Double?
+
+    private enum CodingKeys: String, CodingKey { case id, date, kcal, protein, fat, carbs }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(id, forKey: .id)
+        try c.encode(date, forKey: .date)
+        try c.encode(kcal, forKey: .kcal)
+        try c.encode(protein, forKey: .protein)
+        try c.encode(fat, forKey: .fat)
+        try c.encode(carbs, forKey: .carbs)
+    }
+}

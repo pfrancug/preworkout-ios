@@ -501,7 +501,6 @@ EN = {
     "Brak danych o krokach": "No step data",
     "Brak dostępnych danych kroków z Apple Health.": "No available step data from Apple Health.",
     "Brak wpisów w dzienniku.": "No diary entries yet.",
-    "Cele": "Goals",
     "Cross training": "Cross training",
     "Dane z %@": "Data from %@",
     "Dzisiejsze wpisy z dziennika.": "Today's diary entries.",
@@ -598,6 +597,45 @@ EN = {
     "Podaj nazwę ćwiczenia, aby zapisać.": "Enter an exercise name to save.",
     "Podaj kalorie celu dziennego, aby zapisać.": "Enter the daily goal calories to save.",
     "Wybierz aktywność albo podaj nazwę, aby zapisać.": "Choose an activity or enter a name to save.",
+    # Training plans (NOW-1)
+    "Plany treningowe": "Training plans",
+    "Nowy plan": "New plan",
+    "Brak planów": "No plans",
+    "Utwórz plan od zera albo z zapisanego treningu i zacznij trening z wybranego dnia.": "Create a plan from scratch or from a saved workout and start a workout from a chosen day.",
+    "Twoje plany": "Your plans",
+    "Dni": "Days",
+    "Brak dni w planie": "No days in this plan",
+    "Usuń plan": "Delete plan",
+    "Usunąć ten plan?": "Delete this plan?",
+    "Trwa inny trening na żywo.": "Another live workout is in progress.",
+    "Aktywuj plan": "Activate plan",
+    "Dezaktywuj plan": "Deactivate plan",
+    "Tydzień %lld": "Week %lld",
+    "Rozpocznij z tego dnia": "Start from this day",
+    "Cel planu": "Plan goal",
+    "Od zera": "From scratch",
+    "Z treningu": "From a workout",
+    "Nazwa dnia": "Day name",
+    "Usuń dzień": "Delete day",
+    "Wybierz zapisany trening": "Choose a saved workout",
+    "Wybierz zapisany trening.": "Choose a saved workout.",
+    "Podaj nazwę planu.": "Enter a plan name.",
+    "%@–%@ powt.": "%@–%@ reps",
+    "%@ s": "%@ s",
+    "%@–%@ s": "%@–%@ s",
+    "%@ kg": "%@ kg",
+    # Pre-existing literals the builder already missed on HEAD (needed for
+    # the catalog regeneration to pass); not UI strings from this change:
+    "Dodaj dzień": "Add day",
+    "Ćwiczenie %@ z %lld": "Exercise %@ of %lld",
+    "preworkout.live.write": "preworkout.live.write",
+    "preworkout.outbox.write": "preworkout.outbox.write",
+    # Manual nutrition diary entries (NOW-4)
+    "Dodaj wpis": "Add entry",
+    "Edytuj wpis": "Edit entry",
+    "Usuń wartości": "Delete values",
+    "Usunąć wartości z tego dnia?": "Delete this day's values?",
+    "Podaj co najmniej jedną wartość, aby zapisać.": "Enter at least one value to save.",
 }
 
 # Plural keys: Polish forms (one/few/many/other) and English (one/other).
@@ -612,6 +650,10 @@ PLURALS = {
                  {"one": "%lld exercise", "other": "%lld exercises"}),
     "Ćwiczeń: %lld": ({"one": "Ćwiczenie: %lld", "few": "Ćwiczenia: %lld", "many": "Ćwiczeń: %lld", "other": "Ćwiczeń: %lld"},
                      {"one": "Exercise: %lld", "other": "Exercises: %lld"}),
+    "%lld dni": ({"one": "%lld dzień", "few": "%lld dni", "many": "%lld dni", "other": "%lld dni"},
+                 {"one": "%lld day", "other": "%lld days"}),
+    "%lld tygodni": ({"one": "%lld tydzień", "few": "%lld tygodnie", "many": "%lld tygodni", "other": "%lld tygodni"},
+                     {"one": "%lld week", "other": "%lld weeks"}),
 }
 
 # Literals that are the same in every language (not translated).

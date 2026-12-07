@@ -16,6 +16,13 @@ struct WorkoutsView: View {
         NavigationStack {
             LoadStateView(state: state, retry: load) { workouts in
                 List {
+                    Section {
+                        NavigationLink {
+                            PlansView()
+                        } label: {
+                            Label("Plany treningowe", systemImage: "calendar.badge.clock")
+                        }
+                    }
                     if workouts.isEmpty && healthWorkouts.isEmpty {
                         Section {
                             ContentUnavailableView {

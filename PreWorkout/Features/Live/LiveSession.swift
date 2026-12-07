@@ -1,8 +1,8 @@
 import Foundation
 
 /// Live workout session. Same JSON shape and rules as the web app's
-/// `src/lib/live/session.ts` (`ILiveSession`, version 1), so a session left in
-/// the server drafts table (`workout` / `live-session`) can be resumed here.
+/// `src/lib/live/session.ts` (`ILiveSession`, version 1). The session is kept
+/// only on the phone (`LiveStore`); it is never saved as a server draft.
 /// Every clock is stored as epoch milliseconds, never as a running counter, so
 /// killing the app or locking the phone never loses or skews time.
 
@@ -144,7 +144,6 @@ struct LiveRest: Codable, Hashable {
 struct LiveSession: Codable, Hashable {
     static let defaultRestSeconds = 90
     static let restStep = 15
-    static let draftKey = "live-session"
 
     var version = 1
     var id: String
@@ -686,12 +685,6 @@ struct LiveSession: Codable, Hashable {
         input.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         return input
     }
-}
-
-/// Server draft envelope (`IDraft`).
-struct LiveDraft: Decodable {
-    let data: LiveSession
-    let updatedAt: String
 }
 
 enum Clock {

@@ -7,8 +7,9 @@ import UserNotifications
 
 /// The running live workout of the active person. Kept in a JSON file on the
 /// phone (written on every change, so killing the app never loses a set), like
-/// the web app keeps it in localStorage. A leftover server draft is picked up
-/// once when this phone has no session; finishing or discarding removes it.
+/// the web app keeps it in localStorage. The draft is local-only: it is never
+/// synced to the server — only the finished workout is saved (through the
+/// outbox, like any workout).
 @MainActor
 @Observable
 final class LiveStore {
@@ -46,7 +47,6 @@ final class LiveStore {
     }
 
     @ObservationIgnored private var ticker: Task<Void, Never>?
-    @ObservationIgnored private var hydrated: Set<String> = []
     @ObservationIgnored private var scheduledRest: String?
     @ObservationIgnored private var scheduledSetTimer: String?
     @ObservationIgnored private let notificationSilencer = ForegroundNotificationSilencer()
@@ -59,10 +59,8 @@ final class LiveStore {
     /// submission order off the main actor, so a newer snapshot is never
     /// overtaken by an older one. `deleteAllLocalSessions` waits on it too.
     private static let writeQueue = DispatchQueue(label: "preworkout.live.write")
-    private let api: APIClient
 
-    init(api: APIClient = .shared) {
-        self.api = api
+    init() {
         let d = UserDefaults.standard
         defaultRest = d.object(forKey: Keys.defaultRest) as? Int ?? LiveSession.defaultRestSeconds
         haptics = d.object(forKey: Keys.haptics) as? Bool ?? true
@@ -135,29 +133,44 @@ final class LiveStore {
 
     // MARK: Lifecycle
 
-    /// Loads the session of `person` (file first, then a leftover server draft once).
+    /// Loads the session of `person` from local storage only. The live draft
+    /// never touches the server; the finished workout syncs at save time.
     func load(person: String) async {
         if personId != person {
             personId = person
             session = Self.read(person)
             afterChange(save: false)
         }
-        guard session == nil, !hydrated.contains(person) else { return }
-        hydrated.insert(person)
-        guard let draft = try? await api.liveDraft(person: person), personId == person, session == nil else { return }
-        session = draft.data
-        afterChange()
     }
 
     /// Starts a session, empty or with exercises (e.g. a repeated workout).
-    func start(exercises: [LiveExercise] = [], title: String = "") {
+    /// `planId` / `planDayId` link the local draft to its plan day; they only
+    /// reach the server when the finished workout is explicitly saved.
+    func start(exercises: [LiveExercise] = [], title: String = "", planId: String? = nil, planDayId: String? = nil) {
         guard personId != nil else { return }
         var fresh = LiveSession(date: DayString.today, now: LiveSession.nowMs)
         fresh.exercises = exercises
         fresh.title = title
+        fresh.planId = planId
+        fresh.planDayId = planDayId
         session = fresh
         afterChange()
         Analytics.send("Workout.liveStarted")
+    }
+
+    /// Bumped when a plan-day start should bring the live tab to the front
+    /// (the plan screens live in another tab's navigation stack).
+    private(set) var presentLiveCount = 0
+
+    /// Starts a live workout seeded from a plan day (local draft only).
+    /// Returns false when a workout is already running, so the running
+    /// session is never overwritten.
+    @discardableResult
+    func startFromPlanDay(exercises: [LiveExercise], title: String, planId: String, planDayId: String) -> Bool {
+        guard session == nil, personId != nil else { return false }
+        start(exercises: exercises, title: title, planId: planId, planDayId: planDayId)
+        presentLiveCount += 1
+        return session != nil
     }
 
     /// Applies a change with the current time and persists it.
@@ -181,14 +194,11 @@ final class LiveStore {
         clear()
     }
 
-    /// Ends the session (after saving or discarding): removes local and server copies.
+    /// Ends the session (after saving or discarding): removes the local copy.
+    /// There is no server draft to clean up — the draft never left the phone.
     func clear() {
         session = nil
         afterChange()
-        if let personId {
-            let api = api
-            Task { try? await api.deleteLiveDraft(person: personId) }
-        }
     }
 
     /// Bumped after a live workout was saved (the workout list reloads).
@@ -222,7 +232,6 @@ final class LiveStore {
     func unload() {
         personId = nil
         session = nil
-        hydrated.removeAll()
         presented = false
         afterChange(save: false)
     }
