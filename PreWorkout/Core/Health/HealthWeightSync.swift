@@ -113,8 +113,6 @@ final class HealthWeightSync {
     private static let kg = HKUnit.gramUnit(with: .kilo)
     private static let type = HKQuantityType.quantityType(forIdentifier: .bodyMass)!
     private static let batchSize = 100
-    /// Page size of the anchored drain below (same as in `HealthSync`).
-    private static let anchorBatchLimit = 500
 
     private let store = HKHealthStore()
     private var inFlight: Task<[DiaryRow], Never>?
@@ -386,28 +384,18 @@ final class HealthWeightSync {
     /// re-reads the same delta instead of losing it. Deleted samples come
     /// back as UUIDs only.
     private func loadAddedSamples(person: String) async throws -> (added: [HKQuantitySample], deletedUUIDs: [String], newAnchor: HKQueryAnchor?) {
-        var added: [HKQuantitySample] = []
-        var deletedUUIDs: [String] = []
         // Distinct anchor key ("weight-diary", not HealthSync's "weight"
         // sample-import anchor): the two engines drain the same sample type
-        // independently and must not consume each other's deltas.
-        var anchor = HealthAnchorStore.load("weight-diary", person: person)
-        var newAnchor: HKQueryAnchor?
-        while true {
-            try checkStop()
-            let descriptor = HKAnchoredObjectQueryDescriptor(
-                predicates: [.quantitySample(type: Self.type)],
-                anchor: anchor,
-                limit: Self.anchorBatchLimit
-            )
-            let result = try await descriptor.result(for: store)
-            added.append(contentsOf: result.addedSamples)
-            deletedUUIDs.append(contentsOf: result.deletedObjects.map { $0.uuid.uuidString.lowercased() })
-            newAnchor = result.newAnchor
-            anchor = result.newAnchor
-            if result.addedSamples.count + result.deletedObjects.count < Self.anchorBatchLimit { break }
-        }
-        return (added, deletedUUIDs, newAnchor)
+        // independently and must not consume each other's deltas. The drain
+        // itself lives in the shared core (`HealthSyncEngine.collectAdded`,
+        // S2) and does not save the anchor — see the doc comment above.
+        try await HealthSyncEngine.collectAdded<HKQuantitySample>(
+            store: store,
+            key: "weight-diary",
+            person: person,
+            predicate: .quantitySample(type: Self.type),
+            checkStop: { try self.checkStop() }
+        )
     }
 
     private func importForeign(_ samples: [HKQuantitySample], into rows: inout [DiaryRow]) -> [DiaryWeightPatch] {
@@ -505,11 +493,8 @@ final class HealthWeightSync {
     ) async throws {
         progress = HealthSyncProgress(phase: .importing, done: uploaded.count, total: total)
         await Task.yield()
-        var index = 0
-        while index < patches.count {
+        for chunk in HealthSyncEngine.chunks(of: patches, size: Self.batchSize) {
             try checkStop()
-            let end = min(index + Self.batchSize, patches.count)
-            let chunk = Array(patches[index..<end])
             try await retrying {
                 _ = try await APIClient.shared.upsertDiaryWeights(chunk, person: person)
             }
@@ -520,7 +505,6 @@ final class HealthWeightSync {
             progress = HealthSyncProgress(phase: .importing, done: uploaded.count, total: total)
             notifyUpdated()
             await Task.yield()
-            index = end
         }
     }
 
@@ -549,11 +533,9 @@ final class HealthWeightSync {
         let total = pending.count
         progress = HealthSyncProgress(phase: .writing, done: 0, total: total)
         await Task.yield()
-        var index = 0
-        while index < pending.count {
+        var done = 0
+        for chunk in HealthSyncEngine.chunks(of: pending, size: Self.batchSize) {
             try checkStop()
-            let end = min(index + Self.batchSize, pending.count)
-            let chunk = Array(pending[index..<end])
             try await store.save(chunk.map { $0 as HKObject })
             for sample in chunk {
                 if let identifier = sample.metadata?[HKMetadataKeySyncIdentifier] as? String {
@@ -565,9 +547,9 @@ final class HealthWeightSync {
                 }
             }
             KnownWeightStore.save(known, person: person)
-            progress = HealthSyncProgress(phase: .writing, done: end, total: total)
+            done += chunk.count
+            progress = HealthSyncProgress(phase: .writing, done: done, total: total)
             await Task.yield()
-            index = end
         }
     }
 
@@ -619,26 +601,18 @@ final class HealthWeightSync {
         }
     }
 
+    // Shared attempt/backoff loop from `HealthSyncEngine.retrying`; this
+    // engine's tail stays: paused error when expired/cancelled/backgrounded,
+    // else the last error (as before the S2 extraction).
     private func retrying<T>(_ op: () async throws -> T) async throws -> T {
-        var lastError: Error?
-        for attempt in 1...3 {
-            try checkStop()
-            do {
-                return try await op()
-            } catch let error as CancellationError {
-                throw error
-            } catch {
-                lastError = error
-                if !HealthRetry.isTransient(error) { throw error }
-                if attempt < 3 {
-                    try await Task.sleep(nanoseconds: HealthRetry.delaysNanoseconds[attempt - 1])
-                }
-            }
-        }
-        if expireFlag || Task.isCancelled || !isInForeground {
-            throw SyncPausedError()
-        }
-        throw lastError!
+        try await HealthSyncEngine.retrying(
+            checkStop: { try self.checkStop() },
+            exhausted: { error in
+                if self.expireFlag || Task.isCancelled || !self.isInForeground { return SyncPausedError() }
+                return error!
+            },
+            operation: op
+        )
     }
 
 }

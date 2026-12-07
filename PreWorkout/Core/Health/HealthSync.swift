@@ -30,7 +30,6 @@ final class HealthSync {
 
     private static let connectedKey = "preworkout.health.connected"
     private static let lastSyncKey = "preworkout.health.lastSync"
-    private static let batchLimit = 500
     private static let nutritionWindowDays = 120
     private static let workoutWindowDays = 365
     private static let stepsBackfillDays = 365
@@ -291,25 +290,21 @@ final class HealthSync {
     }
 
     /// Reads Health in batches from the saved anchor; the anchor moves only after `upload` succeeded.
+    /// The drain loop itself lives in the shared core (`HealthSyncEngine`, S2).
     private func drainAnchored<S: HKSample>(
         key: String,
         person: String,
         predicate: HKSamplePredicate<S>,
         upload: ([S], [String]) async throws -> Void
     ) async throws {
-        while true {
-            try checkStop()
-            let descriptor = HKAnchoredObjectQueryDescriptor(
-                predicates: [predicate],
-                anchor: HealthAnchorStore.load(key, person: person),
-                limit: Self.batchLimit
-            )
-            let result = try await descriptor.result(for: store)
-            let deleted = result.deletedObjects.map { $0.uuid.uuidString.lowercased() }
-            try await upload(result.addedSamples, deleted)
-            HealthAnchorStore.save(result.newAnchor, key, person: person)
-            if result.addedSamples.count + result.deletedObjects.count < Self.batchLimit { break }
-        }
+        try await HealthSyncEngine.drainAnchored(
+            store: store,
+            key: key,
+            person: person,
+            predicate: predicate,
+            checkStop: { try self.checkStop() },
+            upload: upload
+        )
     }
 
     private enum StepsImportError: LocalizedError {
@@ -447,9 +442,8 @@ final class HealthSync {
                 break
             }
         }
-        for start in stride(from: 0, to: patches.count, by: 200) {
+        for chunk in HealthSyncEngine.chunks(of: patches, size: 200) {
             try checkStop()
-            let chunk = Array(patches[start..<min(start + 200, patches.count)])
             try await retrying { try await APIClient.shared.upsertDiaryNutrition(chunk, person: person) }
         }
         imported = imported.filter { $0.key >= from }
@@ -494,9 +488,9 @@ final class HealthSync {
                 return !wanted.contains(id)
             }
             if !stale.isEmpty { try await store.delete(stale) }
-            for start in stride(from: 0, to: save.count, by: 100) {
+            for chunk in HealthSyncEngine.chunks(of: save, size: 100) {
                 try checkStop()
-                try await store.save(Array(save[start..<min(start + 100, save.count)]))
+                try await store.save(chunk)
             }
         }
     }
@@ -668,21 +662,15 @@ final class HealthSync {
         if stopped { throw CancellationError() }
     }
 
+    // Shared attempt/backoff loop from `HealthSyncEngine.retrying`; this
+    // engine's tail stays: last error, or `CancellationError` when exhausted
+    // without one (as before the S2 extraction).
     private func retrying<T>(_ op: () async throws -> T) async throws -> T {
-        var lastError: Error?
-        for attempt in 1...3 {
-            try checkStop()
-            do {
-                return try await op()
-            } catch let error as CancellationError {
-                throw error
-            } catch {
-                lastError = error
-                if !HealthRetry.isTransient(error) { throw error }
-                if attempt < 3 { try await Task.sleep(nanoseconds: HealthRetry.delaysNanoseconds[attempt - 1]) }
-            }
-        }
-        throw lastError ?? CancellationError()
+        try await HealthSyncEngine.retrying(
+            checkStop: { try self.checkStop() },
+            exhausted: { error in error ?? CancellationError() },
+            operation: op
+        )
     }
 
     private func beginBackgroundTask() {
@@ -702,23 +690,6 @@ final class HealthSync {
             UIApplication.shared.endBackgroundTask(backgroundTask)
             backgroundTask = .invalid
         }
-    }
-}
-
-/// Persisted HealthKit query anchors (and cursors), per signed-in user, person and type.
-enum HealthAnchorStore {
-    static func key(_ name: String, person: String) -> String {
-        "preworkout.health.anchor.\(DiskCache.currentUserId() ?? "-").\(person).\(name)"
-    }
-
-    static func load(_ name: String, person: String) -> HKQueryAnchor? {
-        guard let data = UserDefaults.standard.data(forKey: key(name, person: person)) else { return nil }
-        return try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: data)
-    }
-
-    static func save(_ anchor: HKQueryAnchor, _ name: String, person: String) {
-        guard let data = try? NSKeyedArchiver.archivedData(withRootObject: anchor, requiringSecureCoding: true) else { return }
-        UserDefaults.standard.set(data, forKey: key(name, person: person))
     }
 }
 
