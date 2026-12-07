@@ -127,18 +127,12 @@ final class HealthSync {
         }
         for (type, frequency) in types {
             let query = HKObserverQuery(sampleType: type, predicate: nil) { _, completion, error in
-                guard error == nil else {
-                    completion()
-                    return
-                }
-                // Acknowledge the wakeup promptly (S8): the system gives only a
-                // short execution budget after an observer fires, and the full
-                // sync (network + retries) cannot fit in it. The sync still
-                // runs right after, on the main actor, starting its own
-                // background task; anchors make an interrupted run resumable.
-                completion()
-                Task { @MainActor in
-                    await HealthSync.shared.sync(reason: "observer")
+                // S8 promptness (completion before the sync starts) lives in
+                // the shared core (`HealthSyncEngine.handleObserverWakeup`).
+                HealthSyncEngine.handleObserverWakeup(error: error, completion: { completion() }) {
+                    Task { @MainActor in
+                        await HealthSync.shared.sync(reason: "observer")
+                    }
                 }
             }
             store.execute(query)
@@ -280,10 +274,18 @@ final class HealthSync {
         try await drainAnchored(key: "workouts", person: person, predicate: .workout()) { added, deleted in
             let workouts = added.filter { !Self.isOwn($0) }.map(Self.payload)
             guard !workouts.isEmpty || !deleted.isEmpty else { return }
-            for start in stride(from: 0, to: max(workouts.count, 1), by: 200) {
-                let chunk = workouts.isEmpty ? [] : Array(workouts[start..<min(start + 200, workouts.count)])
+            if workouts.isEmpty {
+                // Deleted-only batch: one push carrying the deletions (the
+                // former `stride(..., max(count, 1))` single empty chunk).
                 try await self.retrying {
-                    try await APIClient.shared.putHealthWorkouts(chunk, deleted: start == 0 ? deleted : [], person: person)
+                    try await APIClient.shared.putHealthWorkouts([], deleted: deleted, person: person)
+                }
+            } else {
+                // Deletions ride only the first batch, as before.
+                try await HealthSyncEngine.forEachChunk(of: workouts, size: 200, checkStop: { try self.checkStop() }) { index, chunk in
+                    try await self.retrying {
+                        try await APIClient.shared.putHealthWorkouts(chunk, deleted: index == 0 ? deleted : [], person: person)
+                    }
                 }
             }
         }
@@ -326,16 +328,25 @@ final class HealthSync {
         try await sendSteps(from: recent, to: today, person: person)
 
         let cursorKey = HealthAnchorStore.key("steps-backfill", person: person)
-        var cursor = UserDefaults.standard.string(forKey: cursorKey).flatMap(DayString.date(from:)) ?? recent
-        while cursor > oldest {
-            try checkStop()
-            guard let end = calendar.date(byAdding: .day, value: -1, to: cursor),
-                  let start = calendar.date(byAdding: .day, value: -30, to: cursor) else { break }
-            let from = max(start, oldest)
-            try await sendSteps(from: from, to: end, person: person)
-            cursor = from
-            UserDefaults.standard.set(DayString.string(from: cursor), forKey: cursorKey)
-        }
+        let cursor = UserDefaults.standard.string(forKey: cursorKey).flatMap(DayString.date(from:)) ?? recent
+        // Window driver + save-after-success cursor persistence live in the
+        // shared core (`HealthSyncEngine.runCursorBackfill`); this adapter
+        // only maps a cursor to its 30-day window and sends it.
+        try await HealthSyncEngine.runCursorBackfill(
+            initial: cursor,
+            floor: oldest,
+            checkStop: { try self.checkStop() },
+            advance: { current in
+                guard let end = calendar.date(byAdding: .day, value: -1, to: current),
+                      let start = calendar.date(byAdding: .day, value: -30, to: current) else { return nil }
+                let from = max(start, oldest)
+                try await self.sendSteps(from: from, to: end, person: person)
+                return from
+            },
+            saveCursor: { current in
+                UserDefaults.standard.set(DayString.string(from: current), forKey: cursorKey)
+            }
+        )
     }
 
     private func sendSteps(from: Date, to: Date, person: String) async throws {
@@ -442,9 +453,8 @@ final class HealthSync {
                 break
             }
         }
-        for chunk in HealthSyncEngine.chunks(of: patches, size: 200) {
-            try checkStop()
-            try await retrying { try await APIClient.shared.upsertDiaryNutrition(chunk, person: person) }
+        try await HealthSyncEngine.forEachChunk(of: patches, size: 200, checkStop: { try self.checkStop() }) { _, chunk in
+            try await self.retrying { try await APIClient.shared.upsertDiaryNutrition(chunk, person: person) }
         }
         imported = imported.filter { $0.key >= from }
         HealthImportLedger.save(imported, person: person)
@@ -488,9 +498,8 @@ final class HealthSync {
                 return !wanted.contains(id)
             }
             if !stale.isEmpty { try await store.delete(stale) }
-            for chunk in HealthSyncEngine.chunks(of: save, size: 100) {
-                try checkStop()
-                try await store.save(chunk)
+            try await HealthSyncEngine.forEachChunk(of: save, size: 100, checkStop: { try self.checkStop() }) { _, chunk in
+                try await self.store.save(chunk)
             }
         }
     }
@@ -659,7 +668,7 @@ final class HealthSync {
     }
 
     private func checkStop() throws {
-        if stopped { throw CancellationError() }
+        try HealthSyncEngine.throwIfStopped(stopped)
     }
 
     // Shared attempt/backoff loop from `HealthSyncEngine.retrying`; this

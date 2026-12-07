@@ -2,12 +2,18 @@ import Foundation
 import HealthKit
 
 /// Shared sync-engine core for `HealthSync` and `HealthWeightSync` (S2):
-/// anchored-query draining, chunked batch pushes, the retry loop (attempts
-/// and delays come from `HealthRetry`), and anchored-cursor persistence.
+/// anchored-query draining, chunked batch pushes and their per-batch stop
+/// check (`forEachChunk`), the retry loop (attempts and delays come from
+/// `HealthRetry`), anchored-cursor persistence, the cursor-window backfill
+/// driver (`runCursorBackfill`, saves only after a window succeeded), and
+/// the observer-wakeup acknowledgement (`handleObserverWakeup`, S8).
 /// Engine-specific query/payload mapping, per-batch side effects (progress,
 /// checkpoints, notifications), background-task handling, and each engine's
 /// stop condition / retry error tail stay in the two engine files, which
-/// delegate to this core.
+/// delegate to this core. The `inout` checkpoint/known-sample loops in
+/// `HealthWeightSync` (`upload`/`pushDiary`) split batches with `chunks`
+/// here but keep their per-chunk mutation loops adapter-side: moving them
+/// behind a closure would change what a mid-loop throw leaves checkpointed.
 enum HealthSyncEngine {
     /// Engine stop-condition probe, evaluated before every batch/attempt.
     typealias StopCheck = @MainActor () throws -> Void
@@ -141,7 +147,79 @@ enum HealthSyncEngine {
             Array(items[start..<min(start + size, items.count)])
         }
     }
+
+    // MARK: - Batch scheduling
+
+    /// Runs `operation` once per chunk of `items` (`chunks` splitting),
+    /// checking the engine stop condition before every batch, in batch
+    /// order, with the 0-based batch index. Empty input runs nothing.
+    /// (Was the inline chunk loops in `HealthSync`.)
+    @MainActor
+    static func forEachChunk<T>(
+        of items: [T],
+        size: Int,
+        checkStop: StopCheck,
+        operation: @MainActor (Int, [T]) async throws -> Void
+    ) async throws {
+        for (index, chunk) in chunks(of: items, size: size).enumerated() {
+            try checkStop()
+            try await operation(index, chunk)
+        }
+    }
+
+    /// Drives a cursor-window backfill: while `cursor` is above `floor`,
+    /// `advance` sends one window ending at the cursor and returns the next
+    /// cursor (nil stops the run, as the adapters' calendar guards did);
+    /// `saveCursor` persists that next cursor only after `advance`
+    /// succeeded, so a failed window is re-sent next run and the cursor
+    /// never passes data that was not accepted. `advance` must move the
+    /// cursor toward `floor`. (Was the steps-backfill loop in `HealthSync`.)
+    @MainActor
+    static func runCursorBackfill<Cursor: Comparable>(
+        initial: Cursor,
+        floor: Cursor,
+        checkStop: StopCheck,
+        advance: (Cursor) async throws -> Cursor?,
+        saveCursor: (Cursor) -> Void
+    ) async throws {
+        var cursor = initial
+        while cursor > floor {
+            try checkStop()
+            guard let next = try await advance(cursor) else { break }
+            cursor = next
+            saveCursor(cursor)
+        }
+    }
+
+    // MARK: - Stop condition & observer wakeup
+
+    /// Shared stop-condition body: both engines' `checkStop` throw
+    /// `CancellationError` when their stopped flag is set.
+    static func throwIfStopped(_ stopped: Bool) throws {
+        if stopped { throw CancellationError() }
+    }
+
+    /// Acknowledges a HealthKit observer wakeup (S8): `completion` runs
+    /// first, promptly, on every wakeup; `wake` (the full sync) runs right
+    /// after, only when the wakeup carried no error. The system gives only
+    /// a short execution budget after an observer fires, and the full sync
+    /// (network + retries) cannot fit in it; anchors make an interrupted
+    /// run resumable. (Was the `HKObserverQuery` handler in `HealthSync`.)
+    static func handleObserverWakeup(
+        error: Error?,
+        completion: () -> Void,
+        wake: () -> Void
+    ) {
+        completion()
+        guard error == nil else { return }
+        wake()
+    }
 }
+
+/// Thrown when a sync is paused because the app left the foreground or
+/// background time ran out. Produced by `HealthWeightSync`'s retry tail
+/// and classified by its run loop (S2: the type lives in the shared core).
+struct HealthSyncPausedError: Error {}
 
 /// Persisted HealthKit query anchors (and cursors), per signed-in user, person and type.
 /// Moved verbatim from `HealthSync.swift` (S2 engine merge): keys, load and

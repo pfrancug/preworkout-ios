@@ -98,9 +98,6 @@ private enum KnownWeightStore {
     }
 }
 
-/// Thrown when a sync is paused because the app left the foreground or background time ran out.
-private struct SyncPausedError: Error {}
-
 /// Two-way body-weight sync with Apple Health. Diary remains the source of truth
 /// in PreWorkout; Health samples we wrote are tagged so they are not imported twice.
 @MainActor
@@ -272,7 +269,7 @@ final class HealthWeightSync {
         } catch is CancellationError {
             pause(person: person, uploaded: uploaded, importFinished: importFinished, total: plannedTotal)
             return result
-        } catch is SyncPausedError {
+        } catch is HealthSyncPausedError {
             pause(person: person, uploaded: uploaded, importFinished: importFinished, total: plannedTotal)
             return result
         } catch {
@@ -575,7 +572,7 @@ final class HealthWeightSync {
     }
 
     private func checkStop() throws {
-        if expireFlag || Task.isCancelled { throw CancellationError() }
+        try HealthSyncEngine.throwIfStopped(expireFlag || Task.isCancelled)
     }
 
     private func startBackgroundTask() -> UIBackgroundTaskIdentifier {
@@ -608,7 +605,7 @@ final class HealthWeightSync {
         try await HealthSyncEngine.retrying(
             checkStop: { try self.checkStop() },
             exhausted: { error in
-                if self.expireFlag || Task.isCancelled || !self.isInForeground { return SyncPausedError() }
+                if self.expireFlag || Task.isCancelled || !self.isInForeground { return HealthSyncPausedError() }
                 return error!
             },
             operation: op

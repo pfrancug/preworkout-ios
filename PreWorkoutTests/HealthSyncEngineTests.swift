@@ -2,23 +2,32 @@ import XCTest
 
 @testable import PreWorkout
 
-/// Shared Health sync-engine core tests (S2 slice): the retry loop
+/// Shared Health sync-engine core tests (S2 completion): the retry loop
 /// (`HealthSyncEngine.retrying`, via its injected `checkStop` / `exhausted` /
 /// `operation` / `sleep` closures — no HealthKit, no network, no real
-/// delays), the shared anchored batch limit, and the chunked batch-push
-/// plumbing (`chunks`) extracted from both engines.
+/// delays), the shared anchored batch limit, the chunked batch-push
+/// plumbing (`chunks` / `forEachChunk` scheduling), the cursor-window
+/// backfill driver (`runCursorBackfill`: advance-then-save ordering), the
+/// shared stop condition (`throwIfStopped`), and the observer-wakeup
+/// acknowledgement ordering (`handleObserverWakeup`, S8).
 ///
 /// NOT covered here: the anchored drains (`drainAnchored` / `collectAdded`)
 /// are HealthKit-bound (concrete `HKHealthStore`, no injection seam), so no
 /// test in this file exercises them and no drain coverage is claimed — they
-/// stay verified by static delegation review only. Likewise the engines'
-/// private `retrying` wrappers are not invoked: the `exhausted` closures
-/// below replicate each engine's current tail (`HealthSync`: last error, or
+/// stay verified by static delegation review only. Likewise `sendSteps`
+/// (HealthKit statistics) and the observer registration itself
+/// (`HKObserverQuery` / background delivery) are HealthKit-bound; only
+/// their shared-core drivers are tested. `HealthWeightSync`'s `upload` /
+/// `pushDiary` per-chunk loops (inout checkpoint/known-sample mutation over
+/// API/HealthKit saves) are not exercised either. The engines' private
+/// `retrying` wrappers are not invoked: the `exhausted` closures below
+/// replicate each engine's current tail (`HealthSync`: last error, or
 /// `CancellationError` when there is none; `HealthWeightSync`: paused error
 /// when expired/cancelled/backgrounded, else the last error) with engine
-/// state simulated instead of UIKit/HealthKit state. `HealthWeightSync`'s
-/// private `SyncPausedError` is unreachable from tests, so a local sentinel
-/// stands in for that error class.
+/// state simulated instead of UIKit/HealthKit state. The paused error now
+/// lives in the core (`HealthSyncPausedError`), but the adapter closure
+/// that produces it is still replicated here, so a local sentinel stands
+/// in for that error class.
 final class HealthSyncEngineTests: XCTestCase {
     func testAnchoredBatchLimitMatchesFormerEngineConstants() {
         XCTAssertEqual(HealthSyncEngine.batchLimit, 500)
@@ -378,11 +387,222 @@ final class HealthSyncEngineTests: XCTestCase {
         XCTAssertEqual(recorder.delays, [400_000_000, 800_000_000])
         XCTAssertEqual(recorder.exhaustedCalls, 1)
     }
+
+    // MARK: - Batch scheduling (`forEachChunk`)
+
+    func testForEachChunkRunsOperationPerChunkInOrderWithIndexes() async throws {
+        let recorder = RetryRecorder()
+        try await HealthSyncEngine.forEachChunk(
+            of: [1, 2, 3, 4, 5],
+            size: 2,
+            checkStop: { _ = recorder.recordCheckStopCall() }
+        ) { index, chunk in
+            recorder.recordChunk(index: index, chunk: chunk)
+        }
+        XCTAssertEqual(recorder.recordedChunks, [[1, 2], [3, 4], [5]])
+        XCTAssertEqual(recorder.chunkIndexes, [0, 1, 2])
+        XCTAssertEqual(recorder.checkStopCalls, 3)
+    }
+
+    func testForEachChunkOfEmptyInputRunsNothing() async throws {
+        let recorder = RetryRecorder()
+        try await HealthSyncEngine.forEachChunk(
+            of: [Int](),
+            size: 200,
+            checkStop: { _ = recorder.recordCheckStopCall() }
+        ) { index, chunk in
+            recorder.recordChunk(index: index, chunk: chunk)
+        }
+        XCTAssertEqual(recorder.recordedChunks, [])
+        XCTAssertEqual(recorder.chunkIndexes, [])
+        XCTAssertEqual(recorder.checkStopCalls, 0)
+    }
+
+    // Stop landing before the second batch: the first batch ran, the
+    // second operation is never called (the per-batch stop check the
+    // engines relied on inline).
+    func testForEachChunkStopsBeforeBatchWhenCheckStopThrows() async throws {
+        let recorder = RetryRecorder()
+        var thrown: Error?
+        do {
+            try await HealthSyncEngine.forEachChunk(
+                of: [1, 2, 3, 4],
+                size: 2,
+                checkStop: {
+                    if recorder.recordCheckStopCall() == 2 {
+                        throw CancellationError()
+                    }
+                }
+            ) { index, chunk in
+                recorder.recordChunk(index: index, chunk: chunk)
+            }
+        } catch {
+            thrown = error
+        }
+        XCTAssertTrue(thrown is CancellationError, "expected CancellationError, got \(String(describing: thrown))")
+        XCTAssertEqual(recorder.recordedChunks, [[1, 2]])
+        XCTAssertEqual(recorder.chunkIndexes, [0])
+        XCTAssertEqual(recorder.checkStopCalls, 2)
+    }
+
+    // MARK: - Cursor-window backfill (`runCursorBackfill`)
+
+    // Each window is advanced (sent) before its cursor is saved, and the
+    // run stops as soon as the cursor reaches the floor — the steps
+    // backfill ordering (send, then persist) from `HealthSync.importSteps`.
+    func testRunCursorBackfillSavesAfterEachSuccessfulAdvanceUntilFloor() async throws {
+        let recorder = RetryRecorder()
+        try await HealthSyncEngine.runCursorBackfill(
+            initial: 10,
+            floor: 1,
+            checkStop: { _ = recorder.recordCheckStopCall() },
+            advance: { cursor in
+                recorder.recordEvent("advance:\(cursor)")
+                return cursor - 3
+            },
+            saveCursor: { cursor in
+                recorder.recordEvent("save:\(cursor)")
+            }
+        )
+        XCTAssertEqual(recorder.events, [
+            "advance:10", "save:7",
+            "advance:7", "save:4",
+            "advance:4", "save:1",
+        ])
+        XCTAssertEqual(recorder.checkStopCalls, 3)
+    }
+
+    func testRunCursorBackfillWithCursorAtOrBelowFloorRunsNothing() async throws {
+        let recorder = RetryRecorder()
+        try await HealthSyncEngine.runCursorBackfill(
+            initial: 1,
+            floor: 1,
+            checkStop: { _ = recorder.recordCheckStopCall() },
+            advance: { cursor in
+                recorder.recordEvent("advance:\(cursor)")
+                return cursor - 1
+            },
+            saveCursor: { cursor in
+                recorder.recordEvent("save:\(cursor)")
+            }
+        )
+        XCTAssertEqual(recorder.events, [])
+        XCTAssertEqual(recorder.checkStopCalls, 0)
+    }
+
+    // `advance` returning nil is the adapters' calendar-guard break: the
+    // run stops without saving a cursor for the un-sent window.
+    func testRunCursorBackfillStopsOnNilAdvanceWithoutSaving() async throws {
+        let recorder = RetryRecorder()
+        try await HealthSyncEngine.runCursorBackfill(
+            initial: 5,
+            floor: 0,
+            checkStop: { _ = recorder.recordCheckStopCall() },
+            advance: { cursor in
+                recorder.recordEvent("advance:\(cursor)")
+                return cursor == 5 ? 4 : nil
+            },
+            saveCursor: { cursor in
+                recorder.recordEvent("save:\(cursor)")
+            }
+        )
+        XCTAssertEqual(recorder.events, ["advance:5", "save:4", "advance:4"])
+        XCTAssertEqual(recorder.checkStopCalls, 2)
+    }
+
+    // A failed window propagates and is not saved (it will be re-sent next
+    // run); windows saved before the failure stay saved.
+    func testRunCursorBackfillPropagatesAdvanceFailureWithoutSavingThatWindow() async throws {
+        let recorder = RetryRecorder()
+        var thrown: Error?
+        do {
+            try await HealthSyncEngine.runCursorBackfill(
+                initial: 10,
+                floor: 0,
+                checkStop: { _ = recorder.recordCheckStopCall() },
+                advance: { cursor in
+                    recorder.recordEvent("advance:\(cursor)")
+                    if cursor == 7 {
+                        throw RetrySentinelError.permanent
+                    }
+                    return cursor - 3
+                },
+                saveCursor: { cursor in
+                    recorder.recordEvent("save:\(cursor)")
+                }
+            )
+        } catch {
+            thrown = error
+        }
+        XCTAssertEqual(thrown as? RetrySentinelError, RetrySentinelError.permanent)
+        XCTAssertEqual(recorder.events, ["advance:10", "save:7", "advance:7"])
+    }
+
+    func testRunCursorBackfillStopsBeforeWindowWhenCheckStopThrows() async throws {
+        let recorder = RetryRecorder()
+        var thrown: Error?
+        do {
+            try await HealthSyncEngine.runCursorBackfill(
+                initial: 10,
+                floor: 0,
+                checkStop: {
+                    if recorder.recordCheckStopCall() == 2 {
+                        throw CancellationError()
+                    }
+                },
+                advance: { cursor in
+                    recorder.recordEvent("advance:\(cursor)")
+                    return cursor - 3
+                },
+                saveCursor: { cursor in
+                    recorder.recordEvent("save:\(cursor)")
+                }
+            )
+        } catch {
+            thrown = error
+        }
+        XCTAssertTrue(thrown is CancellationError, "expected CancellationError, got \(String(describing: thrown))")
+        XCTAssertEqual(recorder.events, ["advance:10", "save:7"])
+        XCTAssertEqual(recorder.checkStopCalls, 2)
+    }
+
+    // MARK: - Stop condition & observer wakeup
+
+    func testThrowIfStoppedThrowsCancellationOnlyWhenStopped() {
+        XCTAssertNoThrow(try HealthSyncEngine.throwIfStopped(false))
+        XCTAssertThrowsError(try HealthSyncEngine.throwIfStopped(true)) { error in
+            XCTAssertTrue(error is CancellationError, "expected CancellationError, got \(error)")
+        }
+    }
+
+    // S8: the completion handler runs first (promptly); only with no
+    // error does the wake action (full sync) follow.
+    func testHandleObserverWakeupCompletesBeforeWakingWithoutError() {
+        let recorder = RetryRecorder()
+        HealthSyncEngine.handleObserverWakeup(
+            error: nil,
+            completion: { recorder.recordEvent("completion") }
+        ) {
+            recorder.recordEvent("wake")
+        }
+        XCTAssertEqual(recorder.events, ["completion", "wake"])
+    }
+
+    func testHandleObserverWakeupCompletesWithoutWakingOnError() {
+        let recorder = RetryRecorder()
+        HealthSyncEngine.handleObserverWakeup(
+            error: RetrySentinelError.permanent,
+            completion: { recorder.recordEvent("completion") }
+        ) {
+            recorder.recordEvent("wake")
+        }
+        XCTAssertEqual(recorder.events, ["completion"])
+    }
 }
 
 /// Sentinel errors for the retry tests above. `.paused` stands in for the
-/// paused error class (`HealthWeightSync`'s private `SyncPausedError` is
-/// unreachable from tests); `.permanent` is any non-transient error.
+/// paused error class (`HealthSyncPausedError` in the shared core, produced
+/// by `HealthWeightSync`'s adapter tail); `.permanent` is any non-transient error.
 private enum RetrySentinelError: Error, Equatable {
     case permanent
     case paused
@@ -397,6 +617,9 @@ private final class RetryRecorder: @unchecked Sendable {
     private var delaysStorage: [UInt64] = []
     private var checkStopCallsStorage = 0
     private var exhaustedCallsStorage = 0
+    private var chunkIndexesStorage: [Int] = []
+    private var chunksStorage: [[Int]] = []
+    private var eventsStorage: [String] = []
 
     var operationCalls: Int {
         lock.lock()
@@ -420,6 +643,24 @@ private final class RetryRecorder: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return exhaustedCallsStorage
+    }
+
+    var chunkIndexes: [Int] {
+        lock.lock()
+        defer { lock.unlock() }
+        return chunkIndexesStorage
+    }
+
+    var recordedChunks: [[Int]] {
+        lock.lock()
+        defer { lock.unlock() }
+        return chunksStorage
+    }
+
+    var events: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return eventsStorage
     }
 
     func recordOperationCall() -> Int {
@@ -446,5 +687,18 @@ private final class RetryRecorder: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         exhaustedCallsStorage += 1
+    }
+
+    func recordChunk(index: Int, chunk: [Int]) {
+        lock.lock()
+        defer { lock.unlock() }
+        chunkIndexesStorage.append(index)
+        chunksStorage.append(chunk)
+    }
+
+    func recordEvent(_ event: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        eventsStorage.append(event)
     }
 }
