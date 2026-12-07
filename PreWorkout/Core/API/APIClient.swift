@@ -46,8 +46,8 @@ enum APIError: LocalizedError {
 private struct ErrorBody: Decodable { let error: String? }
 private struct Empty: Encodable {}
 
-/// JSON client for the PreWorkout Hono API (`/api/*`).
-/// Auth = Keychain Bearer token from Sign in with Apple (`POST /api/auth/apple/native`) only;
+/// JSON client for the PreWorkout Hono API (`/api/v1/*`, decision B: path versioning).
+/// Auth = Keychain Bearer token from Sign in with Apple (`POST /api/v1/auth/apple/native`) only;
 /// no cookies are stored or sent.
 ///
 /// Concurrency audit (S6): `URLSession` is thread-safe and is the only stored
@@ -74,7 +74,7 @@ final class APIClient: @unchecked Sendable {
     private func url(_ path: String) throws -> URL {
         // `path` starts with "/" and may carry a query string.
         guard let base = ServerConfig.baseURL,
-              let url = URL(string: "api" + path, relativeTo: base.appendingPathComponent("")) else {
+              let url = URL(string: "api/v1" + path, relativeTo: base.appendingPathComponent("")) else {
             throw APIError.noServer
         }
         return url.absoluteURL
