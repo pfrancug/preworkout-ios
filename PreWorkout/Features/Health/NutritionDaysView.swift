@@ -62,13 +62,15 @@ struct NutritionDaysView: View {
         .task {
             if !loaded { await load() }
         }
-        .refreshable {
-            await HealthSync.shared.sync(reason: "nutrition")
-            await load()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .healthSyncDidUpdate)) { _ in
-            Task { await load() }
-        }
+        .screenRefresh(
+            loadOnAppear: false,
+            refresh: load,
+            pullToRefresh: {
+                await HealthSync.shared.sync(reason: "nutrition")
+                await load()
+            },
+            onHealthSync: load
+        )
     }
 
     /// Cached/fetched days are shown as soon as any exists; loading and

@@ -25,6 +25,53 @@ extension View {
             .presentationDetents(detents)
             .presentationDragIndicator(.visible)
     }
+
+    /// Shared screen-refresh wiring, one place instead of copying the same
+    /// four modifiers per screen: load on appear (unless `loadOnAppear` is
+    /// false — screens that load via a guarded `.task` keep theirs),
+    /// pull-to-refresh, and reloads when the outbox flushes or a Health
+    /// sync lands. `pullToRefresh` defaults to `refresh`; the notification
+    /// handlers default to no-ops for screens that only listen to one.
+    func screenRefresh(
+        loadOnAppear: Bool = true,
+        refresh: @escaping () async -> Void,
+        pullToRefresh: (() async -> Void)? = nil,
+        onOutboxFlushed: (() async -> Void)? = nil,
+        onHealthSync: (() async -> Void)? = nil
+    ) -> some View {
+        modifier(ScreenRefreshModifier(
+            loadOnAppear: loadOnAppear,
+            refresh: refresh,
+            pullToRefresh: pullToRefresh,
+            onOutboxFlushed: onOutboxFlushed,
+            onHealthSync: onHealthSync
+        ))
+    }
+}
+
+private struct ScreenRefreshModifier: ViewModifier {
+    let loadOnAppear: Bool
+    let refresh: () async -> Void
+    let pullToRefresh: (() async -> Void)?
+    let onOutboxFlushed: (() async -> Void)?
+    let onHealthSync: (() async -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                guard loadOnAppear else { return }
+                Task { await refresh() }
+            }
+            .refreshable { await (pullToRefresh ?? refresh)() }
+            .onReceive(NotificationCenter.default.publisher(for: .outboxFlushed)) { _ in
+                guard let onOutboxFlushed else { return }
+                Task { await onOutboxFlushed() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .healthSyncDidUpdate)) { _ in
+                guard let onHealthSync else { return }
+                Task { await onHealthSync() }
+            }
+    }
 }
 
 private struct KeepsTabBarVisible: ViewModifier {

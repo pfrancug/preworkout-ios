@@ -133,9 +133,14 @@ final class HealthSync {
                     completion()
                     return
                 }
+                // Acknowledge the wakeup promptly (S8): the system gives only a
+                // short execution budget after an observer fires, and the full
+                // sync (network + retries) cannot fit in it. The sync still
+                // runs right after, on the main actor, starting its own
+                // background task; anchors make an interrupted run resumable.
+                completion()
                 Task { @MainActor in
                     await HealthSync.shared.sync(reason: "observer")
-                    completion()
                 }
             }
             store.execute(query)

@@ -111,22 +111,6 @@ struct LiveFinishView: View {
             if let error {
                 Section { ErrorText(message: error) }
             }
-
-            Section {
-                LVCta(mood: .done) {
-                    Task { await save() }
-                } content: {
-                    if saving {
-                        ProgressView().tint(.white)
-                    } else {
-                        Image(systemName: "checkmark")
-                        Text("Zapisz trening")
-                    }
-                }
-                .disabled(saving || done)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-            }
         }
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
@@ -134,6 +118,26 @@ struct LiveFinishView: View {
         .background { LiveAmbient(mood: .done, lightsOff: batterySaver) }
         .safeAreaInset(edge: .top, spacing: 0) {
             keepTrainingBar
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            LVCta(mood: .done) {
+                Task { await save() }
+            } content: {
+                if saving {
+                    ProgressView().tint(.white)
+                } else {
+                    Image(systemName: "checkmark")
+                    Text("Zapisz trening")
+                }
+            }
+            .disabled(saving || done)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .background(
+                LinearGradient(colors: [LV.bg.opacity(0), LV.bg.opacity(0.92), LV.bg], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea(edges: .bottom)
+            )
         }
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.visible, for: .tabBar)

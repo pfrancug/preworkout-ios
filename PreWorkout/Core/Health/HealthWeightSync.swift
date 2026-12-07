@@ -60,12 +60,45 @@ private enum HealthSyncCheckpointStore {
 
     static func save(_ checkpoint: HealthSyncCheckpoint) {
         guard let file = file(person: checkpoint.person) else { return }
-        try? JSONEncoder().encode(checkpoint).write(to: file, options: .atomic)
+        // Same protection class as the live session: the background HealthKit
+        // refresh must be able to resume from this checkpoint after first unlock.
+        try? JSONEncoder().encode(checkpoint).write(
+            to: file,
+            options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        )
     }
 
     static func clear(person: String) {
         guard let file = file(person: person) else { return }
         try? FileManager.default.removeItem(at: file)
+    }
+}
+
+/// One own Health sample as `pushDiary` needs to remember it: the anchored
+/// query (N15) only returns new/changed samples, so the version and value of
+/// every own sample is kept here (updated from each anchored drain and after
+/// each batch we write) and consulted instead of re-scanning all of Health.
+private struct KnownWeightSample: Codable {
+    var kg: Double
+    var version: Int
+    var uuid: String
+}
+
+private enum KnownWeightStore {
+    private static func key(_ person: String) -> String {
+        "preworkout.health.knownWeight.\(DiskCache.currentUserId() ?? "-").\(person)"
+    }
+
+    static func load(person: String) -> [String: KnownWeightSample] {
+        guard let data = UserDefaults.standard.data(forKey: key(person)),
+              let value = try? JSONDecoder().decode([String: KnownWeightSample].self, from: data) else { return [:] }
+        return value
+    }
+
+    static func save(_ value: [String: KnownWeightSample], person: String) {
+        if let data = try? JSONEncoder().encode(value) {
+            UserDefaults.standard.set(data, forKey: key(person))
+        }
     }
 }
 
@@ -84,6 +117,8 @@ final class HealthWeightSync {
     private static let kg = HKUnit.gramUnit(with: .kilo)
     private static let type = HKQuantityType.quantityType(forIdentifier: .bodyMass)!
     private static let batchSize = 100
+    /// Page size of the anchored drain below (same as in `HealthSync`).
+    private static let anchorBatchLimit = 500
     private static let retryDelays: [UInt64] = [400_000_000, 800_000_000, 1_600_000_000]
 
     private let store = HKHealthStore()
@@ -150,8 +185,31 @@ final class HealthWeightSync {
         }
 
         do {
-            let samples = try await loadSamples()
+            // Anchored drain (N15): only samples added/deleted since the saved
+            // anchor are read (the first sync with no anchor still reads all
+            // history once, to seed the anchor and the known-samples cache).
+            // The new anchor is saved only after the import below succeeded,
+            // so an interrupted sync re-reads the same delta and the existing
+            // checkpoint filters out dates already uploaded.
+            let drained = try await loadAddedSamples(person: person)
+            let samples = drained.added
             try checkStop()
+            var knownById = KnownWeightStore.load(person: person)
+            let deletedUUIDs = Set(drained.deletedUUIDs)
+            if !deletedUUIDs.isEmpty {
+                knownById = knownById.filter { !deletedUUIDs.contains($0.value.uuid) }
+            }
+            for sample in samples {
+                if let identifier = sample.metadata?[HKMetadataKeySyncIdentifier] as? String,
+                   identifier.hasPrefix(Self.prefix) {
+                    knownById[identifier] = KnownWeightSample(
+                        kg: sample.quantity.doubleValue(for: Self.kg),
+                        version: (sample.metadata?[HKMetadataKeySyncVersion] as? NSNumber)?.intValue ?? 0,
+                        uuid: sample.uuid.uuidString.lowercased()
+                    )
+                }
+            }
+            KnownWeightStore.save(knownById, person: person)
             replacedDays = []
             var patches = importForeign(samples, into: &result)
             if !uploaded.isEmpty {
@@ -180,12 +238,34 @@ final class HealthWeightSync {
                 }
             }
 
+            // Import succeeded (or there was nothing to import): the anchor can
+            // move. Samples this run writes below come back as added next time
+            // and are filtered out as our own, like any own sample.
+            if let newAnchor = drained.newAnchor {
+                HealthAnchorStore.save(newAnchor, "weight-diary", person: person)
+            }
+
             if canShare {
-                try await pushDiary(result, person: person, existing: samples)
+                try await pushDiary(result, person: person, known: &knownById)
                 if !replacedDays.isEmpty {
                     let ids = Set(replacedDays.map { Self.syncIdentifier(person: person, day: $0) })
-                    let ours = samples.filter { ids.contains(($0.metadata?[HKMetadataKeySyncIdentifier] as? String) ?? "") }
-                    if !ours.isEmpty { try await store.delete(ours) }
+                    // Only the replaced days are queried (one day each), instead
+                    // of scanning the whole history for our own samples.
+                    var ours: [HKQuantitySample] = []
+                    for day in replacedDays.sorted() {
+                        ours += try await loadSamples(day: day).filter {
+                            ids.contains(($0.metadata?[HKMetadataKeySyncIdentifier] as? String) ?? "")
+                        }
+                    }
+                    if !ours.isEmpty {
+                        try await store.delete(ours)
+                        for sample in ours {
+                            if let identifier = sample.metadata?[HKMetadataKeySyncIdentifier] as? String {
+                                knownById[identifier] = nil
+                            }
+                        }
+                        KnownWeightStore.save(knownById, person: person)
+                    }
                     replacedDays = []
                 }
             }
@@ -246,7 +326,8 @@ final class HealthWeightSync {
             // Bump the sync version past the sample already in Health (the same
             // forward-only pattern as in `pushDiary`), instead of re-saving
             // version 1, which HealthKit would reject as not newer.
-            let existing = try await loadSamples().first {
+            // Only this day's samples are read (N15), not the whole history.
+            let existing = try await loadSamples(day: day).first {
                 ($0.metadata?[HKMetadataKeySyncIdentifier] as? String) == identifier
             }
             let version = ((existing?.metadata?[HKMetadataKeySyncVersion] as? NSNumber)?.intValue ?? 0) + 1
@@ -260,7 +341,8 @@ final class HealthWeightSync {
     func delete(day: String, person: String) async {
         guard canShare, DayString.date(from: day) != nil else { return }
         do {
-            let samples = try await loadSamples()
+            // Only this day's samples are read (N15), not the whole history.
+            let samples = try await loadSamples(day: day)
             let id = Self.syncIdentifier(person: person, day: day)
             let ours = samples.filter {
                 ($0.metadata?[HKMetadataKeySyncIdentifier] as? String) == id
@@ -275,11 +357,20 @@ final class HealthWeightSync {
 
     // MARK: Private
 
-    private func loadSamples() async throws -> [HKQuantitySample] {
+    /// Targeted one-day read (single-row write/delete and replaced-day cleanup):
+    /// a date-bounded sample query instead of the whole body-mass history.
+    private func loadSamples(day: String) async throws -> [HKQuantitySample] {
+        guard let start = DayString.date(from: day),
+              let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return [] }
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+        return try await loadSamples(predicate: predicate)
+    }
+
+    private func loadSamples(predicate: NSPredicate?) async throws -> [HKQuantitySample] {
         try await withCheckedThrowingContinuation { cont in
             let query = HKSampleQuery(
                 sampleType: Self.type,
-                predicate: nil,
+                predicate: predicate,
                 limit: HKObjectQueryNoLimit,
                 sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
             ) { _, results, error in
@@ -291,6 +382,37 @@ final class HealthWeightSync {
             }
             store.execute(query)
         }
+    }
+
+    /// Incremental body-mass read (N15), the same anchored pattern as the
+    /// nutrition/sample import in `HealthSync`: drains batches from the saved
+    /// per-account anchor and returns the new anchor WITHOUT saving it — the
+    /// caller saves it only after the import succeeded, so a cut-off sync
+    /// re-reads the same delta instead of losing it. Deleted samples come
+    /// back as UUIDs only.
+    private func loadAddedSamples(person: String) async throws -> (added: [HKQuantitySample], deletedUUIDs: [String], newAnchor: HKQueryAnchor?) {
+        var added: [HKQuantitySample] = []
+        var deletedUUIDs: [String] = []
+        // Distinct anchor key ("weight-diary", not HealthSync's "weight"
+        // sample-import anchor): the two engines drain the same sample type
+        // independently and must not consume each other's deltas.
+        var anchor = HealthAnchorStore.load("weight-diary", person: person)
+        var newAnchor: HKQueryAnchor?
+        while true {
+            try checkStop()
+            let descriptor = HKAnchoredObjectQueryDescriptor(
+                predicates: [.quantitySample(type: Self.type)],
+                anchor: anchor,
+                limit: Self.anchorBatchLimit
+            )
+            let result = try await descriptor.result(for: store)
+            added.append(contentsOf: result.addedSamples)
+            deletedUUIDs.append(contentsOf: result.deletedObjects.map { $0.uuid.uuidString.lowercased() })
+            newAnchor = result.newAnchor
+            anchor = result.newAnchor
+            if result.addedSamples.count + result.deletedObjects.count < Self.anchorBatchLimit { break }
+        }
+        return (added, deletedUUIDs, newAnchor)
     }
 
     private func importForeign(_ samples: [HKQuantitySample], into rows: inout [DiaryRow]) -> [DiaryWeightPatch] {
@@ -407,25 +529,23 @@ final class HealthWeightSync {
         }
     }
 
-    private func pushDiary(_ rows: [DiaryRow], person: String, existing: [HKQuantitySample]) async throws {
-        let known = existing.reduce(into: [String: HKQuantitySample]()) { result, sample in
-            if let identifier = sample.metadata?[HKMetadataKeySyncIdentifier] as? String {
-                result[identifier] = sample
-            }
-        }
+    /// `known` is the remembered own-sample map (see `KnownWeightStore`),
+    /// updated in place after every saved batch so a resumed sync continues
+    /// versions forward instead of re-saving an already-written version.
+    private func pushDiary(_ rows: [DiaryRow], person: String, known: inout [String: KnownWeightSample]) async throws {
         var pending: [HKQuantitySample] = []
         for row in rows where row.source == .app {
             guard let kg = (row.appWeight ?? row.weight).within(Limits.bodyWeightKg) else { continue }
             let day = String(row.date.prefix(10))
             let identifier = Self.syncIdentifier(person: person, day: day)
-            if let already = known[identifier], abs(already.quantity.doubleValue(for: Self.kg) - kg) < 0.05 {
+            if let already = known[identifier], abs(already.kg - kg) < 0.05 {
                 continue
             }
             // Same pattern as nutrition mirroring in HealthSync: the next version
             // only moves forward from the sample already in Health, so samples
             // synced before this change (version 1) are rewritten as 2, etc.
             // The sync identifier is unchanged, so no duplicate sample is created.
-            let version = ((known[identifier]?.metadata?[HKMetadataKeySyncVersion] as? NSNumber)?.intValue ?? 0) + 1
+            let version = (known[identifier]?.version ?? 0) + 1
             if let sample = quantitySample(kg: kg, day: day, person: person, version: version) {
                 pending.append(sample)
             }
@@ -438,8 +558,18 @@ final class HealthWeightSync {
         while index < pending.count {
             try checkStop()
             let end = min(index + Self.batchSize, pending.count)
-            let chunk: [HKObject] = Array(pending[index..<end])
-            try await store.save(chunk)
+            let chunk = Array(pending[index..<end])
+            try await store.save(chunk.map { $0 as HKObject })
+            for sample in chunk {
+                if let identifier = sample.metadata?[HKMetadataKeySyncIdentifier] as? String {
+                    known[identifier] = KnownWeightSample(
+                        kg: sample.quantity.doubleValue(for: Self.kg),
+                        version: (sample.metadata?[HKMetadataKeySyncVersion] as? NSNumber)?.intValue ?? 0,
+                        uuid: sample.uuid.uuidString.lowercased()
+                    )
+                }
+            }
+            KnownWeightStore.save(known, person: person)
             progress = HealthSyncProgress(phase: .writing, done: end, total: total)
             await Task.yield()
             index = end

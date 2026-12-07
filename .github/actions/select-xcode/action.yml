@@ -1,0 +1,25 @@
+name: Select Xcode 27
+description: Select Xcode 27 on the runner and fail when it is unavailable (no silent fallback to another Xcode).
+
+runs:
+  using: composite
+  steps:
+    - name: Select Xcode 27
+      shell: bash
+      run: |
+        set -euo pipefail
+        selected=""
+        for app in /Applications/Xcode_27.2.app /Applications/Xcode_27.1.app /Applications/Xcode_27.app; do
+          if [ -d "$app" ]; then
+            selected="$app"
+            break
+          fi
+        done
+        if [ -z "$selected" ]; then
+          echo "::error::Xcode 27 is unavailable on this runner; refusing to fall back to another Xcode."
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          exit 1
+        fi
+        sudo xcode-select -s "$selected"
+        xcodebuild -version
+        xcodebuild -showsdks | grep -E 'iphoneos|iOS'

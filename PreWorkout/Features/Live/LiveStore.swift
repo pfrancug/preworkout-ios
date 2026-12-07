@@ -52,6 +52,13 @@ final class LiveStore {
     @ObservationIgnored private let notificationSilencer = ForegroundNotificationSilencer()
     @ObservationIgnored private var activity: Activity<WorkoutActivityAttributes>?
     @ObservationIgnored private var lastContent: WorkoutActivityAttributes.ContentState?
+    /// Serializes Live Activity updates (N11): each new update task first
+    /// awaits the previous one, so an older state can never land after a newer.
+    @ObservationIgnored private var activityTask: Task<Void, Never>?
+    /// Serial background queue for session persistence (S7): writes run in
+    /// submission order off the main actor, so a newer snapshot is never
+    /// overtaken by an older one. `deleteAllLocalSessions` waits on it too.
+    private static let writeQueue = DispatchQueue(label: "preworkout.live.write")
     private let api: APIClient
 
     init(api: APIClient = .shared) {
@@ -221,8 +228,12 @@ final class LiveStore {
     }
 
     static func deleteAllLocalSessions() {
-        guard let dir = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else { return }
-        try? FileManager.default.removeItem(at: dir.appendingPathComponent("live", isDirectory: true))
+        // Wait for queued background writes first, then remove: a pending
+        // save must not recreate the directory after account deletion.
+        Self.writeQueue.sync {
+            guard let dir = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else { return }
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent("live", isDirectory: true))
+        }
     }
 
     // MARK: Feedback
@@ -243,7 +254,12 @@ final class LiveStore {
     // MARK: Side effects
 
     private func afterChange(save: Bool = true) {
-        if save, let personId { Self.write(session, person: personId) }
+        if save, let personId {
+            // Encode + write on the serial background queue (S7), with the
+            // snapshot taken now so later changes cannot leak into this write.
+            let snapshot = session
+            Self.writeQueue.async { Self.write(snapshot, person: personId) }
+        }
         updateTicker()
         updateIdleTimer()
         scheduleRestNotification()
@@ -424,7 +440,16 @@ final class LiveStore {
     }
 
     private func updateActivity() {
-        Task { await applyActivity() }
+        // Chain onto the previous update (N11): tasks used to run freely and
+        // could interleave at the awaited Activity.update, letting an older
+        // state land after a newer one. Now each applyActivity runs to
+        // completion before the next starts, and reads the latest session
+        // when it runs (the lastContent guard then drops duplicates).
+        let previous = activityTask
+        activityTask = Task { [weak self] in
+            await previous?.value
+            await self?.applyActivity()
+        }
     }
 
     /// Ends or updates the Live Activity without sending the main-actor
@@ -460,7 +485,10 @@ final class LiveStore {
 
     // MARK: Storage
 
-    private static func url(_ person: String) -> URL? {
+    // Storage runs on the background write queue (see afterChange), so these
+    // helpers are nonisolated: they touch only FileManager and local
+    // encoder/decoder instances, never actor-isolated state.
+    nonisolated private static func url(_ person: String) -> URL? {
         guard let dir = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true) else { return nil }
         let folder = dir.appendingPathComponent("live", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -468,12 +496,12 @@ final class LiveStore {
         return folder.appendingPathComponent("\(safe).json")
     }
 
-    private static func read(_ person: String) -> LiveSession? {
+    nonisolated private static func read(_ person: String) -> LiveSession? {
         guard let url = url(person), let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(LiveSession.self, from: data)
     }
 
-    private static func write(_ session: LiveSession?, person: String) {
+    nonisolated private static func write(_ session: LiveSession?, person: String) {
         guard let url = url(person) else { return }
         if let session, let data = try? JSONEncoder().encode(session) {
             try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

@@ -138,11 +138,13 @@ struct WeightView: View {
         .task {
             if !loaded { await load() }
         }
-        .refreshable { await load(sync: true) }
-        .onReceive(NotificationCenter.default.publisher(for: .outboxFlushed)) { _ in Task { await load() } }
-        .onReceive(NotificationCenter.default.publisher(for: .healthSyncDidUpdate)) { _ in
-            Task { await refreshRows() }
-        }
+        .screenRefresh(
+            loadOnAppear: false,
+            refresh: { await load() },
+            pullToRefresh: { await load(sync: true) },
+            onOutboxFlushed: { await load() },
+            onHealthSync: refreshRows
+        )
         .onChange(of: health.lastError) { _, newValue in
             error = newValue
         }
@@ -648,6 +650,11 @@ private struct WeightEditorSheet: View {
     var onSave: (Date, Double, Int?) async -> Void
     @State private var saving = false
 
+    private var canSave: Bool {
+        guard let weight = editor.weight else { return false }
+        return Limits.bodyWeightKg.contains(weight)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -665,24 +672,28 @@ private struct WeightEditorSheet: View {
             }
             .navigationTitle(editor.entryId == nil ? String(localized: "Dodaj wagę") : String(localized: "Edytuj wagę"))
             .navigationBarTitleDisplayMode(.inline)
+            .bottomSaveBar(
+                title: "Zapisz",
+                message: canSave ? nil : Limits.bodyWeightKg.message,
+                isEnabled: canSave,
+                isSaving: saving
+            ) { save() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Anuluj") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Zapisz") {
-                        guard let weight = editor.weight, Limits.bodyWeightKg.contains(weight) else { return }
-                        saving = true
-                        Task {
-                            await onSave(editor.date, weight, editor.entryId)
-                            saving = false
-                            dismiss()
-                        }
-                    }
-                    .disabled(!Limits.bodyWeightKg.contains(editor.weight ?? 0) || saving)
-                }
             }
         }
         .appSheet([.medium])
+    }
+
+    private func save() {
+        guard let weight = editor.weight, Limits.bodyWeightKg.contains(weight), !saving else { return }
+        saving = true
+        Task {
+            await onSave(editor.date, weight, editor.entryId)
+            saving = false
+            dismiss()
+        }
     }
 }

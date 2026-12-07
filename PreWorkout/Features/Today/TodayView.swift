@@ -70,13 +70,15 @@ struct TodayView: View {
             .foregroundStyle(LV.text)
             .navigationTitle("Dziś")
             .safeAreaInset(edge: .bottom, spacing: 0) { startBar }
-            .onAppear { Task { await load() } }
-            .refreshable {
-                if healthOn { await healthSync.sync(reason: "today") }
-                await load()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .outboxFlushed)) { _ in Task { await load() } }
-            .onReceive(NotificationCenter.default.publisher(for: .healthSyncDidUpdate)) { _ in Task { await load() } }
+            .screenRefresh(
+                refresh: load,
+                pullToRefresh: {
+                    if healthOn { await healthSync.sync(reason: "today") }
+                    await load()
+                },
+                onOutboxFlushed: load,
+                onHealthSync: load
+            )
             .sheet(isPresented: $showStartOptions) {
                 StartOptionsSheet(onStarted: onStart)
             }

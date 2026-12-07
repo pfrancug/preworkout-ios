@@ -107,13 +107,15 @@ struct StepsView: View {
         .task {
             if !loaded { await load() }
         }
-        .refreshable {
-            await HealthSync.shared.sync(reason: "steps")
-            await load()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .healthSyncDidUpdate)) { _ in
-            Task { await load() }
-        }
+        .screenRefresh(
+            loadOnAppear: false,
+            refresh: load,
+            pullToRefresh: {
+                await HealthSync.shared.sync(reason: "steps")
+                await load()
+            },
+            onHealthSync: load
+        )
     }
 
     /// Cached/fetched hours are shown as soon as any exists; loading and

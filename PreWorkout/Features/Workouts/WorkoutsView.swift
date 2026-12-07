@@ -51,11 +51,7 @@ struct WorkoutsView: View {
                         }
                     }
                 }
-                .refreshable { await load() }
-                .onReceive(NotificationCenter.default.publisher(for: .outboxFlushed)) { _ in Task { await load() } }
-                .onReceive(NotificationCenter.default.publisher(for: .healthSyncDidUpdate)) { _ in
-                    Task { await loadHealth() }
-                }
+                .screenRefresh(loadOnAppear: false, refresh: load, onOutboxFlushed: load, onHealthSync: loadHealth)
             }
             .navigationTitle("Treningi")
             .toolbar {

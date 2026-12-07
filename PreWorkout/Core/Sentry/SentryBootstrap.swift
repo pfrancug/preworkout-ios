@@ -1,15 +1,36 @@
 import Foundation
 import Sentry
 
-/// Starts Sentry once at launch. Events are anonymous and scrubbed of Health/weight data.
+/// Starts Sentry once at launch (non-DEBUG builds only; see `start()`).
+/// Events are anonymous and scrubbed of Health/weight data by protected key.
 enum SentryBootstrap {
     private static let anonymousIdKey = "preworkout.sentry.anonymousUserId"
-    private static let sensitiveKeyFragments = [
-        "weight", "waga", "healthkit", "bodymass", "body_mass", "body-mass",
-        "bmi", "hkquantity", "hkmetadata", "hkunit",
+
+    /// Health-related key fragments (normalized: folded, lowercased, split on
+    /// non-alphanumerics and camelCase boundaries). A dictionary entry whose
+    /// key matches one of these is redacted wholesale, whatever its value
+    /// type — numbers under a health key never leave the device. Short
+    /// fragments must match a whole key token (`fat`, `kcal`, `bmi`); longer
+    /// ones may also span the joined key (`bodyMass`, `stepCount`).
+    private static let protectedHealthKeyFragments = [
+        "weight", "waga", "bodymass", "bodyfat", "fatmass", "leanmass", "musclemass", "bmi",
+        "steps", "stepcount", "kroki",
+        "nutrition", "odzywianie", "kcal", "calorie", "calories", "kalorie",
+        "energyburned", "activeenergy", "protein", "bialko", "carbs", "carbohydrate", "fat",
+        "heartrate", "tetno", "pulse", "distance", "dystans",
+        "healthkit", "hkquantity", "hkmetadata", "hkunit", "hksample", "hkworkout", "hkstatistics",
+        "glucose", "bloodpressure", "cisnienie", "sleep", "spo2", "vo2max", "ecg",
+        "waist", "height", "wzrost",
     ]
 
     static func start() {
+        // Decision: Sentry is not started in DEBUG builds (the same gate as
+        // Analytics) — local debug crashes stay local and never reach the
+        // Sentry project. Release/TestFlight builds start it, and every event
+        // still passes the key-based scrubber below before sending.
+#if DEBUG
+        return
+#else
         SentrySDK.start { options in
             options.dsn = Bundle.main.object(forInfoDictionaryKey: "SentryDSN") as? String
             options.sendDefaultPii = false
@@ -25,6 +46,7 @@ enum SentryBootstrap {
             }
         }
         assignAnonymousUser()
+#endif
     }
 
     private static var releaseName: String {
@@ -35,11 +57,8 @@ enum SentryBootstrap {
     }
 
     private static var environment: String {
-#if DEBUG
-        "debug"
-#else
+        // Only reached outside DEBUG (`start()` returns early there).
         isTestFlight ? "testflight" : "production"
-#endif
     }
 
     private static var isTestFlight: Bool {
@@ -69,17 +88,7 @@ enum SentryBootstrap {
             user.ipAddress = nil
             user.name = nil
             if let data = user.data {
-                var cleaned: [String: Any] = [:]
-                for (key, value) in data {
-                    if isSensitiveKey(key) {
-                        cleaned[key] = "[redacted]"
-                    } else if let text = value as? String, containsSensitive(text) {
-                        cleaned[key] = "[redacted]"
-                    } else {
-                        cleaned[key] = value
-                    }
-                }
-                user.data = cleaned
+                user.data = scrubDictionary(data)
             }
             event.user = user
         }
@@ -94,7 +103,7 @@ enum SentryBootstrap {
         }
         if let breadcrumbs = event.breadcrumbs {
             for crumb in breadcrumbs {
-                if let message = crumb.message, containsSensitive(message) {
+                if let message = crumb.message, mentionsProtectedHealthKey(message) {
                     crumb.message = "[redacted]"
                 }
                 if let data = crumb.data {
@@ -111,26 +120,74 @@ enum SentryBootstrap {
             request.queryString = nil
             event.request = request
         }
-        if let message = event.message?.formatted, containsSensitive(message) {
+        // Exception values are free text without keys: drop the whole value
+        // when it mentions a protected health key (e.g. "weight: 82 kg"); the
+        // exception type and stacktrace stay, so the crash remains groupable.
+        if let exceptions = event.exceptions {
+            for exception in exceptions {
+                if let value = exception.value, mentionsProtectedHealthKey(value) {
+                    exception.value = "[redacted]"
+                }
+            }
+            event.exceptions = exceptions
+        }
+        if let message = event.message?.formatted, mentionsProtectedHealthKey(message) {
             event.message = SentryMessage(formatted: "[redacted]")
         }
         return event
     }
 
-    private static func containsSensitive(_ text: String) -> Bool {
-        let lowered = text.lowercased()
-        return sensitiveKeyFragments.contains { fragment in lowered.contains(fragment) }
+    /// Free-text fields (exception values, log messages) carry no keys, so the
+    /// only available signal is a mention of a protected health key in the
+    /// text itself; the whole text is then redacted by the caller.
+    private static func mentionsProtectedHealthKey(_ text: String) -> Bool {
+        isProtectedHealthKey(text)
     }
 
-    private static func isSensitiveKey(_ key: String) -> Bool {
-        let lowered = key.lowercased()
-        return sensitiveKeyFragments.contains { fragment in lowered.contains(fragment) }
+    private static func isProtectedHealthKey(_ key: String) -> Bool {
+        let tokens = keyTokens(key)
+        let joined = tokens.joined()
+        return protectedHealthKeyFragments.contains { fragment in
+            tokens.contains(fragment) || (fragment.count >= 5 && joined.contains(fragment))
+        }
     }
 
+    /// Splits a key (or free text) into lowercase, diacritic-folded tokens on
+    /// non-alphanumeric boundaries and camelCase transitions (`bodyMass` ->
+    /// ["body", "mass"], `weight_kg` -> ["weight", "kg"]).
+    private static func keyTokens(_ text: String) -> [String] {
+        let folded = text.folding(options: .diacriticInsensitive, locale: nil)
+        var tokens: [String] = []
+        var current = ""
+        for scalar in folded.unicodeScalars {
+            if CharacterSet.alphanumerics.contains(scalar) {
+                // Split camelCase humps only (body|Mass); acronym runs stay one
+                // token (BMI, HKQuantity), matching fragments after lowercasing.
+                if CharacterSet.uppercaseLetters.contains(scalar), !current.isEmpty,
+                   current.last?.isLowercase == true {
+                    tokens.append(current.lowercased())
+                    current = ""
+                }
+                current.append(Character(scalar))
+            } else if !current.isEmpty {
+                tokens.append(current.lowercased())
+                current = ""
+            }
+        }
+        if !current.isEmpty {
+            tokens.append(current.lowercased())
+        }
+        return tokens
+    }
+
+    /// Key-based recursion: an entry under a protected health key is redacted
+    /// wholesale (including nested numbers); every other value is kept as is
+    /// and only recursed into when it is a dictionary or an array of them.
+    /// String values under non-health keys are not word-scanned.
     private static func scrubDictionary(_ input: [String: Any]) -> [String: Any] {
         var output: [String: Any] = [:]
         for (key, value) in input {
-            if isSensitiveKey(key) {
+            if isProtectedHealthKey(key) {
                 output[key] = "[redacted]"
                 continue
             }
@@ -141,13 +198,8 @@ enum SentryBootstrap {
                     if let nested = item as? [String: Any] {
                         return scrubDictionary(nested)
                     }
-                    if let text = item as? String, containsSensitive(text) {
-                        return "[redacted]"
-                    }
                     return item
                 }
-            } else if let text = value as? String, containsSensitive(text) {
-                output[key] = "[redacted]"
             } else {
                 output[key] = value
             }
@@ -158,11 +210,7 @@ enum SentryBootstrap {
     private static func scrubStringMap(_ input: [String: String]) -> [String: String] {
         var output: [String: String] = [:]
         for (key, value) in input {
-            if isSensitiveKey(key) || containsSensitive(value) {
-                output[key] = "[redacted]"
-            } else {
-                output[key] = value
-            }
+            output[key] = isProtectedHealthKey(key) ? "[redacted]" : value
         }
         return output
     }

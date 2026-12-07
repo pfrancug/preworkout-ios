@@ -49,12 +49,18 @@ private struct Empty: Encodable {}
 /// JSON client for the PreWorkout Hono API (`/api/*`).
 /// Auth = Keychain Bearer token from Sign in with Apple (`POST /api/auth/apple/native`) only;
 /// no cookies are stored or sent.
+///
+/// Concurrency audit (S6): `URLSession` is thread-safe and is the only stored
+/// state, which is what makes `@unchecked Sendable` sound here. A single
+/// shared `JSONEncoder`/`JSONDecoder` pair was also held before; those types
+/// are not safe for concurrent use, so every call now creates its own
+/// encoder/decoder (cheap at this client's call rate). Cookie storage stays
+/// disabled on the session configuration below (`nil` storage, never accept,
+/// never set), so no cookie surface remains to audit beyond that.
 final class APIClient: @unchecked Sendable {
     static let shared = APIClient()
 
     private let session: URLSession
-    private let decoder = JSONDecoder()
-    private let encoder = JSONEncoder()
 
     init() {
         let config = URLSessionConfiguration.default
@@ -72,6 +78,11 @@ final class APIClient: @unchecked Sendable {
             throw APIError.noServer
         }
         return url.absoluteURL
+    }
+
+    private func errorMessage(_ data: Data) -> String? {
+        // Per-call decoder: JSONDecoder is not safe to share across tasks.
+        (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
     }
 
     @discardableResult
@@ -96,12 +107,12 @@ final class APIClient: @unchecked Sendable {
             if !path.hasPrefix("/auth/") {
                 NotificationCenter.default.post(name: .apiUnauthorized, object: nil)
             }
-            let message = (try? decoder.decode(ErrorBody.self, from: data))?.error
+            let message = errorMessage(data)
             throw message.map { APIError.http(status: 401, message: $0) } ?? APIError.unauthorized
         }
         if http.statusCode == 304 { return (data, http) }
         guard (200..<300).contains(http.statusCode) else {
-            let message = (try? decoder.decode(ErrorBody.self, from: data))?.error
+            let message = errorMessage(data)
                 ?? "\(method) \(path) failed (\(http.statusCode))"
             throw APIError.http(status: http.statusCode, message: message)
         }
@@ -112,7 +123,8 @@ final class APIClient: @unchecked Sendable {
         // An empty body is read as JSON `null`, so optional results decode to nil.
         let data = data.isEmpty ? Data("null".utf8) : data
         do {
-            return try decoder.decode(T.self, from: data)
+            // Per-call decoder: JSONDecoder is not safe to share across tasks.
+            return try JSONDecoder().decode(T.self, from: data)
         } catch {
             throw APIError.decoding(String(describing: error))
         }
@@ -159,7 +171,8 @@ final class APIClient: @unchecked Sendable {
     }
 
     func encodeBody<B: Encodable>(_ body: B) throws -> Data {
-        try encoder.encode(body)
+        // Per-call encoder: JSONEncoder is not safe to share across tasks.
+        try JSONEncoder().encode(body)
     }
 
     /// Sends a write kept in the offline outbox.
@@ -197,13 +210,13 @@ final class APIClient: @unchecked Sendable {
     }
 
     func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, body: B) async throws -> T {
-        let (data, _) = try await raw(method, path, body: try encoder.encode(body))
+        let (data, _) = try await raw(method, path, body: try encodeBody(body))
         return try decode(data)
     }
 
     /// Write without a response body (the API answers 204).
     func sendNoContent<B: Encodable>(_ method: String, _ path: String, body: B) async throws {
-        try await raw(method, path, body: try encoder.encode(body))
+        try await raw(method, path, body: try encodeBody(body))
     }
 
     func sendNoContent(_ method: String, _ path: String) async throws {

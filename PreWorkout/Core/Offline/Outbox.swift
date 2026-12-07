@@ -108,6 +108,13 @@ enum OutboxRules {
 
 /// Queue file per user, outside Caches so logging out or clearing the cache does not lose writes.
 enum OutboxStore {
+    /// Serial background queue for writes: `Outbox` is a `@MainActor` class, so
+    /// encoding + writing the queue file there blocked the UI on every offline
+    /// save. Saves run here in submission order (a later snapshot can never be
+    /// overtaken by an earlier one); `removeAll` waits on the same queue so a
+    /// pending save can never recreate the directory after account deletion.
+    nonisolated(unsafe) private static let writeQueue = DispatchQueue(label: "preworkout.outbox.write")
+
     private static func file(_ userId: String) -> URL? {
         guard let base = try? FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
@@ -128,6 +135,13 @@ enum OutboxStore {
     }
 
     static func save(_ items: [OutboxItem], userId: String) {
+        let snapshot = items
+        writeQueue.async {
+            saveNow(snapshot, userId: userId)
+        }
+    }
+
+    private static func saveNow(_ items: [OutboxItem], userId: String) {
         guard let file = file(userId) else { return }
         if items.isEmpty {
             try? FileManager.default.removeItem(at: file)
@@ -136,16 +150,24 @@ enum OutboxStore {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .millisecondsSince1970
         if let data = try? encoder.encode(items) {
-            try? data.write(to: file, options: .atomic)
+            // Same protection class as the live session: readable by the
+            // background HealthKit refresh after first unlock.
+            try? data.write(
+                to: file,
+                options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+            )
         }
     }
 
-    /// Removes every queue (account deletion).
+    /// Removes every queue (account deletion). Runs on the write queue, after
+    /// any pending save, so nothing is recreated afterwards.
     static func removeAll() {
-        guard let base = try? FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false
-        ) else { return }
-        try? FileManager.default.removeItem(at: base.appendingPathComponent("preworkout-outbox", isDirectory: true))
+        writeQueue.sync {
+            guard let base = try? FileManager.default.url(
+                for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false
+            ) else { return }
+            try? FileManager.default.removeItem(at: base.appendingPathComponent("preworkout-outbox", isDirectory: true))
+        }
     }
 }
 

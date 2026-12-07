@@ -1,0 +1,28 @@
+name: Import distribution certificate
+description: >-
+  Import the Apple Distribution certificate from DIST_CERT_P12_BASE64 /
+  DIST_CERT_PASSWORD (passed through the calling step's env) into a temporary
+  keychain and fail when no Apple Distribution identity is present.
+
+runs:
+  using: composite
+  steps:
+    - name: Import distribution certificate
+      shell: bash
+      run: |
+        set -euo pipefail
+        KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+        KEYCHAIN_PASSWORD="$(uuidgen)"
+        printf '%s' "$DIST_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+        security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+        security set-keychain-settings -lut 21600 "$KEYCHAIN"
+        security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+        security import "$RUNNER_TEMP/dist.p12" -P "$DIST_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+        security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+        security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+        rm -f "$RUNNER_TEMP/dist.p12"
+        security find-identity -v -p codesigning "$KEYCHAIN"
+        if ! security find-identity -v -p codesigning "$KEYCHAIN" | grep -q "Apple Distribution"; then
+          echo "::error::No Apple Distribution identity in the keychain"
+          exit 1
+        fi

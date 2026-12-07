@@ -1,11 +1,14 @@
 name: Release
 
-# Tag-driven GitHub Release: pushing a vX.Y.Z tag publishes a GitHub
-# Release whose notes are the matching changelog.md section. No assets.
-# The iOS/TestFlight build for the same tag still runs in ios.yml.
+# Tag-driven GitHub Release, gated on the iOS build: this workflow now runs
+# from `workflow_run` completion of the iOS workflow instead of in parallel
+# with it, and the job is skipped unless that run was a successful push for a
+# v*.*.* tag. A failed or cancelled tag build therefore never publishes a
+# Release. Notes are the matching changelog.md section. No assets.
 on:
-  push:
-    tags: ['v*.*.*']
+  workflow_run:
+    workflows: ['iOS']
+    types: [completed]
 
 permissions:
   contents: write
@@ -13,14 +16,72 @@ permissions:
 jobs:
   release:
     name: GitHub Release
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      startsWith(github.event.workflow_run.head_branch, 'v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Verify version sources match the tag
+        env:
+          TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          tag = os.environ["TAG"]
+          version = tag[1:] if tag.startswith("v") else tag
+
+          def fail(message):
+              print(f"::error::{message}", file=sys.stderr)
+              sys.exit(1)
+
+          try:
+              project_yml = open("project.yml", encoding="utf-8").read()
+          except FileNotFoundError:
+              fail("project.yml not found; cannot verify MARKETING_VERSION.")
+          match = re.search(r'MARKETING_VERSION:\s*"([^"]+)"', project_yml)
+          if not match:
+              fail("MARKETING_VERSION not found in project.yml.")
+          if match.group(1) != version:
+              fail(
+                  f"Tag {tag} does not match MARKETING_VERSION "
+                  f"{match.group(1)} in project.yml."
+              )
+
+          try:
+              changelog_md = open("changelog.md", encoding="utf-8").read()
+          except FileNotFoundError:
+              fail("changelog.md not found.")
+          if not re.search(
+              r"^## \[" + re.escape(version) + r"\]", changelog_md, re.MULTILINE
+          ):
+              fail(f"No changelog.md section for version {version} (tag {tag}).")
+
+          try:
+              changelog_swift = open(
+                  "PreWorkout/Features/WhatsNew/Changelog.swift", encoding="utf-8"
+              ).read()
+          except FileNotFoundError:
+              fail("Changelog.swift not found.")
+          if not re.search(
+              r'version:\s*"' + re.escape(version) + r'"', changelog_swift
+          ):
+              fail(f"No Changelog.swift entry for version {version} (tag {tag}).")
+
+          print(f"Version sources agree for {tag}.")
+          PY
 
       - name: Extract release notes from changelog.md
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event.workflow_run.head_branch }}
         run: |
           python3 - <<'PY'
           import os
@@ -56,7 +117,7 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event.workflow_run.head_branch }}
         run: >
           gh release create "$TAG"
           --title "PreWorkout iOS $TAG"

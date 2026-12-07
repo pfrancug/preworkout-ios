@@ -11,6 +11,12 @@ enum DiskCache {
 
     private static let folderName = "preworkout-cache"
     private static let currentName = "current-user.txt"
+    /// Memoized current user id. Reading current-user.txt from disk on every
+    /// cache lookup put synchronous file IO on the caller's actor (often the
+    /// main actor); UserDefaults (system-cached, thread-safe) is consulted
+    /// first and the file is read once to populate it. Kept in sync by
+    /// `setCurrentUser`/`clearAll` below.
+    private static let currentUserDefaultsKey = "preworkout.diskCache.currentUserId"
 
     private static var root: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
@@ -18,21 +24,36 @@ enum DiskCache {
     }
 
     static func currentUserId() -> String? {
+        if let memoized = UserDefaults.standard.string(forKey: currentUserDefaultsKey),
+           !memoized.isEmpty {
+            return memoized
+        }
         guard let root, let raw = try? String(contentsOf: root.appendingPathComponent(currentName), encoding: .utf8) else {
             return nil
         }
         let id = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return id.isEmpty ? nil : id
+        guard !id.isEmpty else { return nil }
+        UserDefaults.standard.set(id, forKey: currentUserDefaultsKey)
+        return id
     }
 
     static func setCurrentUser(_ userId: String) {
-        guard let root else { return }
+        guard let root, let data = userId.data(using: .utf8) else { return }
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try? userId.data(using: .utf8)?.write(to: root.appendingPathComponent(currentName), options: .atomic)
+        do {
+            try data.write(
+                to: root.appendingPathComponent(currentName),
+                options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+            )
+            UserDefaults.standard.set(userId, forKey: currentUserDefaultsKey)
+        } catch {
+            UserDefaults.standard.removeObject(forKey: currentUserDefaultsKey)
+        }
     }
 
     /// Removes every cached response (logout, account deletion, account switch).
     static func clearAll() {
+        UserDefaults.standard.removeObject(forKey: currentUserDefaultsKey)
         guard let root else { return }
         try? FileManager.default.removeItem(at: root)
     }
@@ -68,7 +89,13 @@ enum DiskCache {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let env = Envelope(etag: etag, data: data, savedAt: Date())
         guard let blob = try? JSONEncoder().encode(env) else { return }
-        try? blob.write(to: url, options: .atomic)
+        // Same protection class as the live session (.completeFileProtection-
+        // UntilFirstUserAuthentication): readable by background HealthKit
+        // refresh after the first unlock, nothing stricter.
+        try? blob.write(
+            to: url,
+            options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        )
     }
 
     static func write<T: Encodable>(_ key: Key, etag: String?, value: T) {

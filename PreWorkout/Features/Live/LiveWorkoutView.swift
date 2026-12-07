@@ -159,6 +159,11 @@ struct LiveWorkoutView: View {
                     insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
                     removal: .opacity
                 ))
+                if session.exercises.count > 1 {
+                    exerciseNav(session)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                }
                 dock(session, stage: st, now: now, mood: md)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 12)
@@ -180,12 +185,44 @@ struct LiveWorkoutView: View {
                 let dx = g.translation.width, dy = g.translation.height
                 let far = abs(dx) > 60 || (abs(g.predictedEndTranslation.width) > 160 && abs(dx) > 30)
                 guard far, abs(dx) > abs(dy) * 2 else { return }
-                let target = session.current + (g.translation.width < 0 ? 1 : -1)
-                guard session.exercises.indices.contains(target) else { return }
-                forward = g.translation.width < 0
-                live.tap()
-                live.update { s, _ in s.goTo(target) }
+                goToExercise(session, offset: g.translation.width < 0 ? 1 : -1)
             }
+    }
+
+    private func goToExercise(_ session: LiveSession, offset: Int) {
+        let target = session.current + offset
+        guard session.exercises.indices.contains(target) else { return }
+        forward = offset > 0
+        live.tap()
+        live.update { s, _ in s.goTo(target) }
+    }
+
+    /// Visible previous/next exercise buttons just above the dock, in the
+    /// thumb zone: the swipe above stays, but browsing no longer depends on
+    /// discovering it. Same LV pills and 44 pt hit height as the rest stage.
+    private func exerciseNav(_ session: LiveSession) -> some View {
+        let isFirst = session.current <= 0
+        let isLast = session.current >= session.exercises.count - 1
+        return HStack(spacing: 12) {
+            LVPill(action: { goToExercise(session, offset: -1) }) {
+                Image(systemName: "chevron.left")
+                Text("Poprzednie")
+            }
+            .opacity(isFirst ? 0.35 : 1)
+            .disabled(isFirst)
+            Spacer(minLength: 8)
+            Text("Ćwiczenie \(session.current + 1) z \(session.exercises.count)")
+                .lvCaps()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 8)
+            LVPill(action: { goToExercise(session, offset: 1) }) {
+                Text("Następne ćwiczenie")
+                Image(systemName: "chevron.right")
+            }
+            .opacity(isLast ? 0.35 : 1)
+            .disabled(isLast)
+        }
     }
 
     // MARK: Header: add · clock (tap = pause) · menu, then exercise progress

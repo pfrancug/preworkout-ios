@@ -181,6 +181,59 @@ struct ErrorText: View {
     }
 }
 
+/// Persistent bottom save bar for form sheets: the primary action stays
+/// reachable with the thumb while the form scrolls. `message` explains why
+/// the button is disabled (the easy-round pattern: a disabled save never
+/// sits unexplained next to the fields it depends on).
+struct BottomSaveBar: View {
+    let title: LocalizedStringKey
+    var message: String?
+    var isEnabled = true
+    var isSaving = false
+    let action: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let message, !message.isEmpty {
+                Text(verbatim: message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Button(action: action) {
+                HStack(spacing: 8) {
+                    if isSaving {
+                        ProgressView().tint(.white)
+                    } else {
+                        Text(title).bold()
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 52)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!isEnabled || isSaving)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(Color(.secondarySystemBackground))
+    }
+}
+
+extension View {
+    /// Pins `BottomSaveBar` to the bottom safe area of a form.
+    func bottomSaveBar(
+        title: LocalizedStringKey,
+        message: String? = nil,
+        isEnabled: Bool = true,
+        isSaving: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) {
+            BottomSaveBar(title: title, message: message, isEnabled: isEnabled, isSaving: isSaving, action: action)
+        }
+    }
+}
+
 /// Small rounded tag (e.g. "Aktywny", "Własne").
 struct Tag: View {
     let text: Text

@@ -1,0 +1,55 @@
+name: Archive signed build
+description: Archive the scheme with automatic signing and an already-imported distribution certificate.
+
+inputs:
+  scheme:
+    description: Xcode scheme to archive.
+    required: false
+    default: PreWorkout
+  marketing-version:
+    description: MARKETING_VERSION build setting.
+    required: true
+  build-number:
+    description: CURRENT_PROJECT_VERSION build setting.
+    required: true
+  team-id:
+    description: DEVELOPMENT_TEAM build setting.
+    required: true
+  bundle-id:
+    description: APP_BUNDLE_ID build setting.
+    required: true
+  api-base-url:
+    description: API_BASE_URL build setting.
+    required: true
+  asc-key-id:
+    description: App Store Connect API key ID.
+    required: true
+  asc-issuer-id:
+    description: App Store Connect API key issuer ID.
+    required: true
+  key-path:
+    description: Path of the App Store Connect API key (.p8) file.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Archive (signed)
+      shell: bash
+      run: |
+        xcodebuild archive -quiet \
+          -project PreWorkout.xcodeproj \
+          -scheme "${{ inputs.scheme }}" \
+          -configuration Release \
+          -destination 'generic/platform=iOS' \
+          -archivePath "$RUNNER_TEMP/PreWorkout.xcarchive" \
+          -allowProvisioningUpdates \
+          -authenticationKeyPath "${{ inputs.key-path }}" \
+          -authenticationKeyID "${{ inputs.asc-key-id }}" \
+          -authenticationKeyIssuerID "${{ inputs.asc-issuer-id }}" \
+          CODE_SIGN_STYLE=Automatic \
+          DEVELOPMENT_TEAM="${{ inputs.team-id }}" \
+          APP_BUNDLE_ID="${{ inputs.bundle-id }}" \
+          API_BASE_URL="${{ inputs.api-base-url }}" \
+          MARKETING_VERSION="${{ inputs.marketing-version }}" \
+          CURRENT_PROJECT_VERSION="${{ inputs.build-number }}"

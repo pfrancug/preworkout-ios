@@ -2,6 +2,9 @@ import Foundation
 
 /// User-facing release notes bundled with the app (pl + en). Newest first.
 /// One entry per App Store / TestFlight version (`MARKETING_VERSION`).
+/// Keep in sync with `MARKETING_VERSION` in project.yml and changelog.md:
+/// every released version needs an entry in all three, and the release
+/// workflow fails when the tag and the three sources disagree.
 /// `highlight` items can appear in the "What's new" sheet after an update;
 /// the rest only show in Profile › What's new. How to add one: docs/WHATS_NEW.md.
 struct ChangelogEntry: Identifiable {
@@ -53,6 +56,26 @@ enum Changelog {
             .small("square.and.arrow.up", "Udostępnianie kart treningu zostało usunięte",
                    "Workout share cards have been removed"),
         ]),
+        ChangelogEntry(version: "0.1.19", date: "2026-12-05", items: [
+            .small("checkmark.shield", "Naprawiono podpisywanie archiwum: używa teraz tożsamości Apple Distribution",
+                   "Fixed archive signing: pinned to the Apple Distribution identity"),
+        ]),
+        ChangelogEntry(version: "0.1.18", date: "2026-12-05", items: [
+            .small("iphone", "Wysyłka dSYM do Sentry w CI używa teraz Sentry CLI",
+                   "Sentry dSYM upload in CI now uses the Sentry CLI"),
+        ]),
+        ChangelogEntry(version: "0.1.17", date: "2026-12-05", items: [
+            .small("house", "Zakładka Dziś: kalorie i makro względem celu, dzisiejsze kroki, 7-dniowy trend wagi, ostatni trening i heatmapa 12 tygodni. Przycisk Zacznij trening otwiera sesję na żywo (Wróć do treningu, gdy trwa)",
+                   "Today tab: calories and macros against the daily goal, today's steps, the 7-day weight trend, the last workout, and a 12-week heatmap, with a Start workout button that opens a live session (Back to workout while one is running)"),
+            .small("heart", "Rozszerzona dwukierunkowa synchronizacja z Apple Health: odżywianie, kroki i treningi obok wagi, automatycznie po otwarciu aplikacji. Treningi z PreWorkout pojawiają się w Health z samym czasem; treningi z innych aplikacji są w historii i kalendarzu",
+                   "Expanded two-way Apple Health sync: nutrition, steps, and workouts sync in both directions alongside weight, automatically after the app opens. PreWorkout workouts appear in Health with duration only; workouts recorded by other apps appear in history and on the calendar"),
+            .small("gearshape", "W Ustawieniach › Preferencje wybierasz pierwszeństwo źródła: Health, PreWorkout albo Zachowaj oba. Przy Zachowaj oba dzień z różnicą wagi lub odżywiania ma ikonę konfliktu; przy PreWorkout zastępowane i usuwane są tylko własne wpisy aplikacji w Health",
+                   "Data source priority in Settings > Preferences: Health, PreWorkout, or Keep both. With Keep both, a day where weight or nutrition differs shows a conflict icon; with PreWorkout, only PreWorkout's own Health entries are replaced or deleted"),
+            .small("figure.walk", "Szczegóły kroków: słupki godzinowe dnia ze średnią z 7 dni oraz słupki dzienne ze średnią tygodnia i miesiąca",
+                   "Steps detail views: hourly bars for the day with a 7-day average, and daily bars with an average for week and month"),
+            .small("square.and.arrow.up", "Usunięto udostępnianie treningu z podsumowania i dawnych treningów w historii",
+                   "Removed workout sharing from the workout summary and from past workouts in history"),
+        ]),
         ChangelogEntry(version: "0.1.16", date: "2026-12-03", items: [
             .big("gearshape", "Profil to Twoje dane, cele i konto. Ustawienia dzielą się na Preferencje (trening, język, bateria) i Ogólne (konto, Health, informacje)",
                  "Profile is your data, goals and account. Settings split into Preferences (workout, language, battery) and General (account, Health, about)"),
@@ -88,6 +111,40 @@ enum Changelog {
                    "In exercise details you can hide an exercise so it no longer appears in the live workout picker"),
             .small("ellipsis", "W menu treningu „Zakończ” i „Porzuć” są teraz obok siebie, a ustawienia trafiły do osobnej grupy",
                    "In the workout menu, Finish and Discard now sit together, and the settings moved into their own group"),
+        ]),
+        ChangelogEntry(version: "0.1.12", date: "2026-11-27", items: [
+            .small("arrow.clockwise", "Błędy 503 i sieciowe są ponawiane, a surowe komunikaty sterownika bazy nie pokazują się w aplikacji",
+                   "503 and network errors are retried, and raw driver messages are no longer shown in the app"),
+        ]),
+        ChangelogEntry(version: "0.1.11", date: "2026-11-26", items: [
+            .small("stopwatch", "Tryb stopera, odliczania i ręczny dla serii na czas",
+                   "Stopwatch, countdown, and manual modes for timed sets"),
+            .small("iphone", "Naprawiono układ ekranu zakończenia treningu; puste sesje treningowe można teraz zapisać",
+                   "Fixed the finish-workout screen layout, and empty workout sessions can be saved"),
+            .small("ellipsis", "Naprawiono usterki nawigacji i paska zakładek",
+                   "Fixed navigation and tab bar glitches"),
+        ]),
+        ChangelogEntry(version: "0.1.10", date: "2026-11-26", items: [
+            .small("calendar", "Datę urodzenia wybierasz z kalendarza zamiast wpisywać wiek",
+                   "Birth date is picked from a date picker instead of typing an age"),
+            .small("checklist", "Pola liczbowe są walidowane, a złe zapisane dane nie psują już wartości",
+                   "Numeric inputs are validated, and bad stored data is tolerated instead of breaking the affected value"),
+            .small("heart.text.square", "Synchronizacja wagi z Health wznawia się po zerwaniu sieci w tle",
+                   "Health weight sync resumes after background network drops"),
+            .small("rectangle.stack", "Lista wpisów wagi jest paginowana",
+                   "The weight entries list is paginated"),
+        ]),
+        ChangelogEntry(version: "0.1.9", date: "2026-11-26", items: [
+            .small("chart.line.uptrend.xyaxis", "Sygnały onboardingu i wyszukiwania ćwiczeń w anonimowej analityce produktu",
+                   "Onboarding and exercise-search signals in the anonymous product analytics"),
+            .small("eye.slash", "Usunięto hałaśliwe sygnały z analityki produktu",
+                   "Removed noisy analytics signals that were dropped from the product analytics"),
+        ]),
+        ChangelogEntry(version: "0.1.8", date: "2026-11-26", items: [
+            .small("iphone", "Raporty awarii w Sentry, z wysyłką dSYM z CI",
+                   "Sentry crash reporting, with dSYM upload from CI"),
+            .small("chart.line.uptrend.xyaxis", "Anonimowa analityka produktu w TelemetryDeck, oparta na sygnałach funkcji",
+                   "Anonymous TelemetryDeck product analytics based on feature signals"),
         ]),
         ChangelogEntry(version: "0.1.7", date: "2026-11-26", items: [
             .big("calendar", "Kalendarz ma teraz własną zakładkę: widok miesiąca i tygodnia, aktywności i notatki do dni",

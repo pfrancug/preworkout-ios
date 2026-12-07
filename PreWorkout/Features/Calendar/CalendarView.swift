@@ -14,6 +14,11 @@ struct CalendarView: View {
     @State private var workouts: [WorkoutSummary] = []
     @State private var healthWorkouts: [HealthWorkout] = []
     @State private var entries: CalendarEntries = [:]
+    /// Inclusive date window the current `entries` were fetched for (S17), and
+    /// the person they belong to. A new period inside the window needs no
+    /// refetch; outside it, only that window is requested (`?from=&to=`).
+    @State private var entriesWindow: (from: String, to: String)?
+    @State private var entriesPerson: String?
     @State private var notes: [String: String] = [:]
     @State private var categories: [ActivityCategory] = []
     @State private var items: [String: [CalendarItem]] = [:]
@@ -90,12 +95,14 @@ struct CalendarView: View {
                     }
                 }
             }
-            .onAppear { Task { await load() } }
-            .refreshable { await load() }
-            .onReceive(NotificationCenter.default.publisher(for: .outboxFlushed)) { _ in Task { await load() } }
-            .onReceive(NotificationCenter.default.publisher(for: .healthSyncDidUpdate)) { _ in Task { await load() } }
+            .screenRefresh(refresh: load, onOutboxFlushed: load, onHealthSync: load)
             .onChange(of: mode) { _, _ in
                 anchor = DayString.date(from: selected) ?? Date()
+            }
+            // Period navigation outside the fetched entries window refetches
+            // just that window (S17); inside it this is a no-op.
+            .onChange(of: anchor) { _, _ in
+                Task { await loadEntriesIfNeeded(person: appState.activePersonId) }
             }
             .sheet(item: $editor) { target in
                 CalendarEntrySheet(
@@ -488,11 +495,84 @@ struct CalendarView: View {
         items = result
     }
 
+    // MARK: Entries fetch window (S17)
+
+    /// The visible period expanded by about two months each way, as inclusive
+    /// `YYYY-MM-DD` bounds for `?from=&to=`. Shifting one period at a time
+    /// stays inside the previously fetched window; larger jumps refetch.
+    private func neededEntriesWindow() -> (from: String, to: String) {
+        let start: Date
+        let end: Date
+        if mode == .month {
+            start = monthStart
+            let days = calendar.range(of: .day, in: .month, for: monthStart)?.count ?? 30
+            end = calendar.date(byAdding: .day, value: max(days - 1, 0), to: monthStart) ?? monthStart
+        } else {
+            start = weekStart
+            end = weekDays.last ?? weekStart
+        }
+        let from = calendar.date(byAdding: .day, value: -62, to: start) ?? start
+        let to = calendar.date(byAdding: .day, value: 62, to: end) ?? end
+        return (DayString.string(from: from), DayString.string(from: to))
+    }
+
+    /// Fetches only the needed window when the current one does not cover it,
+    /// then merges it in. Throws so `load()` can fold the failure into its
+    /// banner; navigation-triggered calls use `loadEntriesIfNeeded`.
+    private func fetchCalendarEntries(person: String) async throws {
+        if entriesPerson != person {
+            entries = [:]
+            entriesWindow = nil
+            entriesPerson = person
+        }
+        let needed = neededEntriesWindow()
+        if let window = entriesWindow, window.from <= needed.from, window.to >= needed.to {
+            return
+        }
+        let fetched = try await APIClient.shared.calendarEntries(person: person, from: needed.from, to: needed.to)
+        applyCalendarEntries(fetched, from: needed.from, to: needed.to)
+    }
+
+    private func applyCalendarEntries(_ fetched: CalendarEntries, from: String, to: String) {
+        if fetched.keys.contains(where: { $0 < from || $0 > to }) {
+            // Safe fallback: the server ignored `?from=&to=` and answered with
+            // the full history — take it wholesale (the previous behavior) and
+            // leave the window unknown so the next load retries the range.
+            entries = fetched
+            entriesWindow = nil
+            return
+        }
+        // Ranged answer: replace this window's dates, keep everything outside.
+        for date in entries.keys.filter({ $0 >= from && $0 <= to }) {
+            entries[date] = nil
+        }
+        for (date, byId) in fetched {
+            entries[date] = byId
+        }
+        entriesWindow = (from: from, to: to)
+    }
+
+    private func loadEntriesIfNeeded(person: String) async {
+        do {
+            try await fetchCalendarEntries(person: person)
+        } catch {
+            if !Task.isCancelled {
+                loadError = error.localizedDescription
+            }
+        }
+        rebuild()
+    }
+
     private func load() async {
         guard !loading else { return }
         loading = true
         defer { loading = false }
         let person = appState.activePersonId
+        if entriesPerson != person {
+            entries = [:]
+            entriesWindow = nil
+            entriesPerson = person
+        }
         if workouts.isEmpty, let cached: [WorkoutSummary] = DiskCache.read("workouts", person: person) {
             workouts = cached
         }
@@ -514,7 +594,7 @@ struct CalendarView: View {
 
         var failure: String?
         do { categories = try await APIClient.shared.categories(person: person) } catch { failure = error.localizedDescription }
-        do { entries = try await APIClient.shared.calendarEntries(person: person) } catch { failure = error.localizedDescription }
+        do { try await fetchCalendarEntries(person: person) } catch { failure = error.localizedDescription }
         do { notes = try await APIClient.shared.calendarNotes(person: person) } catch { failure = error.localizedDescription }
         do { workouts = try await APIClient.shared.workouts(person: person) } catch { failure = error.localizedDescription }
         if healthPerson {
@@ -562,7 +642,9 @@ struct CalendarView: View {
                 _ = try await APIClient.shared.createCalendarEntry(date: draft.date, entry: input, person: person)
                 Analytics.send("Calendar.activityAdded")
             }
-            entries = try await APIClient.shared.calendarEntries(person: person)
+            // The window may not cover a just-created entry's date; refetch it.
+            entriesWindow = nil
+            try await fetchCalendarEntries(person: person)
             rebuild()
         } catch {
             self.error = error.localizedDescription
@@ -573,6 +655,7 @@ struct CalendarView: View {
         let person = appState.activePersonId
         do {
             try await APIClient.shared.deleteCalendarEntry(entry.id, person: person)
+            entriesWindow = nil
             for (date, byId) in entries where byId[entry.id] != nil {
                 entries[date]?[entry.id] = nil
             }
@@ -694,42 +777,40 @@ struct CalendarEntrySheet: View {
                         .maxLength($note, 1000)
                         .lineLimit(2...6)
                 }
-                if !canSave {
-                    Section {
-                        Text("Wybierz aktywność albo podaj nazwę, aby zapisać.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
             }
             .navigationTitle(target.item == nil ? String(localized: "Dodaj aktywność") : String(localized: "Edytuj aktywność"))
             .navigationBarTitleDisplayMode(.inline)
+            .bottomSaveBar(
+                title: "Zapisz",
+                message: canSave ? nil : String(localized: "Wybierz aktywność albo podaj nazwę, aby zapisać."),
+                isEnabled: canSave,
+                isSaving: saving
+            ) { save() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Anuluj") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Zapisz") {
-                        saving = true
-                        let draft = CalendarEntryDraft(
-                            date: DayString.string(from: date),
-                            categoryId: categoryId.isEmpty ? nil : categoryId,
-                            name: name.trimmingCharacters(in: .whitespaces),
-                            time: hasTime ? TimeText.string(from: start) : nil,
-                            timeEnd: hasTime && hasEnd ? TimeText.string(from: end) : nil,
-                            note: note.trimmingCharacters(in: .whitespacesAndNewlines)
-                        )
-                        Task {
-                            await onSave(draft)
-                            saving = false
-                            dismiss()
-                        }
-                    }
-                    .disabled(!canSave || saving)
-                }
             }
         }
         .appSheet([.large])
+    }
+
+    private func save() {
+        guard canSave, !saving else { return }
+        saving = true
+        let draft = CalendarEntryDraft(
+            date: DayString.string(from: date),
+            categoryId: categoryId.isEmpty ? nil : categoryId,
+            name: name.trimmingCharacters(in: .whitespaces),
+            time: hasTime ? TimeText.string(from: start) : nil,
+            timeEnd: hasTime && hasEnd ? TimeText.string(from: end) : nil,
+            note: note.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        Task {
+            await onSave(draft)
+            saving = false
+            dismiss()
+        }
     }
 }
 
@@ -765,24 +846,24 @@ struct DayNoteSheet: View {
             }
             .navigationTitle(Text(verbatim: DayString.dayLong(target.day)))
             .navigationBarTitleDisplayMode(.inline)
+            .bottomSaveBar(title: "Zapisz", isSaving: saving) { save() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Anuluj") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Zapisz") {
-                        saving = true
-                        let value = text
-                        Task {
-                            await onSave(value)
-                            saving = false
-                            dismiss()
-                        }
-                    }
-                    .disabled(saving)
-                }
             }
         }
         .appSheet([.medium, .large])
+    }
+
+    private func save() {
+        guard !saving else { return }
+        saving = true
+        let value = text
+        Task {
+            await onSave(value)
+            saving = false
+            dismiss()
+        }
     }
 }

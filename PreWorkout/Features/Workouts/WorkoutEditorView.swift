@@ -58,15 +58,13 @@ struct WorkoutEditorView: View {
                         if draft == original { dismiss() } else { confirmDiscard = true }
                     }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    if saving {
-                        ProgressView()
-                    } else {
-                        Button("Zapisz") { Task { await save() } }
-                            .bold()
-                    }
-                }
             }
+            .bottomSaveBar(
+                title: "Zapisz",
+                message: draft.validationError,
+                isEnabled: draft.validationError == nil,
+                isSaving: saving
+            ) { Task { await save() } }
             .alert("Odrzucić zmiany?", isPresented: $confirmDiscard) {
                 Button("Odrzuć zmiany", role: .destructive) { dismiss() }
                 Button("Anuluj", role: .cancel) {}

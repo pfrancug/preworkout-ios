@@ -154,8 +154,18 @@ extension APIClient {
 
     // MARK: Calendar
 
-    func calendarEntries(person id: String) async throws -> CalendarEntries {
-        try await get(personPath(id) + "/calendar/entries", cache: cacheKey("calendar-entries", person: id))
+    /// Calendar entries, optionally bounded to an inclusive `YYYY-MM-DD` range
+    /// (`?from=&to=`, S17). A ranged answer is a subset, so it is not stored
+    /// under the full-history DiskCache key; the caller merges it into the
+    /// entries it already holds. With no range the full history is fetched
+    /// and cached as before.
+    func calendarEntries(person id: String, from: String? = nil, to: String? = nil) async throws -> CalendarEntries {
+        var path = personPath(id) + "/calendar/entries"
+        if let from, let to {
+            path += "?from=\(seg(from))&to=\(seg(to))"
+            return try await get(path)
+        }
+        return try await get(path, cache: cacheKey("calendar-entries", person: id))
     }
 
     func calendarNotes(person id: String) async throws -> [String: String] {
