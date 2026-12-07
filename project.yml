@@ -5,6 +5,8 @@ options:
   bundleIdPrefix: com.example
   deploymentTarget:
     iOS: "17.0"
+    # watchOS 10 pairs with iOS 17 (plan proposal, confirm on a Mac).
+    watchOS: "10.0"
   developmentLanguage: pl
   createIntermediateGroups: true
   groupSortPosition: top
@@ -48,6 +50,7 @@ targets:
       - path: Shared
     dependencies:
       - target: PreWorkoutLiveActivity
+      - target: PreWorkoutWatch
       - sdk: HealthKit.framework
       - package: sentry-cocoa
         product: Sentry
@@ -118,6 +121,38 @@ targets:
         SKIP_INSTALL: YES
         SWIFT_EMIT_LOC_STRINGS: NO
 
+  # Watch companion (phone-mirrored live session, watchOS plan option A).
+  # Scaffold only: sources are watch-local on purpose — `Shared/` must NOT
+  # be added here, because WorkoutActivityAttributes imports ActivityKit
+  # (iOS only). WKApplication + companion id = mirrored mode (no
+  # independent launch); the watch app embeds in the iPhone app like the
+  # Live Activity extension does. App ID `<APP_BUNDLE_ID>.watch` must be
+  # registered analogously to `.LiveActivity` before the first signed build.
+  PreWorkoutWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: PreWorkoutWatch
+    info:
+      path: PreWorkoutWatch/Info.plist
+      properties:
+        CFBundleDisplayName: PreWorkout
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: pl
+        CFBundleLocalizations: [pl, en]
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: $(APP_BUNDLE_ID)
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).watch
+        TARGETED_DEVICE_FAMILY: "4"
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_PREVIEWS: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+
   # Minimal unit-test bundle, hosted in the app (the standard XcodeGen/Xcode
   # setup for logic tests with `@testable import`). Mirrors the app target's
   # settings structure; `GENERATE_INFOPLIST_FILE` is YES here only because the
@@ -143,6 +178,7 @@ schemes:
     build:
       targets:
         PreWorkout: all
+        PreWorkoutWatch: all
         PreWorkoutTests: [test]
     test:
       targets:
