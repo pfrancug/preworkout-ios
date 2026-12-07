@@ -11,6 +11,7 @@ struct LiveFinishView: View {
     @State private var done = false
     @State private var error: String?
     @AppStorage(AppSettings.batterySaverKey) private var batterySaver = true
+    @ScaledMetric(relativeTo: .largeTitle) private var finishIconSize: CGFloat = 40
 
     var body: some View {
         if let session = live.session {
@@ -26,7 +27,7 @@ struct LiveFinishView: View {
             Section {
                 VStack(spacing: 6) {
                     Image(systemName: "flag.checkered")
-                        .font(.system(size: 40, weight: .heavy))
+                        .font(.system(size: finishIconSize, weight: .heavy))
                         .foregroundStyle(.black)
                         .frame(width: 96, height: 96)
                         .background(LiveMood.done.cta, in: Circle())
@@ -34,7 +35,7 @@ struct LiveFinishView: View {
                         .padding(.top, 36)
                         .padding(.bottom, 12)
                     Text("Świetna robota")
-                        .font(.system(size: 30, weight: .heavy))
+                        .font(.system(.title, weight: .heavy))
                         .multilineTextAlignment(.center)
                         .minimumScaleFactor(0.7)
                         .lineLimit(2)
@@ -217,7 +218,7 @@ private struct StatTile<Caption: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: value)
-                .font(.system(size: 26, weight: .heavy, design: .rounded))
+                .font(.system(.title, design: .rounded, weight: .heavy))
                 .monospacedDigit()
             label
                 .font(.caption)

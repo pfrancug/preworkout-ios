@@ -24,6 +24,7 @@ struct TodayView: View {
     @State private var hasLoaded = false
     @State private var loadError: String?
     @State private var showStartOptions = false
+    @ScaledMetric(relativeTo: .title) private var bigStatSize: CGFloat = 30
 
     private static let heatmapWeeks = 12
     private static let stepsDays = 35
@@ -35,7 +36,7 @@ struct TodayView: View {
                 ScrollView {
                     VStack(spacing: 14) {
                         Text(verbatim: DayString.dayLong(DayString.today))
-                            .font(.system(size: 15))
+                            .font(.system(.subheadline))
                             .foregroundStyle(LV.muted)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if showsInitialLoading {
@@ -112,7 +113,7 @@ struct TodayView: View {
                 Spacer()
                 if chevron {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(.caption2, weight: .semibold))
                         .foregroundStyle(LV.faint)
                 }
             }
@@ -126,7 +127,7 @@ struct TodayView: View {
 
     private func mutedText(_ key: LocalizedStringKey) -> some View {
         Text(key)
-            .font(.system(size: 15))
+            .font(.system(.subheadline))
             .foregroundStyle(LV.muted)
     }
 
@@ -173,12 +174,12 @@ struct TodayView: View {
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 0) {
                 Text(verbatim: value.short(0))
-                    .font(.system(size: 22, weight: .heavy, design: .rounded))
+                    .font(.system(.title2, design: .rounded, weight: .heavy))
                     .monospacedDigit()
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                 Text(verbatim: target.map { "/ \($0.short(0)) kcal" } ?? "kcal")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(.caption2, weight: .semibold))
                     .foregroundStyle(LV.muted)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
@@ -193,11 +194,11 @@ struct TodayView: View {
         VStack(spacing: 4) {
             HStack {
                 Text(title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(.caption, weight: .semibold))
                     .foregroundStyle(LV.muted)
                 Spacer()
                 Text(verbatim: target.map { "\((value ?? 0).short(0)) / \($0.short(0)) g" } ?? "\((value ?? 0).short(0)) g")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(.caption, weight: .semibold))
                     .monospacedDigit()
             }
             GeometryReader { proxy in
@@ -243,12 +244,12 @@ struct TodayView: View {
                     if stepsToday > 0 || stepsAverage > 0 {
                         HStack(alignment: .firstTextBaseline) {
                             Text(verbatim: stepsToday.formatted())
-                                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                                .font(.system(size: bigStatSize, weight: .heavy, design: .rounded))
                                 .monospacedDigit()
                             Spacer()
                             if stepsAverage > 0 {
                                 Text("śr. \(stepsAverage.formatted()) / dzień")
-                                    .font(.system(size: 13))
+                                    .font(.system(.footnote))
                                     .foregroundStyle(LV.muted)
                             }
                         }
@@ -269,7 +270,7 @@ struct TodayView: View {
                     }
                 } label: {
                     Label("Połącz z Apple Health", systemImage: "heart")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(.subheadline, weight: .semibold))
                 }
                 .buttonStyle(.borderless)
                 .tint(LV.ember)
@@ -295,7 +296,7 @@ struct TodayView: View {
                 AxisValueLabel {
                     if let hour = value.as(Double.self) {
                         Text(verbatim: String(format: "%02d", Int(hour)))
-                            .font(.system(size: 10))
+                            .font(.system(.caption2))
                             .foregroundStyle(LV.faint)
                     }
                 }
@@ -335,14 +336,14 @@ struct TodayView: View {
                 if let latest = all.last {
                     HStack(alignment: .firstTextBaseline) {
                         Text(verbatim: "\(latest.kg.short()) kg")
-                            .font(.system(size: 30, weight: .heavy, design: .rounded))
+                            .font(.system(size: bigStatSize, weight: .heavy, design: .rounded))
                             .monospacedDigit()
                         Spacer()
                         if recent.count >= 2, let first = recent.first {
                             weightChange(latest.kg - first.kg)
                         } else if latest.day < windowStart {
                             Text(verbatim: DayString.label(latest.day))
-                                .font(.system(size: 13))
+                                .font(.system(.footnote))
                                 .foregroundStyle(LV.muted)
                         }
                     }
@@ -366,7 +367,7 @@ struct TodayView: View {
             Text(verbatim: "\(sign)\(rounded.short()) kg")
                 .monospacedDigit()
         }
-        .font(.system(size: 13, weight: .semibold))
+        .font(.system(.footnote, weight: .semibold))
         .foregroundStyle(LV.muted)
     }
 
@@ -414,11 +415,11 @@ struct TodayView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(verbatim: workoutTitle(workout))
-                                    .font(.system(size: 19, weight: .bold))
+                                    .font(.system(.title3, weight: .bold))
                                     .lineLimit(1)
                                 Spacer()
                                 Text(verbatim: DayString.label(String(workout.date.prefix(10))))
-                                    .font(.system(size: 13))
+                                    .font(.system(.footnote))
                                     .foregroundStyle(LV.muted)
                             }
                             HStack(spacing: 14) {
@@ -432,12 +433,12 @@ struct TodayView: View {
                                     Label("\(workout.setCount) serii", systemImage: "number")
                                 }
                             }
-                            .font(.system(size: 13))
+                            .font(.system(.footnote))
                             .foregroundStyle(LV.muted)
                             .labelStyle(.titleAndIcon)
                             if !workout.exerciseNames.isEmpty {
                                 Text(verbatim: workout.exerciseNames.joined(separator: ", "))
-                                    .font(.system(size: 13))
+                                    .font(.system(.footnote))
                                     .foregroundStyle(LV.faint)
                                     .lineLimit(2)
                             }
@@ -466,15 +467,15 @@ struct TodayView: View {
             card("Ostatnia aktywność z Health") {
                 HStack(spacing: 12) {
                     Image(systemName: workout.symbol)
-                        .font(.system(size: 20))
+                        .font(.system(.title3))
                         .foregroundStyle(LV.ice)
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: workout.title)
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(.callout, weight: .semibold))
                             .lineLimit(1)
                         Text(verbatim: "\(DayString.label(workout.date)) · \(durationText(seconds: workout.durationSec))")
-                            .font(.system(size: 13))
+                            .font(.system(.footnote))
                             .foregroundStyle(LV.muted)
                     }
                     Spacer(minLength: 0)
@@ -535,11 +536,11 @@ struct TodayView: View {
                 }
                 HStack {
                     Text("Dni z treningiem w tym tygodniu")
-                        .font(.system(size: 13))
+                        .font(.system(.footnote))
                         .foregroundStyle(LV.muted)
                     Spacer()
                     Text(verbatim: "\(inWeek)")
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .font(.system(.subheadline, design: .rounded, weight: .bold))
                         .monospacedDigit()
                 }
                 if !health.isEmpty {
@@ -559,7 +560,7 @@ struct TodayView: View {
                 .fill(color.opacity(0.8))
                 .frame(width: 9, height: 9)
             Text(title)
-                .font(.system(size: 11))
+                .font(.system(.caption2))
                 .foregroundStyle(LV.muted)
         }
     }
@@ -605,7 +606,7 @@ struct TodayView: View {
                         Text("Zacznij trening")
                     }
                 }
-                .font(.system(size: 18, weight: .heavy))
+                .font(.system(.body, weight: .heavy))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 58)
@@ -622,7 +623,7 @@ struct TodayView: View {
                     showStartOptions = true
                 } label: {
                     Text("Powtórz trening")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(.subheadline, weight: .semibold))
                         .foregroundStyle(LV.muted)
                         .frame(height: 44)
                 }

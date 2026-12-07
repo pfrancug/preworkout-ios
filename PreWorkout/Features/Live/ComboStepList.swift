@@ -28,7 +28,7 @@ struct ComboStepList: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: name)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(.callout, weight: .semibold))
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
                 Text(field == .reps ? "powt." : "czas")
@@ -41,7 +41,7 @@ struct ComboStepList: View {
             Text(verbatim: running ? Clock.text(value ?? 0) : field.display(value))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .font(.system(size: 28, weight: .heavy, design: .rounded))
+                .font(.system(.title, design: .rounded, weight: .heavy))
                 .monospacedDigit()
                 .foregroundStyle(running && runningOvertime ? LV.flame : LV.text)
                 .frame(minWidth: 64)
@@ -54,7 +54,7 @@ struct ComboStepList: View {
                     onToggleTimer(index, field)
                 } label: {
                     Image(systemName: running ? "stop.fill" : "play.fill")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(.subheadline, weight: .bold))
                         .frame(width: 44, height: 44)
                         .background(.white.opacity(0.08), in: Circle())
                 }

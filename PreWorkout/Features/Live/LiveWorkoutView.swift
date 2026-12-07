@@ -22,6 +22,14 @@ struct LiveWorkoutView: View {
     @AppStorage(AppSettings.batterySaverKey) private var batterySaver = true
     /// Starts false so the ambient gradient can fade to black when a workout begins.
     @State private var hideAmbient = false
+    @ScaledMetric(relativeTo: .largeTitle) private var heroNumberSize: CGFloat = 132
+    @ScaledMetric(relativeTo: .largeTitle) private var restTimerSize: CGFloat = 84
+    @ScaledMetric(relativeTo: .largeTitle) private var pausedTimerSize: CGFloat = 72
+    @ScaledMetric(relativeTo: .largeTitle) private var doneIconSize: CGFloat = 48
+    @ScaledMetric(relativeTo: .largeTitle) private var skippedIconSize: CGFloat = 44
+    @ScaledMetric(relativeTo: .largeTitle) private var orbCheckSize: CGFloat = 42
+    @ScaledMetric(relativeTo: .largeTitle) private var orbIconSize: CGFloat = 38
+    @ScaledMetric(relativeTo: .largeTitle) private var orbStopSize: CGFloat = 32
 
     enum SheetKind: Identifiable {
         case log(LiveLogSheet.Mode, index: Int, setIndex: Int)
@@ -243,13 +251,13 @@ struct LiveWorkoutView: View {
                             .shadow(color: session.isPaused ? .clear : LV.danger, radius: 4)
                             .opacity(session.isPaused || Int(now / 1000) % 2 == 0 ? 1 : 0.35)
                         Text(verbatim: Clock.elapsed(session.elapsedMs(now)))
-                            .font(.system(size: 19, weight: .semibold, design: .rounded))
+                            .font(.system(.title3, design: .rounded, weight: .semibold))
                             .monospacedDigit()
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                             .fixedSize(horizontal: true, vertical: false)
                         Image(systemName: session.isPaused ? "play.fill" : "pause.fill")
-                            .font(.system(size: 12))
+                            .font(.system(.caption))
                             .opacity(session.isPaused ? 1 : 0.6)
                     }
                     .padding(.horizontal, 18)
@@ -321,7 +329,7 @@ struct LiveWorkoutView: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(.body, weight: .semibold))
                 .frame(width: 44, height: 44)
                 .lvGlass(Circle())
         }
@@ -348,12 +356,12 @@ struct LiveWorkoutView: View {
                 }
             }
             Text(verbatim: live.name(of: e))
-                .font(.system(size: e.item.sequence.count > 1 ? 24 : 28, weight: .semibold))
+                .font(.system(e.item.sequence.count > 1 ? .title2 : .title, weight: .semibold))
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .minimumScaleFactor(0.7)
             if let variant = e.item.variant, !variant.isEmpty {
-                Text(verbatim: variant).font(.system(size: 15)).foregroundStyle(LV.muted)
+                Text(verbatim: variant).font(.system(.subheadline)).foregroundStyle(LV.muted)
             }
         }
         .frame(maxWidth: .infinity)
@@ -400,7 +408,7 @@ struct LiveWorkoutView: View {
                     HStack(spacing: 8) {
                         Circle().fill(mood.glow).frame(width: 8, height: 8).shadow(color: mood.glow, radius: 4)
                         Text("Teraz: seria \(setNumber) z \(planned)")
-                            .font(.system(size: 14, weight: .heavy))
+                            .font(.system(.subheadline, weight: .heavy))
                             .tracking(1.2)
                             .textCase(.uppercase)
                     }
@@ -411,7 +419,7 @@ struct LiveWorkoutView: View {
                     hero(session, e, index: index, now: now)
                     if let target = LiveFormat.target(e.target) {
                         Label { Text("Cel ćwiczenia: \(target)") } icon: { Image(systemName: "scope") }
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(.footnote, weight: .medium))
                             .foregroundStyle(LV.faint)
                     }
                 }
@@ -450,7 +458,7 @@ struct LiveWorkoutView: View {
                     // hit area = the number itself, the glow is not touchable.
                     VStack(spacing: 2) {
                         Text(verbatim: main.display(main.get(e.pending)))
-                            .font(.system(size: 132, weight: .black, design: .rounded))
+                            .font(.system(size: heroNumberSize, weight: .black, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(LV.heroGradient)
                             .lineLimit(1)
@@ -559,7 +567,7 @@ struct LiveWorkoutView: View {
         VStack(spacing: 10) {
             LVDots(done: e.item.sets.count, total: planned, mood: mood)
             if e.item.sets.isEmpty {
-                Text("Jeszcze nic nie zrobione").font(.system(size: 13)).foregroundStyle(LV.faint)
+                Text("Jeszcze nic nie zrobione").font(.system(.footnote)).foregroundStyle(LV.faint)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Zrobione").lvCaps(LV.lime.opacity(0.85))
@@ -609,17 +617,17 @@ struct LiveWorkoutView: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 13, weight: .heavy))
+                            .font(.system(.footnote, weight: .heavy))
                             .foregroundStyle(.black)
                             .frame(width: 28, height: 28)
                             .background(LV.lime, in: Circle())
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("Seria \(setNumber) zrobiona").font(.system(size: 13, weight: .bold)).foregroundStyle(LV.lime)
+                            Text("Seria \(setNumber) zrobiona").font(.system(.footnote, weight: .bold)).foregroundStyle(LV.lime)
                             Text(verbatim: "\(live.name(of: session.exercises[lastIndex])) · \(LiveFormat.set(lastSet))")
-                                .font(.system(size: 13)).foregroundStyle(LV.muted).lineLimit(1)
+                                .font(.system(.footnote)).foregroundStyle(LV.muted).lineLimit(1)
                         }
                         Spacer(minLength: 4)
-                        Text("Popraw").font(.system(size: 13, weight: .semibold)).foregroundStyle(LV.muted)
+                        Text("Popraw").font(.system(.footnote, weight: .semibold)).foregroundStyle(LV.muted)
                     }
                     .padding(.leading, 8)
                     .padding(.trailing, 16)
@@ -637,14 +645,14 @@ struct LiveWorkoutView: View {
                     }
                     .lvCaps(over ? LV.gold : LV.muted)
                     Text(verbatim: Clock.text(left))
-                        .font(.system(size: 84, weight: .heavy, design: .rounded))
+                        .font(.system(size: restTimerSize, weight: .heavy, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText(countsDown: true))
                         .foregroundStyle(over ? LV.gold : LV.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     Text(verbatim: "/ \(Clock.text(rest.durationSec))")
-                        .font(.system(size: 14)).foregroundStyle(LV.muted).monospacedDigit()
+                        .font(.system(.subheadline)).foregroundStyle(LV.muted).monospacedDigit()
                 }
                 .scaleEffect(over && Int(now / 1000) % 2 == 0 ? 1.02 : 1)
                 .animation(.easeInOut(duration: 0.5), value: Int(now / 1000))
@@ -729,13 +737,13 @@ struct LiveWorkoutView: View {
             VStack(spacing: 0) {
                 if e.status == .skipped {
                     Image(systemName: "forward.end")
-                        .font(.system(size: 44, weight: .heavy))
+                        .font(.system(size: skippedIconSize, weight: .heavy))
                         .foregroundStyle(LV.text)
                         .frame(width: 112, height: 112)
                         .lvGlass(Circle())
                 } else {
                     Image(systemName: allDone ? "flag.checkered" : "checkmark")
-                        .font(.system(size: 48, weight: .heavy))
+                        .font(.system(size: doneIconSize, weight: .heavy))
                         .foregroundStyle(.black)
                         .frame(width: 112, height: 112)
                         .background(LiveMood.done.cta, in: Circle())
@@ -747,12 +755,12 @@ struct LiveWorkoutView: View {
                 .lvCaps()
                 .padding(.top, 24)
                 Text(verbatim: live.name(of: e))
-                    .font(.system(size: 30, weight: .heavy))
+                    .font(.system(.title, weight: .heavy))
                     .multilineTextAlignment(.center)
                     .padding(.top, 4)
                 if e.item.isSession, e.status != .skipped {
                     Text(SessionFormat.summary(e.item))
-                        .font(.system(size: 15)).foregroundStyle(LV.muted).monospacedDigit()
+                        .font(.system(.subheadline)).foregroundStyle(LV.muted).monospacedDigit()
                         .padding(.top, 8)
                 } else if count > 0 {
                     HStack(spacing: 6) {
@@ -760,7 +768,7 @@ struct LiveWorkoutView: View {
                         if reps > 0 { Text(verbatim: "· \(reps)"); Text("powt.") }
                         if best > 0 { Text(verbatim: "· +\(best.short(2)) kg") }
                     }
-                    .font(.system(size: 15)).foregroundStyle(LV.muted).monospacedDigit()
+                    .font(.system(.subheadline)).foregroundStyle(LV.muted).monospacedDigit()
                     .padding(.top, 8)
                 }
                 HStack(spacing: 10) {
@@ -810,10 +818,10 @@ struct LiveWorkoutView: View {
             Spacer()
             Text("Trening bez planu").lvCaps()
             Text("Dodaj pierwsze ćwiczenie")
-                .font(.system(size: 28, weight: .semibold))
+                .font(.system(.title, weight: .semibold))
                 .multilineTextAlignment(.center)
             Text("Dodawaj ćwiczenia na bieżąco: wyszukiwarka wybacza literówki.")
-                .font(.system(size: 15))
+                .font(.system(.subheadline))
                 .foregroundStyle(LV.muted)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 290)
@@ -887,11 +895,11 @@ struct LiveWorkoutView: View {
                         forward = true
                         live.update { s, t in s.finishSession(index, t) }
                     } content: {
-                        Image(systemName: "checkmark").font(.system(size: 42, weight: .heavy))
+                        Image(systemName: "checkmark").font(.system(size: orbCheckSize, weight: .heavy))
                     }
                     .opacity(canFinish ? 1 : 0.4)
                     .disabled(!canFinish)
-                    Text("Zakończ sesję").font(.system(size: 14, weight: .bold))
+                    Text("Zakończ sesję").font(.system(.subheadline, weight: .bold))
                 }
                 SideButton(icon: "list.number", label: Text("Lista")) { sheet = .queue }
             }
@@ -929,7 +937,7 @@ struct LiveWorkoutView: View {
                         LVOrb(mood: .active, label: LocalizedStringKey(mode == .countdown ? "Start odliczania" : "Start stopera")) {
                             startSetTimer(e, field: field)
                         } content: {
-                            Image(systemName: "play.fill").font(.system(size: 38)).offset(x: 3)
+                            Image(systemName: "play.fill").font(.system(size: orbIconSize)).offset(x: 3)
                         }
                     } else if running, field != nil {
                         // Stop saves the set with the measured time and starts the
@@ -937,13 +945,13 @@ struct LiveWorkoutView: View {
                         LVOrb(mood: .active, label: "Stop i zapisz") {
                             logSet(index: index)
                         } content: {
-                            Image(systemName: "stop.fill").font(.system(size: 32))
+                            Image(systemName: "stop.fill").font(.system(size: orbStopSize))
                         }
                     } else {
                         LVOrb(mood: .active, label: "Zakończ serię") {
                             logSet(index: index)
                         } content: {
-                            Image(systemName: "checkmark").font(.system(size: 42, weight: .heavy))
+                            Image(systemName: "checkmark").font(.system(size: orbCheckSize, weight: .heavy))
                         }
                     }
                     Group {
@@ -955,14 +963,14 @@ struct LiveWorkoutView: View {
                             Text("Zakończ serię \(setNumber)")
                         }
                     }
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(.subheadline, weight: .bold))
                 }
                 SideButton(icon: "list.number", label: Text("Lista")) { sheet = .queue }
             }
             Group {
                 if needsStart, mode != .countdown {
                     Button { sheet = .log(.log, index: index, setIndex: e.item.sets.count) } label: {
-                        Text("Zapisz bez stopera").font(.system(size: 13, weight: .medium)).foregroundStyle(LV.muted)
+                        Text("Zapisz bez stopera").font(.system(.footnote, weight: .medium)).foregroundStyle(LV.muted)
                     }
                 } else {
                     Color.clear
@@ -976,9 +984,9 @@ struct LiveWorkoutView: View {
     private func orbColumn(mood: LiveMood, label: Text, a11y: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
         VStack(spacing: 8) {
             LVOrb(mood: mood, label: a11y, action: action) {
-                Image(systemName: icon).font(.system(size: 38, weight: .bold))
+                Image(systemName: icon).font(.system(size: orbIconSize, weight: .bold))
             }
-            label.font(.system(size: 14, weight: .bold))
+            label.font(.system(.subheadline, weight: .bold))
         }
         .padding(.bottom, 34)
     }
@@ -987,19 +995,19 @@ struct LiveWorkoutView: View {
         VStack(spacing: 22) {
             Text("Pauza").lvCaps()
             Text(verbatim: Clock.elapsed(session.elapsedMs(now)))
-                .font(.system(size: 72, weight: .heavy, design: .rounded))
+                .font(.system(size: pausedTimerSize, weight: .heavy, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .padding(.horizontal, 24)
             Text("Pauza: zegar treningu i przerwa są zatrzymane.")
-                .font(.system(size: 14)).foregroundStyle(LV.muted)
+                .font(.system(.subheadline)).foregroundStyle(LV.muted)
                 .multilineTextAlignment(.center).frame(maxWidth: 260)
             LVOrb(mood: .active, label: "Wznów") {
                 live.tap()
                 live.update { s, t in s.resume(t) }
             } content: {
-                Image(systemName: "play.fill").font(.system(size: 38)).offset(x: 3)
+                Image(systemName: "play.fill").font(.system(size: orbIconSize)).offset(x: 3)
             }
             VStack(spacing: 10) {
                 pausedAction("Zakończ trening", icon: "flag.checkered", color: LV.text) {
@@ -1022,7 +1030,7 @@ struct LiveWorkoutView: View {
     private func pausedAction(_ title: LocalizedStringKey, icon: String, color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(.callout, weight: .semibold))
                 .foregroundStyle(color)
                 .frame(maxWidth: .infinity)
                 .frame(height: 48)
@@ -1066,12 +1074,12 @@ struct LiveWorkoutView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: timer.countsDown ? "timer" : "stopwatch")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(.caption, weight: .semibold))
                     Text(live.name(of: e))
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(.footnote, weight: .semibold))
                         .lineLimit(1)
                     Text(verbatim: Clock.text(timer.displaySeconds(now)))
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .font(.system(.footnote, design: .rounded, weight: .bold))
                         .monospacedDigit()
                 }
                 .foregroundStyle(timer.isOvertime(now) ? LV.gold : LV.text)
@@ -1219,12 +1227,12 @@ private struct DoneChip: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 10, weight: .heavy))
+                    .font(.system(.caption2, weight: .heavy))
                     .foregroundStyle(.black)
                     .frame(width: 20, height: 20)
                     .background(warmup ? LV.gold : LV.lime, in: Circle())
-                Text(verbatim: "\(number)").font(.system(size: 13, weight: .heavy)).foregroundStyle(LV.lime)
-                Text(verbatim: text).font(.system(size: 14, weight: .medium)).foregroundStyle(LV.muted).monospacedDigit()
+                Text(verbatim: "\(number)").font(.system(.footnote, weight: .heavy)).foregroundStyle(LV.lime)
+                Text(verbatim: text).font(.system(.subheadline, weight: .medium)).foregroundStyle(LV.muted).monospacedDigit()
             }
             .padding(.leading, 6)
             .padding(.trailing, 12)
@@ -1246,10 +1254,10 @@ private struct SideButton: View {
         Button(action: action) {
             VStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(.body, weight: .semibold))
                     .frame(width: 56, height: 56)
                     .lvGlass(Circle())
-                label.font(.system(size: 12, weight: .medium)).foregroundStyle(LV.muted)
+                label.font(.system(.caption, weight: .medium)).foregroundStyle(LV.muted)
             }
         }
         .buttonStyle(LVPress())
@@ -1266,9 +1274,9 @@ private struct NextCard: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 caption.lvCaps()
-                Text(verbatim: name).font(.system(size: 18, weight: .bold)).lineLimit(1)
+                Text(verbatim: name).font(.system(.body, weight: .bold)).lineLimit(1)
                 if !detail.isEmpty {
-                    Text(verbatim: detail).font(.system(size: 14)).foregroundStyle(LV.muted).lineLimit(1).monospacedDigit()
+                    Text(verbatim: detail).font(.system(.subheadline)).foregroundStyle(LV.muted).lineLimit(1).monospacedDigit()
                 }
             }
             Spacer(minLength: 0)

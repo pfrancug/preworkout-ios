@@ -258,7 +258,7 @@ struct LVStepButton: View {
 
     var body: some View {
         Image(systemName: up ? "plus" : "minus")
-            .font(.system(size: size * 0.36, weight: .bold))
+            .font(.system(.body, weight: .bold))
             .foregroundStyle(LV.text)
             .frame(width: size, height: size)
             .lvGlass(Circle())
@@ -276,7 +276,7 @@ struct LVStepButton: View {
 struct NumberDial: View {
     let field: SetField
     @Binding var set: WorkoutSet
-    var size: CGFloat = 76
+    @ScaledMetric(relativeTo: .largeTitle) private var dialSize: CGFloat = 76
     @State private var dragSteps = 0
     @State private var wheels = false
 
@@ -301,7 +301,7 @@ struct NumberDial: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 } else {
                     Text("Dotknij czasu, aby ustawić godziny, minuty i sekundy")
-                        .font(.system(size: 12)).foregroundStyle(LV.faint)
+                        .font(.system(.caption)).foregroundStyle(LV.faint)
                 }
             }
         }
@@ -311,7 +311,7 @@ struct NumberDial: View {
     @ViewBuilder
     private func number(_ value: Double?) -> some View {
         let text = Text(verbatim: field.display(value))
-            .font(.system(size: size, weight: .black, design: .rounded))
+            .font(.system(size: dialSize, weight: .black, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(LV.heroGradient)
             .lineLimit(1)
@@ -358,11 +358,11 @@ struct LVInlineStepper: View {
                 .accessibilityHint(Text("Zmniejsza wartość"))
             VStack(spacing: 0) {
                 Text(verbatim: field == .weight ? "\(field.display(value ?? 0)) kg" : field.display(value))
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .font(.system(.body, design: .rounded, weight: .bold))
                     .monospacedDigit()
                     .contentTransition(.numericText())
                 if showTitle {
-                    Text(field.title).font(.system(size: 10, weight: .medium)).foregroundStyle(LV.faint)
+                    Text(field.title).font(.system(.caption2, weight: .medium)).foregroundStyle(LV.faint)
                 }
             }
             .frame(minWidth: 72)
@@ -374,7 +374,7 @@ struct LVInlineStepper: View {
                 .accessibilityValue(Text(verbatim: field.display(value)))
                 .accessibilityHint(Text("Zwiększa wartość"))
         }
-        .font(.system(size: 15, weight: .bold))
+        .font(.system(.subheadline, weight: .bold))
         .foregroundStyle(LV.text)
         .lvGlass(Capsule())
         .sensoryFeedback(.selection, trigger: field.get(set))
@@ -416,7 +416,7 @@ struct LiveLogSheet: View {
                     }
                     .lvCaps(mode == .edit ? LV.lime : LV.ember)
                     Text(verbatim: title)
-                        .font(.system(size: 22, weight: .bold))
+                        .font(.system(.title2, weight: .bold))
                         .multilineTextAlignment(.center)
                         .foregroundStyle(LV.text)
                 }
@@ -486,7 +486,7 @@ struct LiveLogSheet: View {
                             dismiss()
                         } label: {
                             Label("Usuń serię", systemImage: "trash")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.system(.subheadline, weight: .semibold))
                                 .foregroundStyle(LV.danger)
                                 .frame(height: 44)
                         }

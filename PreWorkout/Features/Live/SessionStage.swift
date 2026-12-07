@@ -12,19 +12,20 @@ struct SessionStage: View {
     let onResume: () -> Void
     let onAttempts: (Int) -> Void
     let onNote: (String) -> Void
+    @ScaledMetric(relativeTo: .largeTitle) private var elapsedSize: CGFloat = 72
 
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 8)
             Text("Sesja").lvCaps()
             Text(verbatim: name)
-                .font(.system(size: 28, weight: .heavy))
+                .font(.system(.title, weight: .heavy))
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .minimumScaleFactor(0.7)
                 .padding(.top, 6)
             Text(DurationText.format(elapsed))
-                .font(.system(size: 72, weight: .heavy, design: .rounded))
+                .font(.system(size: elapsedSize, weight: .heavy, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.45)
@@ -50,7 +51,7 @@ struct SessionStage: View {
             }
             .padding(.top, 18)
             HStack(spacing: 14) {
-                Text("Próby").font(.system(size: 15, weight: .semibold)).foregroundStyle(LV.muted)
+                Text("Próby").font(.system(.subheadline, weight: .semibold)).foregroundStyle(LV.muted)
                 Button { onAttempts(max(0, attempts - 1)) } label: {
                     Image(systemName: "minus")
                         .frame(width: 44, height: 44)
@@ -58,7 +59,7 @@ struct SessionStage: View {
                 }
                 .disabled(attempts == 0)
                 Text(verbatim: "\(attempts)")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .font(.system(.title, design: .rounded, weight: .bold))
                     .monospacedDigit()
                     .frame(minWidth: 36)
                 Button { onAttempts(attempts + 1) } label: {

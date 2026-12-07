@@ -8,6 +8,7 @@ struct LoginView: View {
     @State private var pendingNonce: String?
     @State private var busy = false
     @State private var error: String?
+    @ScaledMetric(relativeTo: .largeTitle) private var brandIconSize: CGFloat = 40
 
     var body: some View {
         ZStack {
@@ -69,14 +70,14 @@ struct LoginView: View {
                     .fill(LV.ember.opacity(0.16))
                     .frame(width: 96, height: 96)
                 Image(systemName: "dumbbell.fill")
-                    .font(.system(size: 40, weight: .bold))
+                    .font(.system(size: brandIconSize, weight: .bold))
                     .foregroundStyle(LV.ember)
             }
             Text("PreWorkout")
-                .font(.system(size: 36, weight: .heavy, design: .rounded))
+                .font(.system(.largeTitle, design: .rounded, weight: .heavy))
                 .foregroundStyle(.white)
             Text("Trening na żywo. Postępy w jednym miejscu.")
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(.body, weight: .medium))
                 .foregroundStyle(.white.opacity(0.72))
                 .multilineTextAlignment(.center)
         }
@@ -93,13 +94,13 @@ struct LoginView: View {
     private func feature(_ icon: String, _ title: String, _ detail: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon)
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(.body, weight: .semibold))
                 .foregroundStyle(LV.ember)
                 .frame(width: 36, height: 36)
                 .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                Text(detail).font(.system(size: 14)).foregroundStyle(.white.opacity(0.62))
+                Text(title).font(.system(.callout, weight: .semibold)).foregroundStyle(.white)
+                Text(detail).font(.system(.subheadline)).foregroundStyle(.white.opacity(0.62))
             }
         }
     }

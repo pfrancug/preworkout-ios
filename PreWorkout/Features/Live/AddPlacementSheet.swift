@@ -15,7 +15,7 @@ struct AddPlacementSheet: View {
             VStack(spacing: 4) {
                 Text("Gdzie dodać?").lvCaps()
                 Text(verbatim: exerciseName)
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(.title3, weight: .bold))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
             }
@@ -24,9 +24,9 @@ struct AddPlacementSheet: View {
             Toggle(isOn: $asSession) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Sesja (blok czasu)")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(.callout, weight: .semibold))
                     Text("Jedno wejście na czas, bez serii i przerw")
-                        .font(.system(size: 13))
+                        .font(.system(.footnote))
                         .foregroundStyle(LV.muted)
                 }
             }
@@ -47,7 +47,7 @@ struct AddPlacementSheet: View {
             }
 
             Button("Anuluj") { dismiss() }
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(LV.muted)
                 .frame(height: 44)
         }
@@ -64,12 +64,12 @@ struct AddPlacementSheet: View {
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(.body, weight: .semibold))
                     .frame(width: 40, height: 40)
                     .background(.white.opacity(0.08), in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
-                    title.font(.system(size: 16, weight: .semibold))
-                    detail.font(.system(size: 13)).foregroundStyle(LV.muted).lineLimit(2)
+                    title.font(.system(.callout, weight: .semibold))
+                    detail.font(.system(.footnote)).foregroundStyle(LV.muted).lineLimit(2)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").foregroundStyle(LV.faint)

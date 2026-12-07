@@ -33,6 +33,7 @@ struct LiveStartView: View {
     @State private var error: String?
     @State private var pulse = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var startIconSize: CGFloat = 46
 
     var body: some View {
         ZStack {
@@ -43,7 +44,7 @@ struct LiveStartView: View {
                     VStack(spacing: 8) {
                         Text("Trening na żywo").lvCaps()
                         Text(verbatim: DayString.dayLong(DayString.today))
-                            .font(.system(size: 15))
+                            .font(.system(.subheadline))
                             .foregroundStyle(LV.muted)
                     }
                     ZStack {
@@ -61,15 +62,15 @@ struct LiveStartView: View {
                             live.start()
                         } content: {
                             VStack(spacing: 2) {
-                                Image(systemName: "play.fill").font(.system(size: 46)).offset(x: 4)
-                                Text("Start").font(.system(size: 15, weight: .heavy)).textCase(.uppercase).tracking(1.5)
+                                Image(systemName: "play.fill").font(.system(size: startIconSize)).offset(x: 4)
+                                Text("Start").font(.system(.subheadline, weight: .heavy)).textCase(.uppercase).tracking(1.5)
                             }
                         }
                     }
                     .frame(height: 290)
                     .padding(.top, 24)
                     Text("Ćwiczenia dodajesz w trakcie. Przerwy, stoper i serie liczą się same.")
-                        .font(.system(size: 15))
+                        .font(.system(.subheadline))
                         .foregroundStyle(LV.muted)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 300)
@@ -92,7 +93,7 @@ struct LiveStartView: View {
                                         Image(systemName: "clock.arrow.circlepath")
                                         Text("Poprzednie")
                                     }
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(.system(.subheadline, weight: .semibold))
                                     .foregroundStyle(LV.muted)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 44)
@@ -135,14 +136,14 @@ struct LiveStartView: View {
         @Bindable var store = live
         return HStack(spacing: 12) {
             Image(systemName: "timer")
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(.callout, weight: .bold))
                 .frame(width: 40, height: 40)
                 .background(LV.ice.opacity(0.18), in: Circle())
                 .foregroundStyle(LV.ice)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Domyślna przerwa").font(.system(size: 16, weight: .semibold))
+                Text("Domyślna przerwa").font(.system(.callout, weight: .semibold))
                 Text("Dla nowych ćwiczeń w tym treningu.")
-                    .font(.system(size: 13))
+                    .font(.system(.footnote))
                     .foregroundStyle(LV.muted)
             }
             Spacer(minLength: 8)
@@ -173,10 +174,10 @@ struct LiveStartView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: w.title.isEmpty ? w.exerciseNames.prefix(3).joined(separator: ", ") : w.title)
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(.callout, weight: .semibold))
                             .lineLimit(1)
                         Text(verbatim: "\(DayString.short(w.date)) · \(w.exerciseNames.prefix(4).joined(separator: ", "))")
-                            .font(.system(size: 13))
+                            .font(.system(.footnote))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
@@ -198,16 +199,16 @@ struct LiveStartView: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "arrow.counterclockwise")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(.callout, weight: .bold))
                     .frame(width: 40, height: 40)
                     .background(LV.ember.opacity(0.18), in: Circle())
                     .foregroundStyle(LV.ember)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: w.title.isEmpty ? w.exerciseNames.prefix(3).joined(separator: ", ") : w.title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(.callout, weight: .semibold))
                         .lineLimit(1)
                     Text(verbatim: "\(DayString.short(w.date)) · \(w.exerciseNames.prefix(4).joined(separator: ", "))")
-                        .font(.system(size: 13))
+                        .font(.system(.footnote))
                         .foregroundStyle(LV.muted)
                         .lineLimit(1)
                 }

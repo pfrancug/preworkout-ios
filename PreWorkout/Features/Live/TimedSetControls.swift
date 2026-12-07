@@ -23,6 +23,7 @@ struct CountdownTargetEditor: View {
     @Binding var seconds: Double
     var presets: [Int] = [10, 15, 20, 25, 30, 45, 60, 90, 120, 180, 300]
     @State private var showWheel = false
+    @ScaledMetric(relativeTo: .title) private var targetSize: CGFloat = 32
 
     var body: some View {
         VStack(spacing: 10) {
@@ -34,7 +35,7 @@ struct CountdownTargetEditor: View {
                             seconds = Double(preset)
                         } label: {
                             Text(verbatim: Clock.text(Double(preset)))
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.system(.footnote, weight: .semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(on ? LV.text : LV.muted)
                                 .padding(.horizontal, 10)
@@ -55,7 +56,7 @@ struct CountdownTargetEditor: View {
                     withAnimation(.snappy) { showWheel.toggle() }
                 } label: {
                     Text(verbatim: Clock.text(seconds))
-                        .font(.system(size: 32, weight: .heavy, design: .rounded))
+                        .font(.system(size: targetSize, weight: .heavy, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(showWheel ? LV.gold : LV.text)
                         .frame(minWidth: 88)
@@ -100,6 +101,7 @@ struct TimedSetHero: View {
     let now: Double
     @Binding var pending: WorkoutSet
     var timedJustFinished = false
+    @ScaledMetric(relativeTo: .largeTitle) private var timerDisplaySize: CGFloat = 64
 
     private var mode: TimedSetMode { live.timerMode(for: exercise.item.exerciseId) }
     private var running: PhaseTimer? { session.setTimer(ownedBy: exercise.item.id) }
@@ -182,7 +184,7 @@ struct TimedSetHero: View {
             }
             .lvCaps()
             Text(verbatim: Clock.text(display))
-                .font(.system(size: 64, weight: .heavy, design: .rounded))
+                .font(.system(size: timerDisplaySize, weight: .heavy, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
@@ -190,7 +192,7 @@ struct TimedSetHero: View {
                 .foregroundStyle(overtime ? AnyShapeStyle(LV.flame) : (reached ? AnyShapeStyle(LV.lime) : AnyShapeStyle(LV.text)))
                 .padding(.top, 2)
             if let timer, let goal, !overtime, timer.countsDown || field == .hold {
-                Text(verbatim: "/ \(Clock.text(goal))").font(.system(size: 14)).foregroundStyle(LV.muted).monospacedDigit()
+                Text(verbatim: "/ \(Clock.text(goal))").font(.system(.subheadline)).foregroundStyle(LV.muted).monospacedDigit()
             }
         }
     }
@@ -199,7 +201,7 @@ struct TimedSetHero: View {
         VStack(spacing: 16) {
             Text("czas").lvCaps()
             Text(verbatim: DurationText.format(max(1, manualSeconds)))
-                .font(.system(size: 64, weight: .black, design: .rounded))
+                .font(.system(size: timerDisplaySize, weight: .black, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(LV.heroGradient)
                 .lineLimit(1)

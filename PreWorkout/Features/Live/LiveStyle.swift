@@ -104,7 +104,7 @@ struct LiveAmbient: View {
 extension View {
     /// Small uppercase label with wide tracking (`.lv-caps`).
     func lvCaps(_ color: Color = LV.muted) -> some View {
-        font(.system(size: 11, weight: .semibold))
+        font(.system(.caption2, weight: .semibold))
             .tracking(1.3)
             .textCase(.uppercase)
             .foregroundStyle(color)
@@ -138,7 +138,7 @@ struct LVIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: size * 0.38, weight: .semibold))
+                .font(.system(.callout, weight: .semibold))
                 .foregroundStyle(LV.text)
                 .frame(width: size, height: size)
                 .lvGlass(Circle())
@@ -159,7 +159,7 @@ struct LVPill<Content: View>: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) { content }
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(LV.text)
                 .padding(.horizontal, 16)
                 .frame(height: height)
@@ -181,7 +181,7 @@ struct LVCta<Content: View>: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) { content }
-                .font(.system(size: 17, weight: .bold))
+                .font(.system(.body, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
@@ -337,7 +337,7 @@ struct LVBadge: View {
 
     var body: some View {
         text
-            .font(.system(size: 10, weight: .bold))
+            .font(.system(.caption2, weight: .bold))
             .tracking(1)
             .textCase(.uppercase)
             .foregroundStyle(.white)

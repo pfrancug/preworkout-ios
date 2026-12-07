@@ -119,7 +119,7 @@ private struct QueueRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 20))
+                .font(.system(.title3))
                 .foregroundStyle(color)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 3) {
@@ -128,14 +128,14 @@ private struct QueueRow: View {
                         LVBadge(text: Text("Superseria \(groupLabel)"), colors: [LV.violet, LV.flame])
                     }
                     Text(verbatim: name)
-                        .font(.system(size: 16, weight: isCurrent ? .bold : .regular))
+                        .font(.system(.callout, weight: isCurrent ? .bold : .regular))
                         .foregroundStyle(exercise.status == .skipped ? LV.faint : LV.text)
                         .lineLimit(2)
                 }
                 Text(verbatim: exercise.item.isSession
                      ? (exercise.status == .done ? SessionFormat.summary(exercise.item) : String(localized: "Sesja"))
                      : "\(exercise.item.sets.count) / \(max(exercise.plannedSets, exercise.item.sets.count))")
-                    .font(.system(size: 13))
+                    .font(.system(.footnote))
                     .foregroundStyle(LV.muted)
                     .monospacedDigit()
             }
@@ -143,7 +143,7 @@ private struct QueueRow: View {
             if let onRestore {
                 Button(action: onRestore) {
                     Label("Przywróć", systemImage: "arrow.uturn.backward")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(.footnote, weight: .semibold))
                         .padding(.horizontal, 12)
                         .frame(height: 44)
                         .background(LV.ember.opacity(0.18), in: Capsule())
