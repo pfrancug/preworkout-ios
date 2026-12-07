@@ -32,7 +32,7 @@ struct AvatarView: View {
             LinearGradient(colors: [.accentColor.opacity(0.85), .accentColor.opacity(0.55)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(verbatim: Self.initials(name))
-                .font(.system(size: size * 0.38, weight: .semibold, design: .rounded))
+                .font(.system(.title, design: .rounded, weight: .semibold))
                 .foregroundStyle(.white)
         }
     }

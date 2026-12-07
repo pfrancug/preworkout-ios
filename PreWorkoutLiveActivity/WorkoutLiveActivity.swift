@@ -72,7 +72,7 @@ struct WorkoutLiveActivity: Widget {
                     }
                 }
                 .monospacedDigit()
-                .font(.system(size: 14, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: 72)
                 .foregroundStyle(state.trailingColor)
             } minimal: {

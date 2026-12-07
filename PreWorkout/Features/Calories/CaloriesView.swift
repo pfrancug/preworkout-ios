@@ -60,6 +60,7 @@ struct CalculatorCache: Codable, Equatable {
 
 struct CalculatorView: View {
     @Environment(AppState.self) private var appState
+    @ScaledMetric(relativeTo: .largeTitle) private var tdeeNumberSize: CGFloat = 52
 
     @State private var data = CalculatorCache()
     @State private var restored = false
@@ -196,7 +197,7 @@ struct CalculatorView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(result.maintain.grouped)
-                    .font(.system(size: 52, weight: .bold, design: .rounded))
+                    .font(.system(size: tdeeNumberSize, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .animation(.snappy, value: result.maintain)

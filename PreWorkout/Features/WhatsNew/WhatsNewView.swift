@@ -61,7 +61,7 @@ struct WhatsNewSheet: View {
                     ForEach(items) { item in
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: item.icon)
-                                .font(.system(size: 18, weight: .semibold))
+                                .font(.body.weight(.semibold))
                                 .foregroundStyle(Color.accentColor)
                                 .frame(width: 28)
                             Text(verbatim: item.text)
