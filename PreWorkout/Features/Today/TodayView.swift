@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 /// First tab: how the day is going. Nutrition against the goal, steps, weight
@@ -103,114 +102,13 @@ struct TodayView: View {
         TodayLogic.showsInitialError(hasLoaded: hasLoaded, hasCachedData: hasCachedData, loadError: loadError)
     }
 
-    // MARK: Cards
-
-    private func card<Content: View>(
-        _ title: LocalizedStringKey,
-        chevron: Bool = true,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(title).lvCaps()
-                Spacer()
-                if chevron {
-                    Image(systemName: "chevron.right")
-                        .font(.system(.caption2, weight: .semibold))
-                        .foregroundStyle(LV.faint)
-                }
-            }
-            content()
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .lvGlass(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
-    private func mutedText(_ key: LocalizedStringKey) -> some View {
-        Text(key)
-            .font(.system(.subheadline))
-            .foregroundStyle(LV.muted)
-    }
-
-    // MARK: Nutrition
-
     private var todayNutrition: NutritionValues? {
         TodayLogic.todayNutrition(diary: diary, today: DayString.today)
     }
 
     private var nutritionCard: some View {
-        NavigationLink {
-            NutritionDaysView()
-        } label: {
-            card("Nutrition") {
-                if let values = todayNutrition, !values.isEmpty {
-                    HStack(spacing: 18) {
-                        kcalRing(values.kcal ?? 0, goal: goal?.kcal)
-                        VStack(spacing: 10) {
-                            macroBar("Protein", values.protein, goal?.protein, LV.ice)
-                            macroBar("Carbs", values.carbs, goal?.carbs, LV.gold)
-                            macroBar("nutrition.fatSummary", values.fat, goal?.fat, LV.violet)
-                        }
-                    }
-                } else {
-                    mutedText("Nothing logged in the diary today.")
-                }
-            }
-        }
-        .buttonStyle(LVPress(scale: 0.98))
+        TodayNutritionCard(todayNutrition: todayNutrition, goal: goal, reduceMotion: reduceMotion)
     }
-
-    private func kcalRing(_ value: Double, goal target: Double?) -> some View {
-        ZStack {
-            Circle().stroke(Color.white.opacity(0.08), lineWidth: 10)
-            Circle()
-                .trim(from: 0, to: TodayLogic.fraction(value, target))
-                .stroke(LV.heroGradient, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            VStack(spacing: 0) {
-                Text(verbatim: value.short(0))
-                    .font(.system(.title2, design: .rounded, weight: .heavy))
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-                Text(verbatim: target.map { "/ \($0.short(0)) kcal" } ?? "kcal")
-                    .font(.system(.caption2, weight: .semibold))
-                    .foregroundStyle(LV.muted)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-        }
-        .frame(width: 104, height: 104)
-        .animation(reduceMotion ? nil : LV.spring, value: value)
-    }
-
-    private func macroBar(_ title: LocalizedStringKey, _ value: Double?, _ target: Double?, _ color: Color) -> some View {
-        VStack(spacing: 4) {
-            HStack {
-                Text(title)
-                    .font(.system(.caption, weight: .semibold))
-                    .foregroundStyle(LV.muted)
-                Spacer()
-                Text(verbatim: target.map { "\((value ?? 0).short(0)) / \($0.short(0)) g" } ?? "\((value ?? 0).short(0)) g")
-                    .font(.system(.caption, weight: .semibold))
-                    .monospacedDigit()
-            }
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.08))
-                    Capsule()
-                        .fill(color)
-                        .frame(width: max(proxy.size.width * TodayLogic.fraction(value ?? 0, target), (value ?? 0) > 0 ? 4 : 0))
-                }
-            }
-            .frame(height: 6)
-        }
-    }
-
-    // MARK: Steps
 
     private var healthOn: Bool {
         HealthSync.isAvailable && HealthSync.syncPersonId() == appState.activePersonId
@@ -226,149 +124,20 @@ struct TodayView: View {
         TodayLogic.stepsAverage(steps)
     }
 
-    @ViewBuilder private var stepsCard: some View {
-        if healthSync.isConnected {
-            NavigationLink {
-                StepsView()
-            } label: {
-                card("Steps") {
-                    if stepsToday > 0 || stepsAverage > 0 {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(verbatim: stepsToday.formatted())
-                                .font(.system(size: bigStatSize, weight: .heavy, design: .rounded))
-                                .monospacedDigit()
-                            Spacer()
-                            if stepsAverage > 0 {
-                                Text("avg \(stepsAverage.formatted()) / day")
-                                    .font(.system(.footnote))
-                                    .foregroundStyle(LV.muted)
-                            }
-                        }
-                        stepsChart
-                    } else {
-                        mutedText("No step data")
-                    }
-                }
-            }
-            .buttonStyle(LVPress(scale: 0.98))
-        } else {
-            card("Steps", chevron: false) {
-                mutedText("Connect the app to Apple Health in Settings to see your steps.")
-                Button {
-                    Task {
-                        _ = await HealthSync.shared.requestAccess()
-                        await HealthSync.shared.sync(reason: "connect")
-                    }
-                } label: {
-                    Label("Connect to Apple Health", systemImage: "heart")
-                        .font(.system(.subheadline, weight: .semibold))
-                }
-                .buttonStyle(.borderless)
-                .tint(LV.ember)
-            }
-        }
+    private var stepsCard: some View {
+        TodayStepsCard(
+            isConnected: healthSync.isConnected, stepsToday: stepsToday,
+            stepsAverage: stepsAverage, stepsByHour: stepsByHour, bigStatSize: bigStatSize
+        )
     }
-
-    private var stepsChart: some View {
-        let byHour = stepsByHour
-        return Chart {
-            ForEach(0..<24, id: \.self) { hour in
-                BarMark(
-                    x: .value(String(localized: "common.time"), Double(hour)),
-                    y: .value(String(localized: "Steps"), byHour[hour] ?? 0)
-                )
-                .foregroundStyle(LV.ember.gradient)
-                .cornerRadius(2)
-            }
-        }
-        .chartXScale(domain: -0.5...23.5)
-        .chartXAxis {
-            AxisMarks(values: [0.0, 6.0, 12.0, 18.0]) { value in
-                AxisValueLabel {
-                    if let hour = value.as(Double.self) {
-                        Text(verbatim: String(format: "%02d", Int(hour)))
-                            .font(.system(.caption2))
-                            .foregroundStyle(LV.faint)
-                    }
-                }
-            }
-        }
-        .chartYAxis(.hidden)
-        .frame(height: 70)
-    }
-
-    // MARK: Weight
 
     private var weightPoints: [TodayLogic.WeightPoint] {
         TodayLogic.weightPoints(diary: diary)
     }
 
     private var weightCard: some View {
-        let all = weightPoints
-        let windowStart = TodayLogic.weightWindowStart()
-        let recent = TodayLogic.recentWeightPoints(all, windowStart: windowStart)
-        return NavigationLink {
-            WeightView()
-        } label: {
-            card("weight.bodyWeight") {
-                if let latest = all.last {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(verbatim: "\(latest.kg.short()) kg")
-                            .font(.system(size: bigStatSize, weight: .heavy, design: .rounded))
-                            .monospacedDigit()
-                        Spacer()
-                        if recent.count >= 2, let first = recent.first {
-                            weightChange(latest.kg - first.kg)
-                        } else if latest.day < windowStart {
-                            Text(verbatim: DayString.label(latest.day))
-                                .font(.system(.footnote))
-                                .foregroundStyle(LV.muted)
-                        }
-                    }
-                    if recent.count >= 2 {
-                        weightChart(recent)
-                    }
-                } else {
-                    mutedText("No weight entries yet")
-                }
-            }
-        }
-        .buttonStyle(LVPress(scale: 0.98))
+        TodayWeightCard(weightPoints: weightPoints, bigStatSize: bigStatSize)
     }
-
-    private func weightChange(_ delta: Double) -> some View {
-        let (rounded, icon, sign) = TodayLogic.weightChange(delta)
-        return HStack(spacing: 4) {
-            Image(systemName: icon)
-            Text(verbatim: "\(sign)\(rounded.short()) kg")
-                .monospacedDigit()
-        }
-        .font(.system(.footnote, weight: .semibold))
-        .foregroundStyle(LV.muted)
-    }
-
-    private func weightChart(_ points: [TodayLogic.WeightPoint]) -> some View {
-        Chart(points) { point in
-            LineMark(
-                x: .value(String(localized: "Date"), point.date, unit: .day),
-                y: .value(String(localized: "weight.bodyWeight"), point.kg)
-            )
-            .interpolationMethod(.monotone)
-            .foregroundStyle(LV.ice)
-            PointMark(
-                x: .value(String(localized: "Date"), point.date, unit: .day),
-                y: .value(String(localized: "weight.bodyWeight"), point.kg)
-            )
-            .symbolSize(24)
-            .foregroundStyle(LV.ice)
-        }
-        .chartYScale(domain: .automatic(includesZero: false))
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .frame(height: 56)
-    }
-
-    // MARK: Last workout
 
     private var lastWorkout: WorkoutSummary? {
         TodayLogic.lastWorkout(in: workouts)
@@ -378,172 +147,15 @@ struct TodayView: View {
         TodayLogic.newerHealthWorkout(healthWorkouts: healthWorkouts, lastWorkout: lastWorkout)
     }
 
-    @ViewBuilder private var lastWorkoutCard: some View {
-        if let workout = lastWorkout {
-            VStack(alignment: .leading, spacing: 12) {
-                NavigationLink {
-                    WorkoutDetailView(workoutId: workout.id)
-                } label: {
-                    card("Last workout") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(verbatim: TodayLogic.workoutTitle(workout))
-                                    .font(.system(.title3, weight: .bold))
-                                    .lineLimit(1)
-                                Spacer()
-                                Text(verbatim: DayString.label(String(workout.date.prefix(10))))
-                                    .font(.system(.footnote))
-                                    .foregroundStyle(LV.muted)
-                            }
-                            HStack(spacing: 14) {
-                                if let minutes = workout.durationMin {
-                                    Label("\(minutes) min", systemImage: "clock")
-                                }
-                                if workout.exerciseCount > 0 {
-                                    Label("\(workout.exerciseCount) exercises", systemImage: "figure.strengthtraining.traditional")
-                                }
-                                if workout.setCount > 0 {
-                                    Label("\(workout.setCount) sets", systemImage: "number")
-                                }
-                            }
-                            .font(.system(.footnote))
-                            .foregroundStyle(LV.muted)
-                            .labelStyle(.titleAndIcon)
-                            if !workout.exerciseNames.isEmpty {
-                                Text(verbatim: workout.exerciseNames.joined(separator: ", "))
-                                    .font(.system(.footnote))
-                                    .foregroundStyle(LV.faint)
-                                    .lineLimit(2)
-                            }
-                        }
-                    }
-                }
-                .buttonStyle(LVPress(scale: 0.98))
-
-                if let health = newerHealthWorkout {
-                    healthWorkoutRow(health)
-                }
-            }
-        } else if let health = newerHealthWorkout {
-            healthWorkoutRow(health)
-        } else {
-            card("Last workout", chevron: false) {
-                mutedText("No workouts yet. Start your first one below.")
-            }
-        }
+    private var lastWorkoutCard: some View {
+        TodayLastWorkoutCard(lastWorkout: lastWorkout, newerHealthWorkout: newerHealthWorkout)
     }
-
-    private func healthWorkoutRow(_ workout: HealthWorkout) -> some View {
-        NavigationLink {
-            HealthWorkoutDetailView(workout: workout)
-        } label: {
-            card("Latest activity from Health") {
-                HStack(spacing: 12) {
-                    Image(systemName: workout.symbol)
-                        .font(.system(.title3))
-                        .foregroundStyle(LV.ice)
-                        .frame(width: 28)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: workout.title)
-                            .font(.system(.callout, weight: .semibold))
-                            .lineLimit(1)
-                        Text(verbatim: "\(DayString.label(workout.date)) · \(durationText(seconds: workout.durationSec))")
-                            .font(.system(.footnote))
-                            .foregroundStyle(LV.muted)
-                    }
-                    Spacer(minLength: 0)
-                }
-            }
-        }
-        .buttonStyle(LVPress(scale: 0.98))
-    }
-
-    // MARK: Heatmap
 
     private var heatmapCard: some View {
-        let calendar = TodayLogic.mondayCalendar
-        let window = TodayLogic.heatmapWindow(
-            weeks: TodayLogic.heatmapWeeks, now: Date(), calendar: calendar
-        )
-        let start = window.start
-        let mine = TodayLogic.workoutDays(in: workouts)
-        let health = TodayLogic.healthDays(in: healthWorkouts)
-        let todayKey = DayString.today
-        let thisWeekKey = DayString.string(from: window.thisWeek)
-        let inWeek = TodayLogic.workoutDaysThisWeek(
-            mine: mine, health: health, thisWeekKey: thisWeekKey, todayKey: todayKey
-        )
-        return Button(action: onOpenCalendar) {
-            card("Last 12 weeks") {
-                HStack(spacing: 4) {
-                    ForEach(0..<TodayLogic.heatmapWeeks, id: \.self) { week in
-                        VStack(spacing: 4) {
-                            ForEach(0..<7, id: \.self) { day in
-                                cell(
-                                    calendar.date(byAdding: .day, value: week * 7 + day, to: start),
-                                    todayKey: todayKey, mine: mine, health: health
-                                )
-                            }
-                        }
-                    }
-                }
-                HStack {
-                    Text("Workout days this week")
-                        .font(.system(.footnote))
-                        .foregroundStyle(LV.muted)
-                    Spacer()
-                    Text(verbatim: "\(inWeek)")
-                        .font(.system(.subheadline, design: .rounded, weight: .bold))
-                        .monospacedDigit()
-                }
-                if !health.isEmpty {
-                    HStack(spacing: 14) {
-                        legend("PreWorkout", LV.ember)
-                        legend("Health", LV.ice)
-                    }
-                }
-            }
-        }
-        .buttonStyle(LVPress(scale: 0.98))
-    }
-
-    private func legend(_ title: LocalizedStringKey, _ color: Color) -> some View {
-        HStack(spacing: 5) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(color.opacity(0.8))
-                .frame(width: 9, height: 9)
-            Text(title)
-                .font(.system(.caption2))
-                .foregroundStyle(LV.muted)
-        }
-    }
-
-    private func cell(_ date: Date?, todayKey: String, mine: [String: Int], health: [String: Int]) -> some View {
-        let key = date.map { DayString.string(from: $0) } ?? ""
-        let future = key > todayKey
-        let count = mine[key] ?? 0
-        let fill: Color
-        if future {
-            fill = .clear
-        } else if count > 0 {
-            fill = LV.ember.opacity(count == 1 ? 0.6 : 1)
-        } else if (health[key] ?? 0) > 0 {
-            fill = LV.ice.opacity(0.55)
-        } else {
-            fill = Color.white.opacity(0.07)
-        }
-        return RoundedRectangle(cornerRadius: 5, style: .continuous)
-            .fill(fill)
-            .overlay(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .stroke(key == todayKey ? Color.white : Color.clear, lineWidth: 1.5)
-            )
-            .frame(maxWidth: .infinity)
-            .aspectRatio(1, contentMode: .fit)
+        TodayHeatmapCard(workouts: workouts, healthWorkouts: healthWorkouts, onOpenCalendar: onOpenCalendar)
     }
 
     // MARK: Start button
-
     private var startBar: some View {
         VStack(spacing: 6) {
             Button {
@@ -593,7 +205,6 @@ struct TodayView: View {
     }
 
     // MARK: Data
-
     private func load() async {
         guard !loading else { return }
         loading = true
@@ -650,29 +261,5 @@ struct TodayView: View {
         }
         loadError = failure
         hasLoaded = true
-    }
-}
-
-/// The old start screen (orb, rest length, repeat a previous workout) in a sheet.
-private struct StartOptionsSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(LiveStore.self) private var live
-    let onStarted: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            LiveStartView()
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Close") { dismiss() }
-                    }
-                }
-        }
-        .preferredColorScheme(.dark)
-        .onChange(of: live.session != nil) { _, started in
-            guard started else { return }
-            dismiss()
-            onStarted()
-        }
     }
 }
