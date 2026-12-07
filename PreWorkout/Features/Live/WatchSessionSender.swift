@@ -14,10 +14,24 @@ struct PhoneWatchSessionSnapshot: Codable, Sendable {
     static let transportKey = "watchSessionSnapshotData"
 
     var exerciseName: String
+    /// Stable identity of the shown exercise (catalog id, milestone 5
+    /// fix B-W5-2); optional, so snapshots encoded before this field
+    /// existed still decode on the watch (synthesized `Codable`).
+    var exerciseId: String?
     var currentSet: Int
     var plannedSets: Int
     var reps: Int?
     var weightKg: Double?
+    /// Pending set's target duration in seconds (milestone 5, W-2);
+    /// nil for rep-based sets. Optional, so snapshots encoded before
+    /// this field existed still decode on the watch.
+    var durationSeconds: Int?
+    /// Whether the shown exercise is a session-type exercise
+    /// (`exercise.item.isSession`, milestone 5 fix B-W5-4); optional,
+    /// so snapshots encoded before this field existed still decode on
+    /// the watch (nil = legacy/not-session for the offer; the phone
+    /// receiver guard stays the apply-side authority).
+    var isSession: Bool?
     var restEnd: Date?
     var restPausedRemaining: Int?
     var isPaused: Bool
@@ -45,10 +59,13 @@ struct PhoneWatchSessionSnapshot: Codable, Sendable {
         let currentSet = exercise.item.sets.count + 1
         return PhoneWatchSessionSnapshot(
             exerciseName: exerciseName,
+            exerciseId: exercise.item.exerciseId,
             currentSet: currentSet,
             plannedSets: max(exercise.plannedSets, currentSet),
             reps: exercise.pending.reps,
             weightKg: exercise.pending.weightKg,
+            durationSeconds: exercise.pending.durationSeconds,
+            isSession: exercise.item.isSession,
             restEnd: restEnd,
             restPausedRemaining: restPausedRemaining,
             isPaused: session.isPaused,
@@ -61,10 +78,13 @@ struct PhoneWatchSessionSnapshot: Codable, Sendable {
     /// shown content actually changed, never for unchanged re-sends.
     func hasSameContent(as other: PhoneWatchSessionSnapshot) -> Bool {
         exerciseName == other.exerciseName
+            && exerciseId == other.exerciseId
             && currentSet == other.currentSet
             && plannedSets == other.plannedSets
             && reps == other.reps
             && weightKg == other.weightKg
+            && durationSeconds == other.durationSeconds
+            && isSession == other.isSession
             && restEnd == other.restEnd
             && restPausedRemaining == other.restPausedRemaining
             && isPaused == other.isPaused
@@ -94,10 +114,11 @@ final class WatchSessionSender: NSObject {
     private var pending: PhoneWatchSessionSnapshot?
     /// Last snapshot handed to `updateApplicationContext` successfully.
     private var lastSent: PhoneWatchSessionSnapshot?
-    /// Receives parsed watch commands (`pause`/`resume`, milestone 4).
-    /// Wired by `LiveStore` to its `update`-based apply path; the default
-    /// is inert so receiving never mutates state until wired.
-    var onWatchCommand: @MainActor (WatchCommand) -> Void = { _ in }
+    /// Receives parsed watch commands (`pause`/`resume`/`completeSet`,
+    /// milestones 4-5). Wired by `LiveStore` to its `update`-based apply
+    /// path; the default is inert so receiving never mutates state until
+    /// wired.
+    var onWatchCommand: @MainActor (WatchCommandRequest) -> Void = { _ in }
 
     override init() {
         super.init()
@@ -181,9 +202,10 @@ extension WatchSessionSender: WCSessionDelegate {
         }
     }
 
-    /// Watch command receiver (milestone 4): only `pause`/`resume` under
-    /// the `watchCommand` key are acted on — everything else is ignored
-    /// by `WatchCommand.parse`. A delivered message implies the watch was
+    /// Watch command receiver (milestones 4-5): only
+    /// `pause`/`resume`/`completeSet` under the `watchCommand` key are
+    /// acted on — everything else is ignored by `WatchCommand.parse`.
+    /// A delivered message implies the watch was
     /// reachable at send time, so no extra reachability check applies on
     /// receipt; activation is the sender's existing guarded path (inert
     /// in previews/tests, absent when WCSession is unsupported). The

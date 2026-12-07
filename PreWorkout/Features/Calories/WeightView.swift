@@ -14,14 +14,11 @@ struct WeightView: View {
     @State private var visibleEntryCount = 10
 
     private var weighIns: [DiaryRow] {
-        rows.filter(\.hasAnyWeight)
-            .sorted { $0.date < $1.date }
+        WeightLogic.weighIns(in: rows)
     }
 
     private var visible: [DiaryRow] {
-        guard let start = range.startDate else { return weighIns }
-        let key = DayString.string(from: start)
-        return weighIns.filter { $0.date >= key }
+        WeightLogic.visible(in: weighIns, range: range)
     }
 
     var body: some View {
@@ -165,49 +162,27 @@ struct WeightView: View {
                     .foregroundStyle(.secondary)
                     if progress.total > 0 {
                         ProgressView(value: progress.fraction)
-                        Text(progressLabel(progress))
+                        Text(WeightLogic.progressLabel(progress))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
                     }
                 } else if progress.total > 0 {
                     ProgressView(value: progress.fraction)
-                    Text(progressLabel(progress))
+                    Text(WeightLogic.progressLabel(progress))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 } else {
                     HStack(spacing: 8) {
                         ProgressView()
-                        Text(progressLabel(progress))
+                        Text(WeightLogic.progressLabel(progress))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
             .padding(.vertical, 4)
-        }
-    }
-
-    private func progressLabel(_ progress: HealthSyncProgress) -> String {
-        let done = progress.done
-        let total = progress.total
-        switch progress.phase {
-        case .reading:
-            return String(localized: "Reading from Health…")
-        case .resuming:
-            return String(localized: "Resumed sync…")
-        case .importing:
-            return String(localized: "Importing \(done)/\(total)")
-        case .writing:
-            return String(localized: "Saving to Health \(done)/\(total)")
-        case .paused:
-            if total > 0 {
-                return String(localized: "Paused \(done)/\(total)")
-            }
-            return String(localized: "Paused. It will resume when you return to the app")
-        case .done:
-            return String(localized: "Synced")
         }
     }
 
@@ -223,8 +198,8 @@ struct WeightView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
         } else {
-            let showPoints = data.count < 2 || data.count <= 45
-            let summary = chartSummary(data)
+            let showPoints = WeightLogic.showsPoints(dataCount: data.count)
+            let summary = WeightLogic.chartSummary(data, visible: visible, granularity: range.granularity)
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(summary.label)
@@ -261,7 +236,7 @@ struct WeightView: View {
                         }
                     }
                     if showPoints {
-                        ForEach(plotPoints(data)) { point in
+                        ForEach(WeightLogic.plotPoints(data)) { point in
                             PointMark(
                                 x: .value(String(localized: "Date"), point.date),
                                 y: .value(String(localized: "weight.bodyWeight"), point.kg)
@@ -276,7 +251,7 @@ struct WeightView: View {
                     String(localized: "App"): LV.ember,
                     String(localized: "Health"): LV.ice,
                 ])
-                .chartYScale(domain: yDomain(for: data))
+                .chartYScale(domain: WeightLogic.yDomain(for: data))
                 .chartXScale(domain: xDomain)
                 .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 5)) }
                 .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) }
@@ -286,78 +261,12 @@ struct WeightView: View {
         }
     }
 
-    /// Daily values for short ranges, weekly averages for ~6 months, monthly averages beyond.
     private var buckets: [WeightBucket] {
-        let calendar = Calendar.current
-        var groups: [Date: [DiaryRow]] = [:]
-        for row in visible {
-            guard let day = DayString.date(from: String(row.date.prefix(10))) else { continue }
-            groups[range.granularity.bucketStart(for: day, calendar: calendar), default: []].append(row)
-        }
-        return groups.compactMap { start, rows -> WeightBucket? in
-            let trends = rows.compactMap(\.displayWeight)
-            guard !trends.isEmpty else { return nil }
-            let all = rows.flatMap { [$0.appWeight, $0.importedWeight].compactMap { $0 } }
-            let apps = rows.compactMap(\.appWeight)
-            let healths = rows.compactMap(\.importedWeight)
-            return WeightBucket(
-                date: start,
-                app: apps.isEmpty ? nil : apps.reduce(0, +) / Double(apps.count),
-                health: healths.isEmpty ? nil : healths.reduce(0, +) / Double(healths.count),
-                trend: trends.reduce(0, +) / Double(trends.count),
-                low: all.min() ?? trends.min() ?? 0,
-                high: all.max() ?? trends.max() ?? 0
-            )
-        }
-        .sorted { $0.date < $1.date }
+        WeightLogic.buckets(visible: visible, granularity: range.granularity)
     }
 
-    private func plotPoints(_ data: [WeightBucket]) -> [WeightChartPoint] {
-        data.flatMap { bucket -> [WeightChartPoint] in
-            var points: [WeightChartPoint] = []
-            if let kg = bucket.app {
-                points.append(WeightChartPoint(id: "\(bucket.date.timeIntervalSince1970)-app", date: bucket.date, kg: kg, source: .app))
-            }
-            if let kg = bucket.health {
-                points.append(WeightChartPoint(id: "\(bucket.date.timeIntervalSince1970)-health", date: bucket.date, kg: kg, source: .health))
-            }
-            return points
-        }
-    }
-
-    /// Fit the axis to the data (like Apple Health) instead of starting at zero.
-    /// A single value still gets padding so the point is not glued to both edges.
-    private func yDomain(for data: [WeightBucket]) -> ClosedRange<Double> {
-        guard let low = data.map(\.low).min(), let high = data.map(\.high).max(),
-              low.isFinite, high.isFinite, low <= high else { return 0...1 }
-        let pad = max((high - low) * 0.1, 1)
-        return floor(low - pad)...ceil(high + pad)
-    }
-
-    /// Keep the selected range on the X axis so one isolated point is not stretched
-    /// to the full width (or clipped). Empty buckets are not inserted, so gaps
-    /// stay empty and isolated points still plot.
     private var xDomain: ClosedRange<Date> {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        var start = range.startDate.map { calendar.startOfDay(for: $0) }
-            ?? buckets.first.map { calendar.startOfDay(for: $0.date) }
-            ?? today
-        var end = today
-        if let first = buckets.first?.date, first < start { start = first }
-        if let last = buckets.last?.date, last > end { end = last }
-        return min(start, end)...max(start, end)
-    }
-
-    private func chartSummary(_ data: [WeightBucket]) -> (label: String, kg: Double) {
-        if range.granularity != .day, data.count >= 2 {
-            let values = data.map(\.trend)
-            return (String(localized: "weight.average"), values.reduce(0, +) / Double(values.count))
-        }
-        if let last = visible.last, let kg = last.displayWeight {
-            return (String(localized: "weight.bodyWeight"), kg)
-        }
-        return (String(localized: "weight.bodyWeight"), data[data.count - 1].trend)
+        WeightLogic.xDomain(range: range, buckets: buckets)
     }
 
     private func refreshRows() async {
@@ -487,27 +396,14 @@ private enum WeightClearing {
     case app, health, both
 }
 
-private struct WeightChartPoint: Identifiable {
-    var id: String
-    var date: Date
-    var kg: Double
-    var source: DiaryWeightSource
-
-    var sourceTitle: String {
-        switch source {
-        case .app: String(localized: "App")
-        case .health: String(localized: "Health")
-        }
-    }
-}
-
 private struct WeightEntryRow: View {
     let row: DiaryRow
 
     /// App and Health weights of the day differ and the user keeps both.
     private var hasConflict: Bool {
-        guard HealthPriority.showsConflicts, let app = row.appWeight, let health = row.importedWeight else { return false }
-        return abs(app - health) >= 0.05
+        WeightLogic.hasConflict(
+            app: row.appWeight, health: row.importedWeight,
+            showsConflicts: HealthPriority.showsConflicts)
     }
 
     var body: some View {
@@ -560,67 +456,6 @@ private struct WeightSourceBadge: View {
             .foregroundStyle(color)
             .clipShape(Capsule())
             .accessibilityHidden(true)
-    }
-}
-
-private enum WeightGranularity {
-    case day, week, month
-
-    func bucketStart(for day: Date, calendar: Calendar) -> Date {
-        switch self {
-        case .day:
-            return calendar.startOfDay(for: day)
-        case .week:
-            return calendar.dateInterval(of: .weekOfYear, for: day)?.start ?? calendar.startOfDay(for: day)
-        case .month:
-            return calendar.dateInterval(of: .month, for: day)?.start ?? calendar.startOfDay(for: day)
-        }
-    }
-}
-
-private struct WeightBucket: Identifiable {
-    var id: Date { date }
-    var date: Date
-    var app: Double?
-    var health: Double?
-    /// Average of the preferred value (app, otherwise Health).
-    var trend: Double
-    var low: Double
-    var high: Double
-}
-
-private enum WeightRange: String, CaseIterable, Identifiable {
-    case week, month, months6, year, all
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .week: String(localized: "weight.rangeWeek")
-        case .month: String(localized: "weight.rangeMonth")
-        case .months6: String(localized: "6M")
-        case .year: String(localized: "Year")
-        case .all: String(localized: "All")
-        }
-    }
-
-    var granularity: WeightGranularity {
-        switch self {
-        case .week, .month: .day
-        case .months6: .week
-        case .year, .all: .month
-        }
-    }
-
-    var startDate: Date? {
-        let calendar = Calendar.current
-        switch self {
-        case .week: return calendar.date(byAdding: .day, value: -7, to: Date())
-        case .month: return calendar.date(byAdding: .month, value: -1, to: Date())
-        case .months6: return calendar.date(byAdding: .month, value: -6, to: Date())
-        case .year: return calendar.date(byAdding: .year, value: -1, to: Date())
-        case .all: return nil
-        }
     }
 }
 

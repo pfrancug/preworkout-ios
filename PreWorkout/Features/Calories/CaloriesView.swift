@@ -79,25 +79,12 @@ struct CalculatorView: View {
     @State private var confirmPlanOff = false
     @State private var showEquation = false
 
-    private var result: Calculator.Result? {
-        guard let male = data.male, let age = data.age, let height = data.height, let weight = data.weight,
-              let activity = data.activity, Limits.ageYears.contains(Double(age)),
-              Limits.heightCm.contains(height), Limits.bodyWeightKg.contains(weight) else { return nil }
-        return Calculator.calculate(male: male, age: age, heightCm: height, weightKg: weight, activity: activity)
-    }
+    private var result: Calculator.Result? { CaloriesLogic.result(cache: data) }
 
     private var savedGoal: NutritionGoal? { goalState.value ?? nil }
 
     /// Calculator inputs still empty, in form order.
-    private var missingFields: [String] {
-        var missing: [String] = []
-        if data.male == nil { missing.append(String(localized: "sex")) }
-        if !Limits.ageYears.contains(Double(data.age ?? 0)) { missing.append(String(localized: "age")) }
-        if !Limits.heightCm.contains(data.height ?? 0) { missing.append(String(localized: "height")) }
-        if !Limits.bodyWeightKg.contains(data.weight ?? 0) { missing.append(String(localized: "weight")) }
-        if data.activity == nil { missing.append(String(localized: "activity level")) }
-        return missing
-    }
+    private var missingFields: [String] { CaloriesLogic.missingFields(cache: data) }
 
     var body: some View {
         Form {
@@ -213,29 +200,11 @@ struct CalculatorView: View {
         }
     }
 
-    private struct Plan: Identifiable {
-        let id: String
-        let title: LocalizedStringKey
-        let kcal: Int
-        let deficit: Int
-        let color: Color
-        let icon: String
-    }
-
-    private func plans(_ result: Calculator.Result) -> [Plan] {
-        [
-            Plan(id: "maintain", title: "Maintain weight", kcal: result.maintain, deficit: 0, color: .green, icon: "scalemass"),
-            Plan(id: "mild", title: "Mild weight loss", kcal: result.mild, deficit: Calculator.mildDeficit, color: .yellow, icon: "chart.line.downtrend.xyaxis"),
-            Plan(id: "loss", title: "Weight loss", kcal: result.loss, deficit: Calculator.moderateDeficit, color: .orange, icon: "arrow.down"),
-            Plan(id: "extreme", title: "Extreme weight loss", kcal: result.extreme, deficit: Calculator.extremeDeficit, color: .red, icon: "bolt.fill"),
-        ]
-    }
-
     /// Active plan = the saved daily goal's calories.
-    private var activeKcal: Int? { savedGoal?.kcal.map { Calculator.jsRound($0) } }
+    private var activeKcal: Int? { CaloriesLogic.activeKcal(savedGoal: savedGoal) }
 
     private func plansSection(_ result: Calculator.Result) -> some View {
-        let list = plans(result)
+        let list = CaloriesLogic.plans(for: result)
         let active = activeKcal
         let matches = list.contains { $0.kcal == active }
         return Section {
@@ -272,7 +241,7 @@ struct CalculatorView: View {
         }
     }
 
-    private func planCard(_ plan: Plan, isActive: Bool) -> some View {
+    private func planCard(_ plan: CaloriesLogic.Plan, isActive: Bool) -> some View {
         Button {
             if isActive {
                 confirmPlanOff = true
@@ -416,10 +385,6 @@ struct CalculatorView: View {
 
     // MARK: Data
 
-    private static func input(_ g: NutritionGoal?) -> NutritionGoalInput {
-        NutritionGoalInput(kcal: g?.kcal, protein: g?.protein, fat: g?.fat, carbs: g?.carbs)
-    }
-
     /// Cached values first (no flash of defaults or spinners).
     private func restore() {
         guard !restored else { return }
@@ -428,7 +393,7 @@ struct CalculatorView: View {
         data = cached
         if cached.goalLoaded {
             goalState = .loaded(cached.goal)
-            goal = Self.input(cached.goal)
+            goal = CaloriesLogic.goalInput(cached.goal)
         }
     }
 
@@ -444,7 +409,7 @@ struct CalculatorView: View {
         do {
             let current = try await goalTask
             // Keep unsaved edits of the goal fields.
-            if goal == Self.input(data.goal) || !data.goalLoaded { goal = Self.input(current) }
+            if goal == CaloriesLogic.goalInput(data.goal) || !data.goalLoaded { goal = CaloriesLogic.goalInput(current) }
             goalState = .loaded(current)
             data.goal = current
             data.goalLoaded = true
@@ -452,7 +417,7 @@ struct CalculatorView: View {
             if !Task.isCancelled && goalState.value == nil { goalState = .failed(error.localizedDescription) }
         }
         if let history = try? await historyTask {
-            data.history = history.sorted { $0.validFrom > $1.validFrom }
+            data.history = CaloriesLogic.sortedHistory(history)
         }
         applyingServer = true
         defer { applyingServer = false }
@@ -474,7 +439,7 @@ struct CalculatorView: View {
                 data.serverActivity = activity
                 data.activity = activity
             }
-            if let kg = Self.parseWeight(settings.weight), kg != data.serverCalcWeight {
+            if let kg = CaloriesLogic.parseWeight(settings.weight), kg != data.serverCalcWeight {
                 data.serverCalcWeight = kg
                 data.weight = kg
             }
@@ -490,20 +455,10 @@ struct CalculatorView: View {
         // First sync: upload activity or weight that lived only on the phone.
         let settings = profile
         if (settings?.activity == nil && data.activity != nil)
-            || (Self.parseWeight(settings?.weight ?? "") == nil && data.weight != nil) {
+            || (CaloriesLogic.parseWeight(settings?.weight ?? "") == nil && data.weight != nil) {
             applyingServer = false
             await persistCalculatorFields()
         }
-    }
-
-    private static func parseWeight(_ raw: String) -> Double? {
-        let text = raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
-        guard let value = Double(text).within(Limits.bodyWeightKg) else { return nil }
-        return value
-    }
-
-    private static func weightText(_ value: Double) -> String {
-        value == value.rounded() ? String(value.safeInt) : String(format: "%.2f", value)
     }
 
     private func queuePersist() {
@@ -527,9 +482,9 @@ struct CalculatorView: View {
         // With a birth date the server computes the age; the field is read-only then.
         if settings.birthDate == nil, let age = data.age, Limits.ageYears.contains(Double(age)) { settings.age = String(age) }
         if let height = data.height, Limits.heightCm.contains(height) {
-            settings.height = height == height.rounded() ? String(height.safeInt) : String(format: "%.2f", height)
+            settings.height = CaloriesLogic.weightText(height)
         }
-        if let weight = data.weight, Limits.bodyWeightKg.contains(weight) { settings.weight = Self.weightText(weight) }
+        if let weight = data.weight, Limits.bodyWeightKg.contains(weight) { settings.weight = CaloriesLogic.weightText(weight) }
         settings.activity = data.activity
         do {
             try await APIClient.shared.saveSettings(settings, person: person)
@@ -538,7 +493,7 @@ struct CalculatorView: View {
             if let age = Int(settings.age), Limits.ageYears.contains(Double(age)) { data.serverAge = age }
             if let height = Double(settings.height).within(Limits.heightCm) { data.serverHeight = height }
             data.serverActivity = settings.activity
-            data.serverCalcWeight = Self.parseWeight(settings.weight)
+            data.serverCalcWeight = CaloriesLogic.parseWeight(settings.weight)
         } catch {
             if self.error == nil { self.error = error.localizedDescription }
         }
@@ -557,18 +512,9 @@ struct CalculatorView: View {
         if clear {
             body = NutritionGoalInput()
         } else {
-            func clean(_ value: Double?) -> Double? {
-                guard let value, value.isFinite, value > 0 else { return nil }
-                return Double(Calculator.jsRound(value))
-            }
-            body = NutritionGoalInput(kcal: clean(goal.kcal), protein: clean(goal.protein),
-                                      fat: clean(goal.fat), carbs: clean(goal.carbs))
-            if !Limits.goalKcal.contains(body.kcal ?? 0) {
-                error = Limits.goalKcal.message
-                return
-            }
-            if [body.protein, body.fat, body.carbs].contains(where: { !Limits.goalMacroGrams.contains($0 ?? 0) }) {
-                error = Limits.goalMacroGrams.message
+            body = CaloriesLogic.cleanedGoalInput(goal)
+            if let validationError = CaloriesLogic.validationError(for: body) {
+                error = validationError
                 return
             }
         }
@@ -577,16 +523,14 @@ struct CalculatorView: View {
         defer { saving = false }
         do {
             let saved = try await APIClient.shared.saveGoal(body, person: appState.activePersonId)
-            let current: NutritionGoal? = saved.flatMap { g -> NutritionGoal? in
-                g.kcal == nil && g.protein == nil && g.fat == nil && g.carbs == nil ? nil : g
-            }
+            let current = CaloriesLogic.currentGoal(fromSaved: saved)
             goalState = .loaded(current)
             data.goal = current
             data.goalLoaded = true
             goal = body
             self.saved += 1
             if let history = try? await APIClient.shared.goalHistory(person: appState.activePersonId) {
-                data.history = history.sorted { $0.validFrom > $1.validFrom }
+                data.history = CaloriesLogic.sortedHistory(history)
             }
         } catch {
             self.error = error.localizedDescription
@@ -604,17 +548,6 @@ private struct ActiveBadge: View {
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .background(.green, in: Capsule())
-    }
-}
-
-enum GoalFormat {
-    /// "2 300 kcal · B 140 g · T 60 g · W 290 g"; only "2 300 kcal" unless all three macros are set.
-    static func summary(_ kcal: Double?, _ protein: Double?, _ fat: Double?, _ carbs: Double?) -> String {
-        func value(_ v: Double?) -> String { v.map { Calculator.jsRound($0).grouped } ?? "–" }
-        guard let protein, let fat, let carbs, protein > 0, fat > 0, carbs > 0 else {
-            return String(localized: "\(value(kcal)) kcal")
-        }
-        return String(localized: "\(value(kcal)) kcal · P \(value(protein)) g · F \(value(fat)) g · C \(value(carbs)) g")
     }
 }
 

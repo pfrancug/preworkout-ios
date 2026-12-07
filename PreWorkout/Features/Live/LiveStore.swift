@@ -76,10 +76,10 @@ final class LiveStore {
         }
         activity = Activity<WorkoutActivityAttributes>.activities.first
         UNUserNotificationCenter.current().delegate = notificationSilencer
-        // Watch commands (milestone 4) enter through the same `update`
-        // path as the on-phone buttons (see `applyWatchCommand`).
-        watchSessionSender.onWatchCommand = { [weak self] command in
-            self?.applyWatchCommand(command)
+        // Watch commands (milestones 4-5) enter through the same
+        // `update` path as the on-phone buttons (see `applyWatchCommand`).
+        watchSessionSender.onWatchCommand = { [weak self] request in
+            self?.applyWatchCommand(request)
         }
     }
 
@@ -307,20 +307,51 @@ final class LiveStore {
         watchSessionSender.send(snapshot)
     }
 
-    /// Applies a watch pause/resume command (N3 milestone 4) through the
-    /// same public `update` action — and the same `pause`/`resume`
-    /// mutations — as the on-phone header button, so save,
-    /// `afterChange`, Live Activity, outbox-adjacent and watch-snapshot
-    /// semantics stay single-sourced in this store. No session (or
-    /// already in the requested state) is a no-op via `update`'s nil
-    /// guard and `pause`/`resume`'s own guards; unknown commands never
-    /// reach here (`WatchCommand.parse` filters them).
-    private func applyWatchCommand(_ command: WatchCommand) {
-        switch command {
+    /// Applies a watch command (N3 milestones 4-5) through the same
+    /// public `update` actions — and the same `pause`/`resume`/`logSet`
+    /// mutations — as the on-phone buttons, so save, `afterChange`,
+    /// Live Activity, outbox-adjacent and watch-snapshot semantics stay
+    /// single-sourced in this store. No session (or already in the
+    /// requested state) is a no-op via `update`'s nil guard and the
+    /// mutations' own guards; unknown commands never reach here
+    /// (`WatchCommand.parse` filters them).
+    ///
+    /// `completeSet` mirrors the phone Finish-set orb exactly: it is
+    /// only offered in the `.active` stage (`LiveWorkoutLogic.stage`,
+    /// which excludes a running rest and a completed exercise) and
+    /// never while paused (the phone's paused overlay covers the
+    /// dock), so both are required here. Session-type exercises are
+    /// excluded exactly as the phone dock routes them: the dock sends
+    /// `session.currentExercise?.item.isSession == true` to
+    /// `sessionDock`/`finishSession` (`LiveWorkoutView.swift:753-756`)
+    /// and only the non-session branch reaches `activeDock`, so a
+    /// watch complete-set for a session exercise is ignored here.
+    /// The tapped snapshot set
+    /// number (`setIndex`, the 1-based `currentSet` at tap time) must
+    /// still be the shown set — `setTimerExercise ?? currentExercise`,
+    /// the same exercise `sendWatchSnapshot` mirrors — and that shown
+    /// exercise must be the current one `logSet` logs; otherwise the
+    /// command is stale/duplicate and ignored (idempotent). Values
+    /// always come from the phone pending set via `s.logSet(t)`; the
+    /// watch edits no numbers.
+    private func applyWatchCommand(_ request: WatchCommandRequest) {
+        switch request.command {
         case .pause:
             update { s, t in if !s.isPaused { s.pause(t) } }
         case .resume:
             update { s, t in if s.isPaused { s.resume(t) } }
+        case .completeSet:
+            guard let setIndex = request.setIndex else { return }
+            update { s, t in
+                guard !s.isPaused,
+                      LiveWorkoutLogic.stage(s) == .active,
+                      s.currentExercise?.item.isSession != true,
+                      let shown = s.setTimerExercise ?? s.currentExercise,
+                      s.currentExercise?.id == shown.id,
+                      shown.item.sets.count + 1 == setIndex
+                else { return }
+                s.logSet(t)
+            }
         }
     }
 

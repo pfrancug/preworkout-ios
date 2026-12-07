@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// Watch root: the last live-session snapshot mirrored from the phone
-/// (or an empty state until the first snapshot arrives), plus the one
-/// primary pause/resume command and the rest-end haptic poll
-/// (milestone 4). Pure value view — the store is adapted in
+/// (or an empty state until the first snapshot arrives), plus the
+/// pause/resume and complete-set commands and the rest-end haptic poll
+/// (milestones 4-5). Pure value view — the store is adapted in
 /// `PreWorkoutWatchApp`, so previews never activate a real WCSession
 /// and the default closures are inert there. With no snapshot there is
 /// no button: starting a workout from the watch is out of scope.
@@ -16,11 +16,18 @@ struct WatchRootView: View {
     var isRestOver: Bool = false
     /// A command is sent and awaiting phone confirmation (B-W4-3).
     var isCommandPending: Bool = false
+    /// The pending command is a complete-set (B-W5-1): Pause stays
+    /// enabled in that case (the store cancels the pending
+    /// complete-set on a Pause tap); defaults false in previews.
+    var isCompleteSetPending: Bool = false
     /// Last command failed/timed out without confirmation (B-W4-3).
     var commandFailed: Bool = false
     /// Primary command tap (pause unless paused, then resume), wired
     /// to `WatchSessionStore.sendPauseResumeCommand` in the app.
     var onPauseResume: () -> Void = {}
+    /// Complete-set tap (milestone 5), wired to
+    /// `WatchSessionStore.sendCompleteSetCommand` in the app.
+    var onCompleteSet: () -> Void = {}
     /// Periodic rest-end check, wired to
     /// `WatchSessionStore.evaluateRestHaptic` in the app.
     var onRestTick: () -> Void = {}
@@ -97,23 +104,65 @@ struct WatchRootView: View {
                 Text(restEnd, style: .timer)
                     .font(.caption)
             }
-            // One primary command, derived from the snapshot only:
-            // Resume while paused, Pause while a session runs. Icon+
-            // text with a guaranteed 44 pt minimum height (B-W4-2),
-            // disabled exactly when the store would no-op (B-W4-3:
-            // unreachable, not activated, or confirmation pending);
-            // the tap sends an intent, never local state.
-            Button {
-                onPauseResume()
-            } label: {
-                Label(snapshot.isPaused ? "Wznów" : "Pauza",
-                      systemImage: snapshot.isPaused ? "play.fill" : "pause.fill")
-                    .frame(maxWidth: .infinity, minHeight: 44)
+            // Command stack (B-W5-3 order/prominence, B-W5-1 rest
+            // gate, B-W5-4 session gate): in the active non-paused
+            // state with a known target, no rest (`restEnd == nil &&
+            // restPausedRemaining == nil` — during any rest the phone
+            // stage is `.rest` and a complete-set tap would
+            // deterministically be ignored, so the button is not
+            // offered at all, mirroring the phone), and not a
+            // session-type exercise (`snapshot.isSession != true` —
+            // the phone routes those away from Finish-set, so they
+            // are not offered either; nil from a legacy payload reads
+            // as not-session here and the phone receiver guard stays
+            // the apply-side authority), Complete set is
+            // first and `.borderedProminent` with the set number in
+            // its label (mirroring the phone "Finish set N" orb
+            // label, `LiveWorkoutView.swift:849`), Pause below it as
+            // `.bordered`. While paused — and otherwise when
+            // complete-set is not offered (running rest / no known
+            // target / session exercise) — Pause/Resume is the sole
+            // prominent button,
+            // unchanged. Both buttons keep the 44 pt frame. A pending
+            // complete-set does not disable Pause (B-W5-1: the store
+            // cancels that pending state on a Pause tap); complete-set
+            // itself stays disabled while any command is pending, and
+            // a pending pause/resume disables both buttons.
+            if !snapshot.isPaused && snapshot.hasKnownTarget
+                && snapshot.isSession != true
+                && snapshot.restEnd == nil && snapshot.restPausedRemaining == nil {
+                Button {
+                    onCompleteSet()
+                } label: {
+                    Label("Ukończ serię \(snapshot.currentSet)", systemImage: "checkmark")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!isReachable || !isActivated || isCommandPending)
+                Button {
+                    onPauseResume()
+                } label: {
+                    Label("Pauza", systemImage: "pause.fill")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!isReachable || !isActivated || (isCommandPending && !isCompleteSetPending))
+            } else {
+                Button {
+                    onPauseResume()
+                } label: {
+                    Label(snapshot.isPaused ? "Wznów" : "Pauza",
+                          systemImage: snapshot.isPaused ? "play.fill" : "pause.fill")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!isReachable || !isActivated || (isCommandPending && !isCompleteSetPending))
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(!isReachable || !isActivated || isCommandPending)
-            // Inline command status adjacent to the button (B-W4-2/3):
-            // why it is disabled, or that the phone has not confirmed.
+            // Inline command status below both buttons (moved from
+            // between them in the B-W5-3 swap, so it no longer splits
+            // the two stacked targets; the activating reason stays
+            // adjacent to the stack): why a button is disabled, or
+            // that the phone has not confirmed.
             if isCommandPending {
                 Text("Czekanie na telefon…")
                     .font(.caption2)
@@ -126,6 +175,15 @@ struct WatchRootView: View {
                     .multilineTextAlignment(.center)
             } else if !isReachable {
                 Text(connectionText)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            } else if !isActivated {
+                // Reachable but the watch-side session is not activated
+                // yet (N-W4-D3): a distinct inline reason adjacent to
+                // the button stack instead of only the generic footer
+                // text.
+                Text("Łączenie z telefonem…")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -147,6 +205,9 @@ struct WatchRootView: View {
         var parts: [String] = []
         if let reps = snapshot.reps { parts.append("\(reps) powt.") }
         if let weightKg = snapshot.weightKg { parts.append("\(String(format: "%g", weightKg)) kg") }
+        if let durationSeconds = snapshot.durationSeconds {
+            parts.append(Self.formatRest(seconds: durationSeconds))
+        }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
