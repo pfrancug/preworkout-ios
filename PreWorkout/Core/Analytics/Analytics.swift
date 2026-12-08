@@ -19,7 +19,7 @@ enum Analytics {
         // uses TelemetryDeckNamespace from Info.plist; without it, signals
         // never appear even with Test Mode on.
         let namespace = plist("TelemetryDeckNamespace")
-        var config = TelemetryDeck.Config(
+        let config = TelemetryDeck.Config(
             appID: appID,
             namespace: namespace.isEmpty ? nil : namespace
         )

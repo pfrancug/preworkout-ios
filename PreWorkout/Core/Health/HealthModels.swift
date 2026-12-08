@@ -236,21 +236,15 @@ struct DiaryNutritionPatch: Encodable {
 
 /// ISO 8601 timestamps of the API (with or without fractional seconds).
 enum ISOTime {
-    private static let fractional: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
+    private static let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
-    private static let plain: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime]
-        return f
-    }()
+    private static let plain = Date.ISO8601FormatStyle()
 
-    static func string(_ date: Date) -> String { fractional.string(from: date) }
+    static func string(_ date: Date) -> String { fractional.format(date) }
 
-    static func date(_ text: String) -> Date? { fractional.date(from: text) ?? plain.date(from: text) }
+    static func date(_ text: String) -> Date? {
+        (try? fractional.parse(text)) ?? (try? plain.parse(text))
+    }
 }
 
 extension APIClient {

@@ -201,7 +201,7 @@ enum OutboxStore {
     /// save. Saves run here in submission order (a later snapshot can never be
     /// overtaken by an earlier one); `removeAll` waits on the same queue so a
     /// pending save can never recreate the directory after account deletion.
-    nonisolated(unsafe) private static let writeQueue = DispatchQueue(label: "preworkout.outbox.write")
+    private static let writeQueue = DispatchQueue(label: "preworkout.outbox.write")
 
     private static func file(_ userId: String) -> URL? {
         guard let base = try? FileManager.default.url(

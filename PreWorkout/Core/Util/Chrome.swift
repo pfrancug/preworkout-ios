@@ -87,7 +87,8 @@ private struct KeepsTabBarVisible: ViewModifier {
     private func crumb(_ event: String) {
         let crumb = Breadcrumb(level: .info, category: "ui")
         crumb.message = "tabBar.visible"
-        crumb.data = ["screen": screen, "event": event]
+        crumb.setData(value: screen, key: "screen")
+        crumb.setData(value: event, key: "event")
         SentrySDK.addBreadcrumb(crumb)
     }
 }

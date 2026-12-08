@@ -290,7 +290,7 @@ final class HealthWeightSync {
         // independently and must not consume each other's deltas. The drain
         // itself lives in the shared core (`HealthSyncEngine.collectAdded`,
         // S2) and does not save the anchor — see the doc comment above.
-        try await HealthSyncEngine.collectAdded<HKQuantitySample>(
+        try await HealthSyncEngine.collectAdded(
             store: store,
             key: "weight-diary",
             person: person,
