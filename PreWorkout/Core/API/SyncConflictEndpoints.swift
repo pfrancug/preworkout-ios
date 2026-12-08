@@ -43,12 +43,8 @@ extension APIClient {
         return keeper
     }
 
-    /// Same disk-cache invalidation as the private helper in Endpoints.swift
-    /// (file-private there, so this file builds the key itself).
+    /// Same disk-cache invalidation every domain endpoint uses.
     private func invalidateSyncConflictCaches(_ names: [String], person: String? = nil) {
-        guard let userId = DiskCache.currentUserId() else { return }
-        for name in names {
-            DiskCache.remove(DiskCache.Key(userId: userId, personId: person, name: name))
-        }
+        invalidate(names, person: person)
     }
 }
