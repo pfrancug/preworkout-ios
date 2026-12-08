@@ -369,15 +369,28 @@ jobs:
         env:
           SENTRY_ORG: piotr-francug
           SENTRY_PROJECT: preworkout-ios
+          # Pinned Sentry CLI (v4). SENTRY_VERSION is the installer's
+          # documented pin; never "latest", so rerunning a tag installs the
+          # same CLI. v4 ships the binary as `sentry`; the v3 `sentry-cli`
+          # name is only a shim that exits 1.
+          SENTRY_CLI_VERSION: "4.7.0"
         run: |
           set -euo pipefail
-          curl -fsSL https://sentry.io/get-cli/ | bash
-          # Sentry CLI v4 installs as `sentry` and drops the `sentry-cli` name.
-          if command -v sentry-cli >/dev/null 2>&1; then
-            sentry-cli debug-files upload "$RUNNER_TEMP/PreWorkout.xcarchive"
-          else
-            sentry debug-files upload "$RUNNER_TEMP/PreWorkout.xcarchive"
-          fi
+          install_dir="$RUNNER_TEMP/sentry-cli"
+          mkdir -p "$install_dir"
+          curl -fsSL https://cli.sentry.dev/install \
+            | SENTRY_VERSION="$SENTRY_CLI_VERSION" SENTRY_INSTALL_DIR="$install_dir" \
+              bash -s -- --no-modify-path --no-completions --no-agent-skills
+          export PATH="$install_dir:$PATH"
+          command -v sentry >/dev/null 2>&1 \
+            || { echo "::error::sentry CLI $SENTRY_CLI_VERSION not found in $install_dir after install"; exit 1; }
+          installed=$(sentry --version)
+          echo "sentry CLI: $installed"
+          case "$installed" in
+            *"$SENTRY_CLI_VERSION"*) ;;
+            *) echo "::error::expected sentry CLI $SENTRY_CLI_VERSION, got: $installed"; exit 1 ;;
+          esac
+          sentry debug-files upload --type dsym --wait "$RUNNER_TEMP/PreWorkout.xcarchive"
 
       - name: Export and upload to TestFlight
         run: |
