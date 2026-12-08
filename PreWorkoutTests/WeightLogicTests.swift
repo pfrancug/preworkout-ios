@@ -159,7 +159,11 @@ final class WeightLogicTests: XCTestCase {
         // source contributes no points.
         XCTAssertEqual(points.map(\.kg), [80, 79, 81, 82])
         XCTAssertEqual(points.map(\.source), [.app, .health, .health, .app])
-        XCTAssertEqual(points.map(\.date), data.prefix(3).map(\.date) + [data[2].date])
+        // Two points on the first day because both sources exist there; the
+        // last bucket has neither source and contributes nothing.
+        XCTAssertEqual(
+            points.map(\.date),
+            [data[0].date, data[0].date, data[1].date, data[2].date])
         XCTAssertEqual(points[0].id, "\(data[0].date.timeIntervalSince1970)-app")
         XCTAssertEqual(points[1].id, "\(data[0].date.timeIntervalSince1970)-health")
         XCTAssertEqual(points[0].sourceTitle, String(localized: "App"))
