@@ -57,19 +57,26 @@ extension APIClient {
         let body = try encodeBody(["aliases": aliases])
         // Own key, not "exercise:<id>": a pending update must not be replaced
         // by (or replace) the aliases save — both replay in order.
+        if await queueBehindCreate("PUT", "/exercises/\(seg(exerciseId))/aliases", body: body, key: "exercise-aliases:" + exerciseId, exercise: exerciseId) {
+            return try optimisticallySavedAliases(aliases, exercise: exerciseId)
+        }
         let sent = try await writeOrQueue(
             "PUT", "/exercises/\(seg(exerciseId))/aliases", body: body,
             kind: .exercise, key: "exercise-aliases:" + exerciseId, person: ""
         )
         guard let sent else {
-            var object = exerciseCacheObject(exerciseId)
-            object["aliases"] = aliases
-            OptimisticCache.upsertExercise(object, id: exerciseId)
-            return try decodeExercise(object)
+            return try optimisticallySavedAliases(aliases, exercise: exerciseId)
         }
         let exercise: Exercise = try decode(sent)
         invalidate(["exercises"])
         return exercise
+    }
+
+    private func optimisticallySavedAliases(_ aliases: [String], exercise exerciseId: String) throws -> Exercise {
+        var object = exerciseCacheObject(exerciseId)
+        object["aliases"] = aliases
+        OptimisticCache.upsertExercise(object, id: exerciseId)
+        return try decodeExercise(object)
     }
 
     /// Exercises this account hid from the live workout picker.
@@ -80,6 +87,9 @@ extension APIClient {
 
     func setExerciseHidden(_ exerciseId: String, hidden: Bool) async throws {
         let body = try encodeBody(["hidden": hidden])
+        if await queueBehindCreate("PUT", "/exercises/\(seg(exerciseId))/hidden", body: body, key: "exercise-hidden:" + exerciseId, exercise: exerciseId) {
+            return
+        }
         _ = try await writeOrQueue(
             "PUT", "/exercises/\(seg(exerciseId))/hidden", body: body,
             kind: .exercise, key: "exercise-hidden:" + exerciseId, person: ""
@@ -100,6 +110,22 @@ extension APIClient {
     }
 
     // MARK: Queued exercise values
+
+    /// True when the exercise is still an offline placeholder: its create is
+    /// waiting in the outbox, so the server has no such id yet. The write is
+    /// then queued behind that create instead of being sent (a PUT on the temp
+    /// id would 404); the replay points it at the server id once it exists.
+    private func queueBehindCreate(
+        _ method: String, _ path: String, body: Data?, key: String, exercise exerciseId: String
+    ) async -> Bool {
+        guard await Outbox.shared.hasPending(kind: .exercise, person: "", key: "exercise:" + exerciseId) else {
+            return false
+        }
+        await Outbox.shared.enqueue(
+            kind: .exercise, person: "", key: key, method: method, path: path, body: body
+        )
+        return true
+    }
 
     /// The cached exercise as a JSON object (minimal defaults when uncached):
     /// the base an offline create/update/aliases save is applied onto, so

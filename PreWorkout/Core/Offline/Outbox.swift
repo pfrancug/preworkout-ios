@@ -149,6 +149,49 @@ enum OutboxRules {
         }
         return (try? JSONSerialization.data(withJSONObject: target)) ?? existing
     }
+
+    // MARK: Replay order and temp ids
+
+    /// Temp id of a queued create (`exercise:<tempId>`): the placeholder id an
+    /// offline-created exercise stands in with until its POST replays.
+    static func tempExerciseId(_ item: OutboxItem) -> String? {
+        guard item.kind == .exercise, item.method == "POST", item.key.hasPrefix("exercise:") else { return nil }
+        return String(item.key.dropFirst("exercise:".count))
+    }
+
+    /// Id of the record a create answered with (additive decode: only needs `id`).
+    static func createdId(in response: Data?) -> String? {
+        guard let response,
+              let object = try? JSONSerialization.jsonObject(with: response) as? [String: Any],
+              let id = object["id"] as? String, !id.isEmpty
+        else { return nil }
+        return id
+    }
+
+    /// The order writes replay in: queue order, but a create (POST) goes before
+    /// anything queued in the same instant, because a dependent write (aliases,
+    /// hidden, update) needs the created record to exist on the server.
+    static func replayOrder(_ items: [OutboxItem]) -> [OutboxItem] {
+        items.sorted { a, b in
+            if a.createdAt != b.createdAt { return a.createdAt < b.createdAt }
+            return (a.method == "POST" ? 0 : 1) < (b.method == "POST" ? 0 : 1)
+        }
+    }
+
+    /// Points every write that still addresses a create's temp id at the id the
+    /// server assigned, so a queued alias/hidden/update lands instead of hitting
+    /// `/exercises/<tempId>/…` (404 → `.drop`, the edit never lands).
+    static func remap(_ items: [OutboxItem], tempId: String, serverId: String) -> [OutboxItem] {
+        guard !tempId.isEmpty, !serverId.isEmpty else { return items }
+        let from = "/exercises/" + seg(tempId)
+        let to = "/exercises/" + seg(serverId)
+        return items.map { item in
+            guard item.kind == .exercise, item.path.hasPrefix(from) else { return item }
+            var remapped = item
+            remapped.path = to + item.path.dropFirst(from.count)
+            return remapped
+        }
+    }
 }
 
 /// Queue file per user, outside Caches so logging out or clearing the cache does not lose writes.
@@ -333,16 +376,17 @@ final class Outbox {
         var unauthorized = false
         var rejected: [String] = []
 
-        for item in items.sorted(by: { $0.createdAt < $1.createdAt }) {
+        for item in OutboxRules.replayOrder(items) {
             // Replaced or removed since the snapshot: use the current version.
             guard let current = items.first(where: { $0.id == item.id }) else { continue }
             inFlight = current.id
             let outcome: OutboxRules.Outcome
+            var response: Data?
             if !OutboxRules.isSane(current.body) {
                 outcome = .drop(OutboxRules.rejectedNumberMessage)
             } else {
                 do {
-                    try await APIClient.shared.replay(current.method, current.path, body: current.body)
+                    response = try await APIClient.shared.replay(current.method, current.path, body: current.body)
                     outcome = .delivered
                 } catch {
                     outcome = OutboxRules.classify(error, method: current.method)
@@ -353,6 +397,12 @@ final class Outbox {
             var stop = false
             switch outcome {
             case .delivered:
+                // A replayed create assigns the server id: the writes still
+                // queued against its temp id must follow it there.
+                if let tempId = OutboxRules.tempExerciseId(current),
+                   let serverId = OutboxRules.createdId(in: response) {
+                    items = OutboxRules.remap(items, tempId: tempId, serverId: serverId)
+                }
                 items.removeAll { $0.id == current.id }
                 finished.append(current)
             case .drop(let message):

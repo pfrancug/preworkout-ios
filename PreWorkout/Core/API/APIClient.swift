@@ -175,9 +175,12 @@ final class APIClient: @unchecked Sendable {
         try JSONEncoder().encode(body)
     }
 
-    /// Sends a write kept in the offline outbox.
-    func replay(_ method: String, _ path: String, body: Data?) async throws {
-        try await raw(method, path, body: body)
+    /// Sends a write kept in the offline outbox. Returns the response body:
+    /// a replayed create answers with the server record, whose id the queue
+    /// needs for the writes that still address the placeholder (temp) id.
+    func replay(_ method: String, _ path: String, body: Data?) async throws -> Data {
+        let (data, _) = try await raw(method, path, body: body)
+        return data
     }
 
     /// A write that waits in the outbox when the network is down. Returns the response body when it
