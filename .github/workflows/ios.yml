@@ -39,7 +39,7 @@ jobs:
     name: Compile check
     if: github.event_name == 'workflow_dispatch' && !inputs.upload && !inputs.sign
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
 
@@ -50,6 +50,73 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
+
+      - name: Select iPhone simulator (newest available iOS runtime)
+        id: sim
+        run: |
+          set -euo pipefail
+          # Discover the destination from the runner instead of hardcoding a
+          # device name, which breaks on every runner image bump. The chosen
+          # runtime is the newest installed iOS runtime that has at least one
+          # available iPhone; the first such device in sqlite/simctl order is
+          # used. Runs before any build so a runner without a simulator fails
+          # fast instead of after a 10-minute compile.
+          DEST=$(xcrun simctl list devices available --json | python3 -c '
+          import json, re, sys
+
+          try:
+              data = json.load(sys.stdin)
+          except (json.JSONDecodeError, ValueError):
+              sys.exit(3)  # simctl unavailable or unexpected output
+
+          found = []
+
+          for runtime_id, devices in data.get("devices", {}).items():
+              match = re.match(
+                  r"com\.apple\.CoreSimulator\.SimRuntime\.iOS-(\d+)(?:-(\d+))?$",
+                  runtime_id,
+              )
+              if not match:
+                  continue  # watchOS / tvOS / visionOS runtime
+              version = (int(match.group(1)), int(match.group(2) or 0))
+              for device in devices:
+                  if not device.get("isAvailable", True):
+                      continue
+                  name = device.get("name") or ""
+                  if not name.startswith("iPhone"):
+                      continue
+                  found.append((version, name, device["udid"]))
+                  break
+
+          if not found:
+              sys.exit(3)
+
+          version, name, udid = max(found, key=lambda item: item[0])
+          print(f"{udid}|{name}|{version[0]}.{version[1]}")
+          ') || DEST=""
+
+          if [ -z "$DEST" ]; then
+            echo '::error::No available iPhone simulator on this runner — refusing to skip the unit tests.'
+            xcrun simctl list runtimes || true
+            xcrun simctl list devices available || true
+            exit 1
+          fi
+
+          udid=${DEST%%|*}
+          rest=${DEST#*|}
+          name=${rest%%|*}
+          ios=${rest#*|}
+          if [ -z "$udid" ]; then
+            echo '::error::Simulator discovery produced no UDID — refusing to skip the unit tests.'
+            exit 1
+          fi
+
+          # One destination string, shared by both phases, so build-for-testing
+          # and test-without-building target the same simulator and xcodebuild
+          # finds the matching .xctestrun instead of rebuilding.
+          echo "SIM_DEST=platform=iOS Simulator,id=$udid" >> "$GITHUB_ENV"
+          echo "dest=platform=iOS Simulator,id=$udid" >> "$GITHUB_OUTPUT"
+          echo "::notice::Unit tests will run on $name (iOS $ios, $udid)"
 
       - name: Build for testing (device SDK, unsigned)
         run: |
@@ -62,6 +129,23 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/xcodebuild.log
+
+      - name: Build for testing (simulator, for the unit tests)
+        run: |
+          set -eo pipefail
+          mkdir -p build
+          # Signing stays at the simulator default (ad-hoc "-"): an iOS
+          # Simulator destination needs no team or profile, and both this step
+          # and the test run must use identical settings.
+          xcodebuild build-for-testing \
+            -project PreWorkout.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "$SIM_DEST" \
+            -derivedDataPath build/DerivedData-tests 2>&1 | tee build/xcodebuild-tests.log
+
+      - name: Check compiler warnings
+        run: |
           echo '--- warnings ---'
           # The gate must fail on real compiler diagnostics and ignore tool
           # chatter. Compiler diagnostics carry a source location, i.e.
@@ -69,13 +153,29 @@ jobs:
           # appintentsmetadataprocessor's "warning: Metadata extraction
           # skipped, no AppIntents.framework dependency found" has none.
           # Deprecation diagnostics (including clang -Wdeprecated-* on
-          # non-Swift headers) are kept explicitly.
+          # non-Swift headers) are kept explicitly. Both builds are scanned
+          # (-H prints the log name): the simulator build compiles the same
+          # sources and must not slip warnings past the gate.
           WARNINGS='\.swift:[0-9]+:[0-9]+: warning:|:[0-9]+:[0-9]+: warning:.*[Dd]eprecat'
-          if grep -nE "$WARNINGS" build/xcodebuild.log; then
+          if grep -nHE "$WARNINGS" build/xcodebuild.log build/xcodebuild-tests.log; then
             echo '::error::Compiler warnings present — failing the warning gate.'
             exit 1
           fi
           echo 'No compiler warnings.'
+
+      - name: Run unit tests (simulator)
+        run: |
+          set -eo pipefail
+          # test-without-building executes the bundles from the simulator build
+          # above (no second build); xcodebuild exits non-zero on a failing
+          # test, and pipefail turns that into a failed job.
+          xcodebuild test-without-building \
+            -project PreWorkout.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "$SIM_DEST" \
+            -derivedDataPath build/DerivedData-tests 2>&1 | tee build/xcodebuild-test-run.log
+          echo "Unit tests passed on $SIM_DEST."
 
       - name: Check localizations
         run: |
