@@ -26,7 +26,7 @@ settings:
     # Version sources must stay in sync: this value, the matching section in
     # changelog.md, and the Changelog.swift entry. Tag builds override it from
     # the v*.*.* tag, and the release workflow fails on any mismatch.
-    MARKETING_VERSION: "0.1.20"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     # Catch Swift 6 isolation issues while staying on the Swift 5 language mode.

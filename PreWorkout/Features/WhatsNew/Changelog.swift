@@ -40,6 +40,22 @@ enum Changelog {
     }
 
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "0.2.0", date: "2026-12-08", items: [
+            .big("arrow.left.arrow.right", "Gdy po synchronizacji ten sam wpis dziennika albo kalendarza istnieje dwa razy, obie wersje są obok siebie: zostawiasz wybraną, druga znika. Identyczne kopie scalają się same",
+                 "When the same diary or calendar entry exists twice after syncing, both versions sit side by side: keep the one you want and drop the other. Identical copies merge on their own"),
+            .big("applewatch", "Aplikacja na Apple Watch: podczas treningu na telefonie zegarek pokazuje bieżące ćwiczenie i serię, kończy serię, pauzuje i wznawia trening oraz daje znać, gdy skończy się przerwa",
+                 "Apple Watch app: while a workout runs on the phone, the watch shows the current exercise and set, finishes the set, pauses and resumes the workout, and taps your wrist when rest ends"),
+            .big("list.bullet.rectangle", "Plany treningowe: tworzysz plan od zera albo z zapisanego treningu, z dniami i docelowymi seriami, i otwierasz go z zakładki Treningi",
+                 "Training plans: create a plan from scratch or from a saved workout, with days and target sets, and open it from the Workouts tab"),
+            .small("magnifyingglass", "Gdy zbiory ćwiczeń albo ukryte ćwiczenia wyczyszczą listę, wybór ćwiczenia mówi, co ukrywa, zamiast pokazywać pusty ekran",
+                   "When your exercise sets or hidden exercises leave the exercise picker empty, it says what it is hiding instead of showing a blank screen"),
+            .small("pencil", "Wpisy odżywiania w dzienniku edytujesz w miejscu, a dzienny cel ustawiasz w jednym miejscu",
+                   "Nutrition entries in the diary can be edited in place, and the daily goal is set in one place"),
+            .small("globe", "Wszystkie teksty interfejsu pochodzą z jednego angielskiego katalogu źródeł, więc polska i angielska wersja idą w parze",
+                   "All interface texts now come from a single English source catalogue, so the Polish and English versions stay in step"),
+            .small("arrow.triangle.2.circlepath", "Zmiany nazw alternatywnych i ukrycia ćwiczenia zrobione bez połączenia są wysyłane po utworzeniu ćwiczenia, zamiast ginąć po powrocie sieci",
+                   "Edits made without a connection to an exercise's alternative names or hidden state are now sent once the exercise itself has been created, instead of being lost when the connection returns"),
+        ]),
         ChangelogEntry(version: "0.1.20", date: "2026-12-05", items: [
             .big("house", "Aplikacja otwiera się na zakładce Dziś: kalorie i makro względem celu, kroki, trend wagi, ostatni trening i heatmapa 12 tygodni. Na dole jest przycisk Zacznij trening",
                  "The app opens on the Today tab: calories and macros against your goal, steps, weight trend, last workout and a 12-week heatmap. The Start workout button is at the bottom"),

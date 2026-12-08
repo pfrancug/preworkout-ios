@@ -5,6 +5,24 @@ All notable changes to PreWorkout iOS are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-08
+
+### Added
+
+- When the same diary or calendar entry exists twice after syncing, both versions are shown side by side: keep the one you want and drop the other. Identical copies merge into one entry on their own.
+- Apple Watch app: while a workout runs on the phone, the watch shows the current exercise and set, finishes the set, pauses and resumes the workout, and taps your wrist when rest ends.
+- Training plans: create a plan from scratch or from a saved workout, with days and target sets, and open it from the Workouts tab.
+- When your exercise sets or hidden exercises leave the exercise picker empty, it says what it is hiding instead of showing a blank screen.
+
+### Changed
+
+- Nutrition entries in the diary can be edited in place, and the daily goal is set in one place.
+- All interface texts now come from a single English source catalogue, so the Polish and English versions stay in step.
+
+### Fixed
+
+- Edits made without a connection to an exercise's alternative names or hidden state are now sent once the exercise itself has been created, instead of being lost when the connection returns.
+
 ## [0.1.20] - 2026-12-05
 
 ### Added
