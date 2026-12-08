@@ -50,7 +50,8 @@ targets:
       - path: Shared
     dependencies:
       - target: PreWorkoutLiveActivity
-      - target: PreWorkoutWatch
+      # PreWorkoutWatch is deferred to 0.3.0: target definition and sources stay
+      # below, but the iPhone app neither builds nor embeds it in 0.2.0.
       - sdk: HealthKit.framework
       - package: sentry-cocoa
         product: Sentry
@@ -178,7 +179,7 @@ schemes:
     build:
       targets:
         PreWorkout: all
-        PreWorkoutWatch: all
+        # PreWorkoutWatch: all  # re-enable in 0.3.0 (watch app deferred)
         PreWorkoutTests: [test]
     test:
       targets:

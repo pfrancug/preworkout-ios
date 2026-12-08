@@ -1,7 +1,5 @@
 Sync conflicts: make a diary or calendar entry change on two devices (or on the web and the phone) without syncing in between, then sync. When the two versions differ, open Body - Nutrition (or the Calendar tab) on that day: both versions should be listed side by side with a way to keep one and drop the other. When the two versions are identical, only one entry should remain and no conflict should be shown.
 
-Apple Watch: open the watch app with no workout running - it should say that the session appears from the phone. Start a live workout on the phone, then open the watch: it should show the current exercise and set. Check Complete set, Pause and Resume from the watch, and that the watch taps when rest ends. The watch cannot start a workout on its own.
-
 Training plans: in Workouts, open Training plans. Create a plan from scratch with days and picked exercises, and create another one from a saved workout. The plan is sent only when you save, and closing the editor without saving keeps nothing. Open a saved plan, check its days and target sets, and activate it.
 
 Offline edits: turn on Airplane Mode, create a new exercise, then edit its alternative names and switch it hidden. Turn the network back on and let the app sync. The exercise should appear on the server with the names and the hidden state applied - nothing should be lost or reported as rejected.

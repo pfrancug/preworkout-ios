@@ -10,7 +10,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - When the same diary or calendar entry exists twice after syncing, both versions are shown side by side: keep the one you want and drop the other. Identical copies merge into one entry on their own.
-- Apple Watch app: while a workout runs on the phone, the watch shows the current exercise and set, finishes the set, pauses and resumes the workout, and taps your wrist when rest ends.
 - Training plans: create a plan from scratch or from a saved workout, with days and target sets, and open it from the Workouts tab.
 - When your exercise sets or hidden exercises leave the exercise picker empty, it says what it is hiding instead of showing a blank screen.
 

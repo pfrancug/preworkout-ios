@@ -43,8 +43,6 @@ enum Changelog {
         ChangelogEntry(version: "0.2.0", date: "2026-12-08", items: [
             .big("arrow.left.arrow.right", "Gdy po synchronizacji ten sam wpis dziennika albo kalendarza istnieje dwa razy, obie wersje są obok siebie: zostawiasz wybraną, druga znika. Identyczne kopie scalają się same",
                  "When the same diary or calendar entry exists twice after syncing, both versions sit side by side: keep the one you want and drop the other. Identical copies merge on their own"),
-            .big("applewatch", "Aplikacja na Apple Watch: podczas treningu na telefonie zegarek pokazuje bieżące ćwiczenie i serię, kończy serię, pauzuje i wznawia trening oraz daje znać, gdy skończy się przerwa",
-                 "Apple Watch app: while a workout runs on the phone, the watch shows the current exercise and set, finishes the set, pauses and resumes the workout, and taps your wrist when rest ends"),
             .big("list.bullet.rectangle", "Plany treningowe: tworzysz plan od zera albo z zapisanego treningu, z dniami i docelowymi seriami, i otwierasz go z zakładki Treningi",
                  "Training plans: create a plan from scratch or from a saved workout, with days and target sets, and open it from the Workouts tab"),
             .small("magnifyingglass", "Gdy zbiory ćwiczeń albo ukryte ćwiczenia wyczyszczą listę, wybór ćwiczenia mówi, co ukrywa, zamiast pokazywać pusty ekran",
