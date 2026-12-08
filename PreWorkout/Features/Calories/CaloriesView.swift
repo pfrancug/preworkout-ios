@@ -60,7 +60,6 @@ struct CalculatorCache: Codable, Equatable {
 
 struct CalculatorView: View {
     @Environment(AppState.self) private var appState
-    @ScaledMetric(relativeTo: .largeTitle) private var tdeeNumberSize: CGFloat = 52
 
     @State private var data = CalculatorCache()
     @State private var restored = false
@@ -141,246 +140,40 @@ struct CalculatorView: View {
     // MARK: Sections
 
     private var inputSection: some View {
-        Section {
-            Picker("Sex", selection: $data.male) {
-                Text("Male").tag(Bool?.some(true))
-                Text("Female").tag(Bool?.some(false))
-            }
-            .pickerStyle(.segmented)
-            .listRowSeparator(.hidden)
-            if let birthDate = profile?.birthDate, let age = BirthDate.validAge(from: birthDate) {
-                LabeledContent("Age") {
-                    Text("\(age) years").foregroundStyle(.secondary)
-                }
-            } else {
-                IntField("Age", value: $data.age, unit: String(localized: "yrs"), limit: Limits.ageYears)
-            }
-            DecimalField("Height", value: $data.height, unit: "cm", limit: Limits.heightCm)
-            DecimalField("weight.bodyWeight", value: $data.weight, unit: "kg", limit: Limits.bodyWeightKg)
-            Picker("Activity level", selection: $data.activity) {
-                Text("Choose").tag(Double?.none)
-                ForEach(Calculator.activities) { option in
-                    VStack(alignment: .leading) {
-                        Text(option.title)
-                        Text(option.detail).font(.caption).foregroundStyle(.secondary)
-                    }
-                    .tag(Double?.some(option.value))
-                }
-            }
-            .pickerStyle(.navigationLink)
-        } header: {
-            Text("Your details")
-        } footer: {
-            if let date = data.weightDate, data.weight != nil, data.weight == data.serverWeight {
-                Text("Weight from the diary: \(DayString.label(date)).")
-            }
-        }
+        CalculatorInputSection(male: $data.male, age: $data.age, height: $data.height,
+                               weight: $data.weight, activity: $data.activity,
+                               birthDate: profile?.birthDate, weightDate: data.weightDate,
+                               serverWeight: data.serverWeight)
     }
 
     private func resultSection(_ result: Calculator.Result) -> some View {
-        Section {
-            VStack(spacing: 4) {
-                Text("Daily energy expenditure (TDEE)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text(result.maintain.grouped)
-                    .font(.system(size: tdeeNumberSize, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .animation(.snappy, value: result.maintain)
-                Text("kcal / day")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            LabeledContent("Basal metabolic rate (BMR)") {
-                Text(verbatim: "\(result.bmr.grouped) kcal").monospacedDigit()
-            }
-        }
+        CalculatorResultSection(result: result)
     }
 
     /// Active plan = the saved daily goal's calories.
     private var activeKcal: Int? { CaloriesLogic.activeKcal(savedGoal: savedGoal) }
 
     private func plansSection(_ result: Calculator.Result) -> some View {
-        let list = CaloriesLogic.plans(for: result)
-        let active = activeKcal
-        let matches = list.contains { $0.kcal == active }
-        return Section {
-            ForEach(list) { plan in
-                planCard(plan, isActive: plan.kcal == active)
-            }
-            if let active, !matches {
-                HStack(spacing: 12) {
-                    Image(systemName: "target")
-                        .foregroundStyle(.tint)
-                        .frame(width: 36, height: 36)
-                        .background(.tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 9))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Custom goal")
-                        Text("Doesn't match any plan").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Text(verbatim: "\(active.grouped) kcal").font(.headline).monospacedDigit()
-                    ActiveBadge()
-                }
-            }
-            if active != nil {
-                Button("Turn off plan", systemImage: "xmark.circle", role: .destructive) { confirmPlanOff = true }
-                    .disabled(saving)
-            }
-        } header: {
-            Text("Choose a calorie plan")
-        } footer: {
-            if active == nil {
-                Text("No active plan. Tap a plan to set it as your daily goal.")
-            } else {
-                Text("Tap another plan to switch. Tap the active plan or “Turn off plan” to turn it off.")
-            }
-        }
+        CalculatorPlansSection(result: result, activeKcal: activeKcal, saving: saving,
+                               savingPlan: savingPlan,
+                               onChoose: { plan in Task { await choose(plan.kcal) } },
+                               onTurnOff: { confirmPlanOff = true })
     }
 
-    private func planCard(_ plan: CaloriesLogic.Plan, isActive: Bool) -> some View {
-        Button {
-            if isActive {
-                confirmPlanOff = true
-            } else {
-                Task { await choose(plan.kcal) }
-            }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: plan.icon)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isActive ? .white : plan.color)
-                    .frame(width: 36, height: 36)
-                    .background(isActive ? plan.color : plan.color.opacity(0.15), in: RoundedRectangle(cornerRadius: 9))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(plan.title)
-                        .fontWeight(isActive ? .semibold : .regular)
-                        .foregroundStyle(.primary)
-                    if plan.deficit > 0 {
-                        Text("−\(plan.deficit) kcal deficit")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 6)
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(plan.kcal.grouped).font(.headline).monospacedDigit().foregroundStyle(.primary)
-                    if isActive {
-                        ActiveBadge()
-                    } else {
-                        Text("kcal / day").font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
-                Group {
-                    if savingPlan == plan.kcal {
-                        ProgressView()
-                    } else {
-                        Image(systemName: isActive ? "checkmark.circle.fill" : "circle")
-                            .font(.title2)
-                            .foregroundStyle(isActive ? AnyShapeStyle(.green) : AnyShapeStyle(.tertiary))
-                    }
-                }
-                .frame(width: 28)
-            }
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
-        }
-        .disabled(saving)
-        .listRowBackground(isActive ? plan.color.opacity(0.12) : Color(.secondarySystemGroupedBackground))
-        .accessibilityAddTraits(isActive ? .isSelected : [])
-        .accessibilityHint(isActive ? Text("Tap to turn off the plan") : Text("Tap to set as your daily goal"))
-    }
-
-    @ViewBuilder
     private var goalSection: some View {
-        Section {
-            switch goalState {
-            case .idle, .loading:
-                ProgressView().frame(maxWidth: .infinity)
-            case .failed(let message):
-                ErrorText(message: message)
-                Button("Try again") { Task { await refresh() } }
-            case .loaded(let current):
-                if let current, let updated = current.updatedAt {
-                    LabeledContent("Saved goal") {
-                        Text(GoalFormat.summary(current.kcal, current.protein, current.fat, current.carbs))
-                            .multilineTextAlignment(.trailing)
-                    }
-                    .accessibilityHint(Text(DayString.label(String(updated.prefix(10)))))
-                }
-                DecimalField("Calories", value: $goal.kcal, unit: "kcal", limit: Limits.goalKcal)
-                DecimalField("Protein", value: $goal.protein, unit: "g", limit: Limits.goalMacroGrams)
-                DecimalField("nutrition.fatGoalField", value: $goal.fat, unit: "g", limit: Limits.goalMacroGrams)
-                DecimalField("Carbs", value: $goal.carbs, unit: "g", limit: Limits.goalMacroGrams)
-                Button {
-                    Task { await save(clear: false) }
-                } label: {
-                    HStack {
-                        Text("Save goal").bold()
-                        Spacer()
-                        if saving && savingPlan == nil { ProgressView() }
-                    }
-                }
-                .disabled(saving || (goal.kcal ?? 0) <= 0)
-                if (goal.kcal ?? 0) <= 0 {
-                    Text("Enter the daily goal calories to save.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                if current != nil {
-                    Button("Remove goal", role: .destructive) { confirmClear = true }
-                        .disabled(saving)
-                }
-                if let error { ErrorText(message: error) }
-            }
-        } header: {
-            Text("Daily goal")
-        } footer: {
-            Text("A day counts as on target when the value is within ±10% of the goal. Macros are optional. Goal changes are kept in the history.")
-        }
+        CalculatorGoalSection(goalState: goalState, goal: $goal, saving: saving,
+                              savingPlan: savingPlan, error: error,
+                              onRetry: { Task { await refresh() } },
+                              onSave: { Task { await save(clear: false) } },
+                              onRemove: { confirmClear = true })
     }
 
-    @ViewBuilder
     private var historySection: some View {
-        if data.history.count >= 2 {
-            Section {
-                ForEach(data.history.prefix(6)) { version in
-                    GoalVersionRow(version: version)
-                }
-                if data.history.count > 6 {
-                    NavigationLink("Full history") { GoalHistoryView(history: data.history) }
-                }
-            } header: {
-                Text("Goal history")
-            }
-        }
+        CalculatorHistorySection(history: data.history)
     }
 
     private var equationSection: some View {
-        Section {
-            DisclosureGroup("How is this calculated?", isExpanded: $showEquation) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("The Mifflin-St Jeor equation is considered the most accurate for calculating basal metabolic rate (BMR).")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Male").font(.footnote.bold())
-                        Text("BMR = 10 × kg + 6.25 × cm − 5 × age + 5")
-                            .font(.footnote.monospaced())
-                        Text("Female").font(.footnote.bold()).padding(.top, 4)
-                        Text("BMR = 10 × kg + 6.25 × cm − 5 × age − 161")
-                            .font(.footnote.monospaced())
-                    }
-                    Text("TDEE = BMR × activity factor")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
-            }
-        }
+        CalculatorEquationSection(showEquation: $showEquation)
     }
 
     // MARK: Data
@@ -535,47 +328,5 @@ struct CalculatorView: View {
         } catch {
             self.error = error.localizedDescription
         }
-    }
-}
-
-/// Green "Active" capsule on the active calorie plan.
-private struct ActiveBadge: View {
-    var body: some View {
-        Text("Active")
-            .font(.caption2.weight(.bold))
-            .textCase(.uppercase)
-            .foregroundStyle(.white)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(.green, in: Capsule())
-    }
-}
-
-struct GoalVersionRow: View {
-    let version: NutritionGoalVersion
-
-    var body: some View {
-        LabeledContent {
-            if version.isRemoval {
-                Text("goal removed").foregroundStyle(.secondary)
-            } else {
-                Text(GoalFormat.summary(version.kcal, version.protein, version.fat, version.carbs))
-                    .font(.footnote)
-                    .monospacedDigit()
-                    .multilineTextAlignment(.trailing)
-            }
-        } label: {
-            Text(DayString.label(version.validFrom))
-        }
-    }
-}
-
-struct GoalHistoryView: View {
-    let history: [NutritionGoalVersion]
-
-    var body: some View {
-        List(history) { GoalVersionRow(version: $0) }
-            .navigationTitle("Goal history")
-            .navigationBarTitleDisplayMode(.inline)
     }
 }
