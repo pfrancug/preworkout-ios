@@ -121,13 +121,21 @@ final class WatchSessionSender: NSObject {
     var onWatchCommand: @MainActor (WatchCommandRequest) -> Void = { _ in }
 
     override init() {
-        super.init()
-        guard !Self.isPreviewOrTest, WCSession.isSupported() else {
+        // `session` is an immutable stored property: it must be
+        // initialised exactly once, before `super.init()`. Preview/test
+        // inertness is therefore resolved first, into a local, and only
+        // then assigned. `WCSession.default` is touched only on the
+        // supported path, so previews/tests still never activate (or
+        // even reference) a real session.
+        let session: WCSession?
+        if WatchSessionSender.isPreviewOrTest || !WCSession.isSupported() {
             session = nil
-            return
+        } else {
+            session = WCSession.default
         }
-        let session = WCSession.default
         self.session = session
+        super.init()
+        guard let session else { return }
         session.delegate = self
         session.activate()
     }
