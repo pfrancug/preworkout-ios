@@ -252,9 +252,9 @@ struct PlanEditorView: View {
             _ = try await APIClient.shared.createPlan(input, person: appState.activePersonId)
             onCreated()
             dismiss()
-        } catch {
+        } catch let caught {
             // Keep the sheet (and the draft) open so the save can be retried.
-            error = error.localizedDescription
+            error = caught.localizedDescription
         }
     }
 

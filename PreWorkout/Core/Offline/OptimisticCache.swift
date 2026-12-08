@@ -71,7 +71,7 @@ enum OptimisticCache {
 
     // MARK: Exercises (shared library, cached without a person)
 
-    static func upsertExercise(_ object: Object, id: String) {
+    static func upsertExercise(_ object: [String: Any], id: String) {
         var list = (read("exercises", person: nil) as? [Object]) ?? []
         if let index = list.firstIndex(where: { ($0["id"] as? String) == id }) {
             list[index] = object

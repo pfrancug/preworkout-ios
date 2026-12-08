@@ -25,7 +25,7 @@ struct TodayCard<Content: View>: View {
                         .foregroundStyle(LV.faint)
                 }
             }
-            content()
+            content
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
