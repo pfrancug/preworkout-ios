@@ -156,7 +156,7 @@ enum SyncConflictResolution {
     /// before anything is applied, leaving the caller's rows untouched
     /// (callers assign the result only on success).
     static func resolveDiary(
-        rows: [DiaryRow], dropId: Int, transport: () async throws -> DiaryRow
+        rows: [DiaryRow], dropId: Int, transport: @Sendable () async throws -> DiaryRow
     ) async throws -> [DiaryRow] {
         let keeper = try await transport()
         return appliedDiaryRows(rows, keeper: keeper, dropId: dropId)
@@ -165,7 +165,7 @@ enum SyncConflictResolution {
     /// Calendar twin of `resolveDiary(rows:dropId:transport:)`.
     static func resolveCalendar(
         entries: CalendarEntries, dropId: String, fallbackDate: String,
-        transport: () async throws -> CalendarEntry
+        transport: @Sendable () async throws -> CalendarEntry
     ) async throws -> CalendarEntries {
         let keeper = try await transport()
         return appliedCalendarEntries(entries, keeper: keeper, dropId: dropId, fallbackDate: fallbackDate)

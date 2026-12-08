@@ -10,7 +10,7 @@ final class OutboxCoalesceTests: XCTestCase {
         OutboxItem(
             id: "queued-1", kind: kind, personId: "p1", key: "entry:temp-1",
             method: method, path: path,
-            body: body.map { try XCTUnwrap($0.data(using: .utf8)) },
+            body: try body.map { try XCTUnwrap($0.data(using: .utf8)) },
             createdAt: Date(timeIntervalSince1970: 0)
         )
     }
@@ -20,7 +20,7 @@ final class OutboxCoalesceTests: XCTestCase {
     ) throws -> OutboxItem {
         switch OutboxRules.coalesce(
             existing: existing, method: method, path: path,
-            body: body.map { try XCTUnwrap($0.data(using: .utf8)) }
+            body: try body.map { try XCTUnwrap($0.data(using: .utf8)) }
         ) {
         case .merged(let item):
             return item

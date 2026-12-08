@@ -203,8 +203,9 @@ final class SyncConflictTests: XCTestCase {
             diaryRow(2, weight: 81, clientUuid: "u1", contentHash: "h2", syncConflictAt: stamp),
         ]
         // Fake transport: the server answer for keeping row 1.
+        let keeper = diaryRow(1, weight: 80, clientUuid: "u1", contentHash: "h1")
         let resolved = try await SyncConflictResolution.resolveDiary(rows: rows, dropId: 2) {
-            diaryRow(1, weight: 80, clientUuid: "u1", contentHash: "h1")
+            keeper
         }
         XCTAssertEqual(resolved.map(\.id), [1])
         XCTAssertEqual(resolved.first?.hasSyncConflict, false)

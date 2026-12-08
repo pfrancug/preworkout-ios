@@ -175,7 +175,7 @@ enum HealthSyncEngine {
     /// never passes data that was not accepted. `advance` must move the
     /// cursor toward `floor`. (Was the steps-backfill loop in `HealthSync`.)
     @MainActor
-    static func runCursorBackfill<Cursor: Comparable>(
+    static func runCursorBackfill<Cursor: Comparable & Sendable>(
         initial: Cursor,
         floor: Cursor,
         checkStop: StopCheck,
