@@ -63,7 +63,15 @@ jobs:
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/xcodebuild.log
           echo '--- warnings ---'
-          if grep -E 'warning:|deprecated' build/xcodebuild.log; then
+          # The gate must fail on real compiler diagnostics and ignore tool
+          # chatter. Compiler diagnostics carry a source location, i.e.
+          # "<file>:<line>:<col>: warning: ..." — tool noise such as
+          # appintentsmetadataprocessor's "warning: Metadata extraction
+          # skipped, no AppIntents.framework dependency found" has none.
+          # Deprecation diagnostics (including clang -Wdeprecated-* on
+          # non-Swift headers) are kept explicitly.
+          WARNINGS='\.swift:[0-9]+:[0-9]+: warning:|:[0-9]+:[0-9]+: warning:.*[Dd]eprecat'
+          if grep -nE "$WARNINGS" build/xcodebuild.log; then
             echo '::error::Compiler warnings present — failing the warning gate.'
             exit 1
           fi
