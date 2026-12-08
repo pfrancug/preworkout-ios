@@ -2,102 +2,6 @@ import Foundation
 import HealthKit
 import UIKit
 
-extension Notification.Name {
-    /// Posted when a Health weight sync finishes, pauses, or imports a batch (screens reload diary rows).
-    static let healthSyncDidUpdate = Notification.Name("preworkout.healthSyncDidUpdate")
-}
-
-/// Visible steps of a two-way Health body-weight sync.
-struct HealthSyncProgress: Equatable {
-    enum Phase: Equatable {
-        case reading
-        case resuming
-        case importing
-        case writing
-        case paused
-        case done
-    }
-
-    var phase: Phase
-    var done: Int
-    var total: Int
-
-    var fraction: Double {
-        guard total > 0 else { return phase == .done ? 1 : 0 }
-        return Double(done) / Double(total)
-    }
-}
-
-/// Dates already sent in a Health import that was interrupted (app backgrounded or dropped connection).
-private struct HealthSyncCheckpoint: Codable {
-    var person: String
-    var uploadedDates: [String]
-    var importFinished: Bool
-    var total: Int
-}
-
-private enum HealthSyncCheckpointStore {
-    private static func file(person: String) -> URL? {
-        guard let base = try? FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-        ) else { return nil }
-        let dir = base.appendingPathComponent("preworkout-healthsync", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let user = DiskCache.currentUserId() ?? "unknown"
-        return dir.appendingPathComponent(safe(user) + "." + safe(person) + ".json")
-    }
-
-    private static func safe(_ value: String) -> String {
-        value.unicodeScalars
-            .map { CharacterSet.alphanumerics.contains($0) || $0 == "-" ? String($0) : "_" }
-            .joined()
-    }
-
-    static func load(person: String) -> HealthSyncCheckpoint? {
-        guard let file = file(person: person), let data = try? Data(contentsOf: file) else { return nil }
-        return try? JSONDecoder().decode(HealthSyncCheckpoint.self, from: data)
-    }
-
-    static func save(_ checkpoint: HealthSyncCheckpoint) {
-        guard let file = file(person: checkpoint.person) else { return }
-        // Same protection class as the live session: the background HealthKit
-        // refresh must be able to resume from this checkpoint after first unlock.
-        try? JSONEncoder().encode(checkpoint).write(
-            to: file,
-            options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
-        )
-    }
-
-    static func clear(person: String) {
-        guard let file = file(person: person) else { return }
-        try? FileManager.default.removeItem(at: file)
-    }
-}
-
-/// One own Health sample as `pushDiary` needs to remember it: the anchored
-/// query (N15) only returns new/changed samples, so the version and value of
-/// every own sample is kept here (updated from each anchored drain and after
-/// each batch we write) and consulted instead of re-scanning all of Health.
-private struct KnownWeightSample: Codable {
-    var kg: Double
-    var version: Int
-    var uuid: String
-}
-
-private enum KnownWeightStore {
-    private static func key(_ person: String) -> String {
-        "preworkout.health.knownWeight.\(DiskCache.currentUserId() ?? "-").\(person)"
-    }
-
-    static func load(person: String) -> [String: KnownWeightSample] {
-        HealthDefaultsJSON.load([String: KnownWeightSample].self, key: key(person)) ?? [:]
-    }
-
-    static func save(_ value: [String: KnownWeightSample], person: String) {
-        HealthDefaultsJSON.save(value, key: key(person))
-    }
-}
-
 /// Two-way body-weight sync with Apple Health. Diary remains the source of truth
 /// in PreWorkout; Health samples we wrote are tagged so they are not imported twice.
 @MainActor
@@ -106,15 +10,15 @@ final class HealthWeightSync {
     static let shared = HealthWeightSync()
     static let isAvailable = HKHealthStore.isHealthDataAvailable()
 
-    private static let prefix = "preworkout.fit.weight."
-    private static let kg = HKUnit.gramUnit(with: .kilo)
-    private static let type = HKQuantityType.quantityType(forIdentifier: .bodyMass)!
+    static let prefix = "preworkout.fit.weight."
+    static let kg = HKUnit.gramUnit(with: .kilo)
+    static let type = HKQuantityType.quantityType(forIdentifier: .bodyMass)!
     private static let batchSize = 100
 
     private let store = HKHealthStore()
     private var inFlight: Task<[DiaryRow], Never>?
     /// Days whose app weight was replaced by Health in this run (their PreWorkout sample is removed).
-    private var replacedDays = Set<String>()
+    var replacedDays = Set<String>()
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     private var expireFlag = false
 
@@ -395,93 +299,6 @@ final class HealthWeightSync {
         )
     }
 
-    private func importForeign(_ samples: [HKQuantitySample], into rows: inout [DiaryRow]) -> [DiaryWeightPatch] {
-        var byDay: [String: Double] = [:]
-        for sample in samples {
-            if let identifier = sample.metadata?[HKMetadataKeySyncIdentifier] as? String,
-               identifier.hasPrefix(Self.prefix) {
-                continue
-            }
-            let day = DayString.string(from: sample.startDate)
-            byDay[day] = sample.quantity.doubleValue(for: Self.kg)
-        }
-
-        var patches: [DiaryWeightPatch] = []
-        for (day, kg) in byDay where Limits.bodyWeightKg.contains(kg) {
-            if let existing = rows.filter({ String($0.date.prefix(10)) == day && $0.hasAnyWeight })
-                .max(by: { $0.id < $1.id }) {
-                let differsFromApp =
-                    existing.hasAppWeight && abs((existing.appWeight ?? 0) - kg) >= 0.05
-                // "Health" data source priority: the Health reading replaces the app value.
-                let replaceApp = differsFromApp && HealthPriority.current == .health
-                if !replaceApp, let imported = existing.importedWeight, abs(imported - kg) < 0.05 {
-                    continue
-                }
-                if replaceApp {
-                    var next = existing
-                    next.healthWeight = kg
-                    next.source = .health
-                    next.weight = kg
-                    if let index = rows.firstIndex(where: { $0.id == existing.id && $0.date == existing.date }) {
-                        rows[index] = next
-                    }
-                    replacedDays.insert(day)
-                    // Clearing the app value makes the server fall back to healthWeight (source = health).
-                    patches.append(
-                        DiaryWeightPatch(
-                            id: existing.id > 0 ? existing.id : nil,
-                            date: day,
-                            weight: nil,
-                            source: .app,
-                            healthWeight: kg,
-                            includeWeight: true,
-                            includeHealthWeight: true
-                        )
-                    )
-                    continue
-                }
-                let protectApp = differsFromApp
-                var next = existing
-                next.healthWeight = kg
-                if !protectApp {
-                    next.source = .health
-                    if !existing.hasAppWeight {
-                        next.weight = kg
-                    }
-                }
-                if let index = rows.firstIndex(where: { $0.id == existing.id && $0.date == existing.date }) {
-                    rows[index] = next
-                }
-                patches.append(
-                    DiaryWeightPatch(
-                        id: existing.id > 0 ? existing.id : nil,
-                        date: day,
-                        weight: protectApp ? nil : kg,
-                        source: .health,
-                        healthWeight: kg,
-                        includeWeight: !protectApp,
-                        includeHealthWeight: true
-                    )
-                )
-            } else {
-                let next = DiaryRow(id: 0, date: day, weight: kg, source: .health, healthWeight: kg)
-                rows.append(next)
-                patches.append(
-                    DiaryWeightPatch(
-                        id: nil,
-                        date: day,
-                        weight: kg,
-                        source: .health,
-                        healthWeight: kg,
-                        includeWeight: true,
-                        includeHealthWeight: true
-                    )
-                )
-            }
-        }
-        return patches
-    }
-
     private func upload(
         _ patches: [DiaryWeightPatch],
         person: String,
@@ -548,21 +365,6 @@ final class HealthWeightSync {
             progress = HealthSyncProgress(phase: .writing, done: done, total: total)
             await Task.yield()
         }
-    }
-
-    private func quantitySample(kg: Double, day: String, person: String, version: Int) -> HKQuantitySample? {
-        guard let date = DayString.date(from: day) else { return nil }
-        let quantity = HKQuantity(unit: Self.kg, doubleValue: kg)
-        return HKQuantitySample(
-            type: Self.type,
-            quantity: quantity,
-            start: date,
-            end: date,
-            metadata: [
-                HKMetadataKeySyncIdentifier: Self.syncIdentifier(person: person, day: day),
-                HKMetadataKeySyncVersion: NSNumber(value: version),
-            ]
-        )
     }
 
     // MARK: Background, retry, errors
