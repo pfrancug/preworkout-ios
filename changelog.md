@@ -5,6 +5,34 @@ All notable changes to PreWorkout iOS are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-26
+
+### Added
+
+- Apple Watch app: while a workout runs on the phone, the watch shows the current exercise and set, finishes the set, pauses and resumes the workout, and taps your wrist when rest ends.
+- Changes the server refuses are listed with the reason, to retry or discard, instead of being dropped.
+- The workout duration can be corrected on the finish screen.
+- "Share diagnostics" switch in Settings turns off error reports and usage analytics.
+
+### Changed
+
+- Apple Health consent is asked per account, so you may need to connect again.
+- The rest screen no longer reacts to sideways swipes.
+- The daily calorie goal must be between 500 and 20,000 kcal.
+- The app loads less at launch and the Today weight chart draws faster.
+- Unreadable server answers and failed syncs are reported in diagnostics, without personal data.
+
+### Fixed
+
+- "Save workout" is no longer hidden under the tab bar.
+- The calendar opens for accounts that never saved activity categories.
+- A stored birth date no longer blocks saving the profile.
+- Reps are no longer clipped while their number changes.
+- A workout can no longer be dated in the future.
+- Offline changes are kept and sent in order, and are not mixed between accounts.
+- Apple Health data is only synced to your own profile, and syncing no longer removes or duplicates entries by mistake.
+- Numbers with decimal separators are read correctly.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added

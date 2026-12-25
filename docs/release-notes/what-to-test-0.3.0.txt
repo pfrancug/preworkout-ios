@@ -1,0 +1,21 @@
+This build has many fixes under the hood: offline sync, Apple Health, the live workout and number entry. It also adds an Apple Watch app. Please use it as you normally would and report anything odd.
+
+Before you start: Apple Health may ask you to connect again (Profile - Settings - Connect to Apple Health).
+
+Finishing a workout: finish a live workout. The Save workout button should be fully visible above the tab bar, also with the keyboard open. You can correct the duration before saving.
+
+Rest screen: during a rest, the screen no longer reacts to sideways swipes. Numbers and the Previous / Next buttons should not be clipped or wrap.
+
+Calendar: open the Calendar tab, add an activity, a category and a day note. No error should appear.
+
+Numbers: enter weight, calories and macros with a decimal comma and with large values. Set the daily goal (500 - 20000 kcal).
+
+Profile: save your height or other details. A saved birth date should not block saving.
+
+Offline: turn on Airplane Mode, create an exercise, log a workout with it, edit your weight. Turn the network back on. Everything should reach the server; anything refused is listed under "Not saved" with Retry and Discard.
+
+Apple Health: check weight, calories, macros, steps and workouts after a sync. Nothing should be doubled or disappear.
+
+Apple Watch: with no workout running, the watch says to start one on the phone. During a live workout it shows the current exercise and set. Finish a set, pause and resume from the watch, and check that it taps your wrist when rest ends.
+
+Diagnostics: Profile - Settings has a new Share diagnostics switch.

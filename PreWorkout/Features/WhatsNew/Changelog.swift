@@ -40,6 +40,22 @@ enum Changelog {
     }
 
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "0.3.0", date: "2026-12-26", items: [
+            .big("applewatch", "Aplikacja na Apple Watch: podczas treningu na telefonie zegarek pokazuje bieżące ćwiczenie i serię, kończy serię, pauzuje i wznawia trening oraz daje znać, gdy skończy się przerwa",
+                 "Apple Watch app: while a workout runs on the phone, the watch shows the current exercise and set, finishes the set, pauses and resumes the workout, and taps your wrist when rest ends"),
+            .big("arrow.triangle.2.circlepath", "Pewniejsza praca bez sieci: zmiany czekają i wysyłają się po kolei, a odrzucone zobaczysz na liście, żeby je ponowić albo usunąć",
+                 "More reliable offline: changes wait and send in order, and refused ones are listed so you can retry or discard them"),
+            .big("heart", "Poprawki synchronizacji z Apple Health: dane trafiają tylko na twój profil. Możliwe, że trzeba będzie połączyć ponownie",
+                 "Apple Health sync fixes: data only goes to your own profile. You may need to connect again"),
+            .small("checkmark.circle", "Przycisk Zapisz trening nie chowa się już pod paskiem zakładek, a czas treningu można poprawić",
+                   "Save workout is no longer hidden under the tab bar, and you can correct the duration"),
+            .small("calendar", "Kalendarz otwiera się poprawnie, a zapisana data urodzenia nie blokuje profilu",
+                   "The calendar opens correctly, and a saved birth date no longer blocks the profile"),
+            .small("number", "Poprawione wpisywanie liczb i przycinane powtórzenia; na ekranie przerwy nie działa już przesuwanie w bok",
+                   "Fixed number entry and clipped reps; the rest screen no longer reacts to sideways swipes"),
+            .small("hand.raised", "W Ustawieniach możesz wyłączyć udostępnianie diagnostyki",
+                   "You can turn off diagnostics sharing in Settings"),
+        ]),
         ChangelogEntry(version: "0.2.0", date: "2026-12-08", items: [
             .big("arrow.left.arrow.right", "Gdy po synchronizacji ten sam wpis dziennika albo kalendarza istnieje dwa razy, obie wersje są obok siebie: zostawiasz wybraną, druga znika. Identyczne kopie scalają się same",
                  "When the same diary or calendar entry exists twice after syncing, both versions sit side by side: keep the one you want and drop the other. Identical copies merge on their own"),
