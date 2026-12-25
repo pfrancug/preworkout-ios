@@ -4,6 +4,8 @@ import SwiftUI
 /// workout from a day, activate/deactivate, delete.
 struct PlanDetailView: View {
     let planId: String
+    /// Called after an activation change or delete so the list can refresh.
+    var onChange: () async -> Void = {}
 
     @Environment(AppState.self) private var appState
     @Environment(ExerciseStore.self) private var exercises
@@ -160,6 +162,7 @@ struct PlanDetailView: View {
                         .font(.system(.caption, weight: .bold))
                         .foregroundStyle(LV.ember)
                         .padding(.top, 2)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: exercises.name(exercise.exerciseId))
                             .font(.subheadline.weight(.semibold))
@@ -192,6 +195,7 @@ struct PlanDetailView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "play.fill")
+                        .accessibilityHidden(true)
                     Text("Start from this day")
                 }
                 .font(.subheadline.weight(.bold))
@@ -224,6 +228,7 @@ struct PlanDetailView: View {
         do {
             try await APIClient.shared.setPlanActive(plan.id, active: active, person: appState.activePersonId)
             await load()
+            await onChange()
         } catch {
             actionError = error.localizedDescription
         }
@@ -234,6 +239,7 @@ struct PlanDetailView: View {
         defer { busy = false }
         do {
             try await APIClient.shared.deletePlan(plan.id, person: appState.activePersonId)
+            await onChange()
             dismiss()
         } catch {
             actionError = error.localizedDescription

@@ -33,6 +33,14 @@ enum CaloriesLogic {
         return missing
     }
 
+    /// Lowest daily intake recommended without medical supervision (kcal).
+    static func minimumKcal(male: Bool?) -> Int { male == true ? 1500 : 1200 }
+
+    static func isBelowMinimum(_ kcal: Double?, male: Bool?) -> Bool {
+        guard let kcal, kcal > 0 else { return false }
+        return kcal < Double(minimumKcal(male: male))
+    }
+
     static func plans(for result: Calculator.Result) -> [Plan] {
         [
             Plan(id: "maintain", title: "Maintain weight", kcal: result.maintain, deficit: 0, color: .green, icon: "scalemass"),
@@ -51,10 +59,13 @@ enum CaloriesLogic {
         NutritionGoalInput(kcal: goal?.kcal, protein: goal?.protein, fat: goal?.fat, carbs: goal?.carbs)
     }
 
+    /// Profile number text; "," and "." are both decimal separators.
+    static func parseNumber(_ raw: String) -> Double? {
+        Double(raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
+    }
+
     static func parseWeight(_ raw: String) -> Double? {
-        let text = raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
-        guard let value = Double(text).within(Limits.bodyWeightKg) else { return nil }
-        return value
+        parseNumber(raw).within(Limits.bodyWeightKg)
     }
 
     static func weightText(_ value: Double) -> String {
@@ -76,8 +87,8 @@ enum CaloriesLogic {
     }
 
     static func validationError(for body: NutritionGoalInput) -> String? {
-        if !Limits.goalKcal.contains(body.kcal ?? 0) {
-            return Limits.goalKcal.message
+        if let kcal = body.kcal, !Limits.dailyGoalKcal.contains(kcal) {
+            return Limits.dailyGoalKcal.message
         }
         if [body.protein, body.fat, body.carbs].contains(where: { !Limits.goalMacroGrams.contains($0 ?? 0) }) {
             return Limits.goalMacroGrams.message

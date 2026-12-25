@@ -13,12 +13,16 @@ struct LiveWorkoutView: View {
     @State private var addGroupId: String?
     @State private var confirmDiscard = false
     @State private var confirmUnfinished = false
+    @State private var confirmInProgress = false
+    /// Finish was tapped at this time: a running set counts up to here, not to
+    /// the moment the question is answered.
+    @State private var finishRequestedAt: Double = 0
+    @State private var unfinishedCount = 0
     @State private var finishing = false
     @State private var logged = 0
     @State private var forward = true
     /// Exercise + set the stopwatch was just stopped for (orb turns into "done").
     @State private var timedKey: String?
-    @State private var timedStep: (index: Int, field: SetField)?
     @AppStorage(AppSettings.batterySaverKey) private var batterySaver = true
     /// Starts false so the ambient gradient can fade to black when a workout begins.
     @State private var hideAmbient = false
@@ -99,17 +103,17 @@ struct LiveWorkoutView: View {
             Text("All sets logged in this session will be lost. This can't be undone.")
         }
         .alert("Not finished yet", isPresented: $confirmUnfinished) {
-            Button("Skip unfinished") {
-                live.update { s, _ in s.skipIncomplete() }
-                finishing = true
-            }
-            Button("Remove unfinished", role: .destructive) {
-                live.update { s, _ in s.removeIncomplete() }
-                finishing = true
-            }
+            Button("Skip unfinished") { finish { $0.skipIncomplete() } }
+            Button("Remove unfinished", role: .destructive) { finish { $0.removeIncomplete() } }
             Button("Back to workout", role: .cancel) {}
         } message: {
-            Text("Unfinished exercises: \(live.session?.incomplete.count ?? 0)")
+            Text("Unfinished exercises: \(unfinishedCount)")
+        }
+        .alert("Finish workout?", isPresented: $confirmInProgress) {
+            Button("Finish workout") { finish() }
+            Button("Back to workout", role: .cancel) {}
+        } message: {
+            Text("The set in progress will be saved.")
         }
     }
 
@@ -118,7 +122,9 @@ struct LiveWorkoutView: View {
     private func screen(_ session: LiveSession, now: Double) -> some View {
         let st = LiveWorkoutLogic.stage(session)
         let md = LiveWorkoutLogic.mood(session, st)
-        let key = "\(st.rawValue)-\(session.currentExercise?.id ?? "")-\(session.rest?.startedAt ?? 0)"
+        // A rest is the same screen whichever exercise is next, so browsing
+        // during it only changes the "Up next" card.
+        let key = session.rest.map { "\(st.rawValue)-\($0.startedAt)" } ?? "\(st.rawValue)-\(session.currentExercise?.id ?? "")"
         return ZStack {
             LiveAmbient(mood: md, lightsOff: hideAmbient)
             VStack(spacing: 0) {
@@ -132,7 +138,7 @@ struct LiveWorkoutView: View {
                         } else {
                             activeStage(session, now: now, mood: md)
                         }
-                    case .rest: restStage(session, now: now).browsable(browseGesture(session))
+                    case .rest: restStage(session, now: now)
                     case .complete: completeStage(session).browsable(browseGesture(session))
                     }
                 }
@@ -140,9 +146,12 @@ struct LiveWorkoutView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 18)
                 .id(key)
+                // The old stage is gone before the new one shows: two big
+                // numbers over each other can't be read.
                 .transition(.asymmetric(
-                    insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
-                    removal: .opacity
+                    insertion: .offset(x: forward ? 48 : -48).combined(with: .opacity)
+                        .animation(LV.spring.delay(0.1)),
+                    removal: .opacity.animation(.easeOut(duration: 0.1))
                 ))
                 if session.exercises.count > 1 {
                     LiveExerciseNav(
@@ -180,7 +189,8 @@ struct LiveWorkoutView: View {
         .foregroundStyle(LV.text)
     }
 
-    /// Horizontal swipe on the stage browses exercises. Runs alongside the
+    /// Horizontal swipe on the stage browses exercises (not during a rest, where
+    /// it isn't clear what a swipe would change). Runs alongside the
     /// buttons (simultaneous), but only a clearly horizontal drag counts:
     /// 24 pt before it starts, then ≥ 60 pt sideways (or a quick flick) and
     /// at least twice as far sideways as up/down. − / + and the number give
@@ -397,13 +407,7 @@ struct LiveWorkoutView: View {
                     // Plain tap only (a tap gesture fails once the finger moves),
                     // hit area = the number itself, the glow is not touchable.
                     VStack(spacing: 2) {
-                        Text(verbatim: main.display(main.get(e.pending)))
-                            .font(.system(size: heroNumberSize, weight: .black, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(LV.heroGradient)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.4)
-                            .contentTransition(.numericText())
+                        LVHeroNumber(text: main.display(main.get(e.pending)), size: heroNumberSize)
                             .background(
                                 Circle().fill(RadialGradient(colors: [LV.ember.opacity(0.35), .clear], center: .center, startRadius: 0, endRadius: 120))
                                     .frame(width: 240, height: 240)
@@ -420,6 +424,7 @@ struct LiveWorkoutView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityLabel(Text("Change set values"))
+                    .accessibilityValue(Text(verbatim: main.display(main.get(e.pending))))
                     LVStepButton(up: true, size: 54, hit: 68, disabled: (main.get(e.pending) ?? 0) >= main.range.upperBound, fieldLabel: Text(main.title), fieldValue: main.display(main.get(e.pending))) {
                         withAnimation(.snappy) { main.bump(&pending.wrappedValue, up: true) }
                     }
@@ -457,7 +462,7 @@ struct LiveWorkoutView: View {
                 steps: e.pending.steps,
                 nameOf: { library.byId[$0]?.name ?? $0 },
                 measurementOf: measureId,
-                runningIndex: timedStep?.index,
+                runningIndex: running?.stepIndex,
                 runningSeconds: running.map { $0.displaySeconds(now) },
                 runningOvertime: running?.isOvertime(now) == true,
                 onAdjust: { stepIndex, field, up in
@@ -472,30 +477,21 @@ struct LiveWorkoutView: View {
                     }
                 },
                 onToggleTimer: mode == .manual ? nil : { stepIndex, field in
-                    if let timed = timedStep, timed.index == stepIndex, session.setTimer(ownedBy: e.item.id) != nil {
-                        live.update { s, t in
-                            let seconds = Double(s.setTimer(ownedBy: e.item.id)?.recordedSeconds(t) ?? 1)
-                            guard s.exercises.indices.contains(index) else { return }
-                            var steps = s.exercises[index].pending.steps
-                            if steps.indices.contains(stepIndex) {
-                                field.putStep(seconds, into: &steps[stepIndex])
-                                s.exercises[index].pending.steps = steps
-                                s.exercises[index].pending.applySteps(sequence: s.exercises[index].item.sequence)
-                            }
-                            s.clearSetTimer(ownedBy: e.item.id)
-                        }
-                        timedStep = nil
+                    if let running, running.stepIndex == stepIndex {
+                        live.update { s, t in s.stopSetTimer(t) }
                     } else {
                         let countsDown = mode == .countdown
+                        let timerField: LiveSession.TimerField = field == .duration ? .duration : .hold
                         let target = countsDown
-                            ? live.countdownPrefill(for: e, field: field == .duration ? .duration : .hold)
+                            ? live.countdownPrefill(for: e, field: timerField)
                             : e.pending.steps[safe: stepIndex].flatMap { field.stepValue($0) }
                         if countsDown, let target {
                             live.setCountdownTarget(target, for: e.item.exerciseId)
                         }
                         if jumpToForeignTimerIfNeeded() { return }
-                        timedStep = (index: stepIndex, field: field)
-                        live.update { s, t in s.startSetTimer(t, target: target, countsDown: countsDown) }
+                        live.update { s, t in
+                            s.startSetTimer(t, target: target, countsDown: countsDown, field: timerField, stepIndex: stepIndex)
+                        }
                     }
                 }
             )
@@ -792,38 +788,28 @@ struct LiveWorkoutView: View {
         live.tap()
         let mode = live.timerMode(for: e.item.exerciseId)
         if mode == .countdown {
-            live.prepareCountdownNotifications()
+            live.requestNotificationsIfNeeded()
             let target = live.countdownPrefill(for: e, field: field ?? .hold)
             live.setCountdownTarget(target, for: e.item.exerciseId)
-            live.update { s, t in s.startSetTimer(t, target: target, countsDown: true) }
+            live.update { s, t in s.startSetTimer(t, target: target, countsDown: true, field: field) }
         } else {
-            live.update { s, t in s.startSetTimer(t, target: field == .hold ? LiveWorkoutLogic.holdTarget(e) : nil, countsDown: false) }
+            let target = field == .hold ? LiveWorkoutLogic.holdTarget(e) : nil
+            live.update { s, t in s.startSetTimer(t, target: target, countsDown: false, field: field) }
         }
     }
 
     private func logSet(index: Int) {
         guard let e = live.session?.exercises[safe: index] else { return }
         let field = timerField(e)
+        var finished = false
         live.update { s, t in
-            if e.item.sequence.count > 1, let timed = timedStep, s.setTimer(ownedBy: e.item.id) != nil {
-                let seconds = Double(s.setTimer(ownedBy: e.item.id)?.recordedSeconds(t) ?? 1)
-                if s.exercises.indices.contains(index) {
-                    var steps = s.exercises[index].pending.steps
-                    if steps.indices.contains(timed.index) {
-                        timed.field.putStep(seconds, into: &steps[timed.index])
-                        s.exercises[index].pending.steps = steps
-                        s.exercises[index].pending.applySteps(sequence: s.exercises[index].item.sequence)
-                    }
-                    s.clearSetTimer(ownedBy: e.item.id)
-                }
-            } else if let field, s.setTimer(ownedBy: e.item.id) != nil {
-                s.stopSetTimer(t, field: field)
-            }
-            s.logSet(t)
+            // The watch may have finished this set (and moved on) meanwhile.
+            guard s.currentExercise?.id == e.id, s.current == index else { return }
+            s.finishSet(t, fallbackField: field)
+            finished = true
         }
         timedKey = nil
-        timedStep = nil
-        logged += 1
+        if finished { logged += 1 }
     }
 
     @ViewBuilder
@@ -868,10 +854,11 @@ struct LiveWorkoutView: View {
         live.tap()
         live.update { s, _ in
             if let group, let first = s.groupIndices(group).first {
-                let previous = s.current
+                let previous = s.currentExercise?.id
                 s.current = first
                 s.addExercise(exercise.id, mode: .superset, defaultRest: live.defaultRest)
-                s.current = s.exercises.isEmpty ? 0 : min(max(previous, 0), s.exercises.count - 1)
+                // By id: the new member can land before the current exercise.
+                if let i = s.exercises.firstIndex(where: { $0.id == previous }) { s.current = i }
             } else {
                 s.addExercise(exercise.id, mode: mode, defaultRest: live.defaultRest, asSession: asSession)
             }
@@ -889,23 +876,43 @@ struct LiveWorkoutView: View {
         picking = false
     }
 
+    /// Asks before anything is saved or closed: "Back to workout" leaves the
+    /// session, and a running timer, exactly as they were.
     private func requestFinish() {
-        guard live.session != nil else { return }
-        // Stop a running set/session timer now, before the sheet-dismiss delay,
-        // and record that set as if the user had tapped stop.
-        let field: LiveSession.TimerField?
-        if let e = live.session?.currentExercise, !e.item.isSession {
-            field = timerField(e)
-        } else {
-            field = nil
+        guard let session = live.session else { return }
+        let now = LiveSession.nowMs
+        var preview = session
+        preview.commitInProgressForFinish(now, fallbackField: finishField(session))
+        finishRequestedAt = now
+        let unfinished = preview.incomplete.count
+        unfinishedCount = unfinished
+        let savesSet = preview.loggedSetCount != session.loggedSetCount
+        afterSheet {
+            if unfinished > 0 {
+                confirmUnfinished = true
+            } else if savesSet {
+                confirmInProgress = true
+            } else {
+                finish()
+            }
         }
-        let combo = timedStep
-        live.update { s, t in
-            s.commitInProgressForFinish(t, timerField: field, comboStep: combo)
+    }
+
+    /// Records the set in progress as if the user had tapped stop, then opens
+    /// the summary.
+    private func finish(_ close: (inout LiveSession) -> Void = { _ in }) {
+        let at = finishRequestedAt
+        live.update { s, _ in
+            s.commitInProgressForFinish(at, fallbackField: finishField(s))
+            close(&s)
+            s.durationMin = nil
         }
         timedKey = nil
-        timedStep = nil
-        let clean = live.session?.incomplete.isEmpty ?? true
-        afterSheet { if clean { finishing = true } else { confirmUnfinished = true } }
+        finishing = true
+    }
+
+    private func finishField(_ session: LiveSession) -> LiveSession.TimerField? {
+        guard let e = session.setTimerExercise ?? session.currentExercise, !e.item.isSession else { return nil }
+        return timerField(e)
     }
 }

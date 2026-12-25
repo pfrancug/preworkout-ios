@@ -15,11 +15,12 @@ struct WorkoutDetailView: View {
 
     var body: some View {
         LoadStateView(state: state, retry: load) { workout in
+            let supersets = SupersetLabels.labels(for: workout.exercises)
             List {
                 Section {
                     LabeledContent("Date", value: DayString.label(workout.date))
                     if let category = appState.category(workout.categoryId) {
-                        LabeledContent("Category", value: "\(category.icon) \(category.name)")
+                        LabeledContent("Category", value: category.displayName)
                     }
                     if let minutes = workout.durationMin {
                         LabeledContent("common.time", value: "\(minutes) min")
@@ -41,7 +42,7 @@ struct WorkoutDetailView: View {
                                     .foregroundStyle(.secondary)
                                     .frame(width: 26, alignment: .leading)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(SetFormat.summary(set))
+                                    Text(SetFormat.summary(set, addedWeight: isAddedWeight(exercise)))
                                     if !set.notes.isEmpty {
                                         Text(set.notes).font(.caption).foregroundStyle(.secondary)
                                     }
@@ -55,15 +56,20 @@ struct WorkoutDetailView: View {
                             Text(exercise.notes).font(.footnote).foregroundStyle(.secondary)
                         }
                     } header: {
-                        NavigationLink {
-                            ExerciseDetailView(exerciseId: exercise.exerciseId)
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(comboTitle(exercise))
-                                if let variant = exercise.variant, !variant.isEmpty {
-                                    Text(verbatim: "· \(variant)")
+                        VStack(alignment: .leading, spacing: 4) {
+                            groupingTags(exercise, superset: exercise.groupId.flatMap { supersets[$0] })
+                            NavigationLink {
+                                ExerciseDetailView(exerciseId: exercise.exerciseId)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(comboTitle(exercise))
+                                    if let variant = exercise.variant, !variant.isEmpty {
+                                        Text(verbatim: "· \(variant)")
+                                    }
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption2)
+                                        .accessibilityHidden(true)
                                 }
-                                Image(systemName: "chevron.right").font(.caption2)
                             }
                         }
                         .textCase(nil)
@@ -84,6 +90,7 @@ struct WorkoutDetailView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                    .accessibilityLabel(Text("More"))
                 }
             }
             .sheet(isPresented: $editing) {
@@ -134,6 +141,22 @@ struct WorkoutDetailView: View {
             dismiss()
         } catch {
             actionError = error.localizedDescription
+        }
+    }
+
+    /// Weight on a body-weight exercise is extra load; unknown exercises get no sign.
+    private func isAddedWeight(_ exercise: WorkoutExercise) -> Bool {
+        guard let known = exercises.byId[exercise.exerciseId] else { return false }
+        return known.measurement != "reps_weight"
+    }
+
+    @ViewBuilder
+    private func groupingTags(_ exercise: WorkoutExercise, superset: String?) -> some View {
+        if superset != nil || exercise.sequence.count > 1 {
+            HStack(spacing: 6) {
+                if let superset { Tag("Superset \(superset)", color: .purple) }
+                if exercise.sequence.count > 1 { Tag("Combo") }
+            }
         }
     }
 

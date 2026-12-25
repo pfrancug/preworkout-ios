@@ -48,6 +48,7 @@ struct IntField: View {
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
                     .focused($focused)
+                    .accessibilityLabel(Text(title))
                     .toolbar {
                         ToolbarItemGroup(placement: .keyboard) {
                             Spacer()
@@ -98,6 +99,7 @@ struct DecimalField: View {
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .focused($focused)
+                        .accessibilityLabel(Text(title))
                         .toolbar {
                             ToolbarItemGroup(placement: .keyboard) {
                                 Spacer()
@@ -105,6 +107,11 @@ struct DecimalField: View {
                             }
                         }
                         .onChange(of: text) { oldValue, newValue in
+                            // Text set from the value (appear, outside change) is not an edit.
+                            if newValue == Self.format(value) {
+                                refused = false
+                                return
+                            }
                             let cleaned = Self.sanitize(newValue, limit: limit)
                             let parsed = Self.parse(cleaned)
                             if let parsed, parsed > limit.max {
@@ -156,9 +163,19 @@ struct DecimalField: View {
         return number
     }
 
-    static func format(_ value: Double?) -> String {
+    /// Editable text for a value. No grouping: `sanitize` reads "," and "." as
+    /// the decimal separator, so "2,500" would come back as 2.5.
+    static func format(_ value: Double?, locale: Locale = .autoupdatingCurrent) -> String {
         guard let value, value.isFinite else { return "" }
-        return value.short(2)
+        let style = FloatingPointFormatStyle<Double>(locale: locale)
+            .precision(.fractionLength(0...2))
+            .grouping(.never)
+        let text = value.formatted(style)
+        // Locales with their own digits: the field only accepts ASCII ones.
+        if text.contains(where: { $0.isNumber && !$0.isASCII }) {
+            return value.formatted(style.locale(Locale(identifier: "en_US_POSIX")))
+        }
+        return text
     }
 }
 extension Binding where Value == String? {
@@ -208,7 +225,7 @@ struct BottomSaveBar: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 52)
+                .frame(minHeight: 52)
             }
             .buttonStyle(.borderedProminent)
             .disabled(!isEnabled || isSaving)

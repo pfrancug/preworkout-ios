@@ -1,5 +1,6 @@
 import SwiftUI
 import Sentry
+import UIKit
 
 extension View {
     /// Opaque navigation bar so a pushed screen does not draw a second
@@ -37,14 +38,16 @@ extension View {
         refresh: @escaping () async -> Void,
         pullToRefresh: (() async -> Void)? = nil,
         onOutboxFlushed: (() async -> Void)? = nil,
-        onHealthSync: (() async -> Void)? = nil
+        onHealthSync: (() async -> Void)? = nil,
+        reloadOnDayChange: Bool = false
     ) -> some View {
         modifier(ScreenRefreshModifier(
             loadOnAppear: loadOnAppear,
             refresh: refresh,
             pullToRefresh: pullToRefresh,
             onOutboxFlushed: onOutboxFlushed,
-            onHealthSync: onHealthSync
+            onHealthSync: onHealthSync,
+            reloadOnDayChange: reloadOnDayChange
         ))
     }
 }
@@ -55,6 +58,8 @@ private struct ScreenRefreshModifier: ViewModifier {
     let pullToRefresh: (() async -> Void)?
     let onOutboxFlushed: (() async -> Void)?
     let onHealthSync: (() async -> Void)?
+    /// Screens about "today" also reload on return to the foreground and at midnight.
+    let reloadOnDayChange: Bool
 
     func body(content: Content) -> some View {
         content
@@ -70,6 +75,14 @@ private struct ScreenRefreshModifier: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: .healthSyncDidUpdate)) { _ in
                 guard let onHealthSync else { return }
                 Task { await onHealthSync() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                guard reloadOnDayChange else { return }
+                Task { await refresh() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                guard reloadOnDayChange else { return }
+                Task { await refresh() }
             }
     }
 }

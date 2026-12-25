@@ -38,17 +38,15 @@ enum DiskCache {
     }
 
     static func setCurrentUser(_ userId: String) {
-        guard let root, let data = userId.data(using: .utf8) else { return }
+        // Set even when the file cannot be written: without a current user
+        // offline writes have no queue to go to.
+        UserDefaults.standard.set(userId, forKey: currentUserDefaultsKey)
+        guard let root else { return }
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        do {
-            try data.write(
-                to: root.appendingPathComponent(currentName),
-                options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
-            )
-            UserDefaults.standard.set(userId, forKey: currentUserDefaultsKey)
-        } catch {
-            UserDefaults.standard.removeObject(forKey: currentUserDefaultsKey)
-        }
+        try? Data(userId.utf8).write(
+            to: root.appendingPathComponent(currentName),
+            options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        )
     }
 
     /// Removes every cached response (logout, account deletion, account switch).
@@ -101,6 +99,14 @@ enum DiskCache {
     static func write<T: Encodable>(_ key: Key, etag: String?, value: T) {
         guard let data = try? JSONEncoder().encode(value) else { return }
         writeRaw(key, etag: etag, data: data)
+    }
+
+    /// Keeps the offline copy but forgets its ETag, so the next read fetches the full answer.
+    static func markStale(_ key: Key) {
+        OptimisticCache.locked {
+            guard let cached = readRaw(key), cached.etag != nil else { return }
+            writeRaw(key, etag: nil, data: cached.data)
+        }
     }
 
     static func remove(_ key: Key) {

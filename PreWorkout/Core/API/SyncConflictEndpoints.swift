@@ -25,7 +25,9 @@ extension APIClient {
         guard keeper.syncConflictResolved == true else {
             throw APIError.decoding("syncConflictResolved")
         }
-        invalidateSyncConflictCaches(["diary"], person: id)
+        dropFromCache("diary", person: id) { current in
+            (current as? [[String: Any]])?.filter { ($0["id"] as? Int) != dropId }
+        }
         return keeper
     }
 
@@ -39,12 +41,17 @@ extension APIClient {
         guard keeper.syncConflictResolved == true else {
             throw APIError.decoding("syncConflictResolved")
         }
-        invalidateSyncConflictCaches(["calendar-entries"], person: id)
+        dropFromCache("calendar-entries", person: id) { current in
+            (current as? [String: [String: [String: Any]]])?
+                .mapValues { $0.filter { $0.key != dropId } }
+                .filter { !$0.value.isEmpty }
+        }
         return keeper
     }
 
-    /// Same disk-cache invalidation every domain endpoint uses.
-    private func invalidateSyncConflictCaches(_ names: [String], person: String? = nil) {
-        invalidate(names, person: person)
+    /// The deleted record leaves the offline copy; the next read fetches the full answer.
+    private func dropFromCache(_ name: String, person: String, _ edit: (Any?) -> Any?) {
+        guard let userId = DiskCache.currentUserId() else { return }
+        OptimisticCache.change(name, userId: userId, person: person, edit)
     }
 }

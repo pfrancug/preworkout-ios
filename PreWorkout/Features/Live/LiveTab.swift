@@ -240,33 +240,18 @@ struct LiveStartView: View {
         Array(list.filter { $0.exerciseCount > 0 }.sorted { $0.date > $1.date }.prefix(40))
     }
 
-    /// Same exercises, order, supersets and set count; the first working set
-    /// of last time is the starting point for each exercise.
+    /// Same exercises, order, supersets, set count and values per set.
     private func repeatWorkout(_ summary: WorkoutSummary) async {
+        guard loadingId == nil, live.session == nil else { return }
+        let person = appState.activePersonId
         loadingId = summary.id
+        error = nil
         defer { loadingId = nil }
         do {
-            let workout = try await APIClient.shared.workout(summary.id, person: appState.activePersonId)
-            let exercises = workout.exercises.map { we -> LiveExercise in
-                var item = we
-                item.id = newId()
-                var e = LiveExercise(item: item, defaultRest: live.defaultRest)
-                if we.isSession {
-                    e.plannedSets = 1
-                    e.restSeconds = 0
-                    e.pending = WorkoutSet()
-                } else {
-                    e.plannedSets = max(1, we.sets.filter { !$0.isWarmup }.count)
-                    if var first = we.sets.first(where: { !$0.isWarmup }) ?? we.sets.first {
-                        first.notes = ""
-                        first.restSeconds = nil
-                        first.isWarmup = false
-                        e.pending = first
-                    }
-                    if let rest = we.sets.compactMap(\.restSeconds).first, rest > 0 { e.restSeconds = rest }
-                }
-                return e
-            }
+            let workout = try await APIClient.shared.workout(summary.id, person: person)
+            // Another workout or person may be active by now: leave it alone.
+            guard live.session == nil, live.personId == person else { return }
+            let exercises = workout.exercises.map { LiveExercise(repeating: $0, defaultRest: live.defaultRest) }
             live.tap()
             live.start(exercises: exercises, title: workout.title)
         } catch {

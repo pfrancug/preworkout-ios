@@ -4,6 +4,7 @@ import UIKit
 
 /// Two-way body-weight sync with Apple Health. Diary remains the source of truth
 /// in PreWorkout; Health samples we wrote are tagged so they are not imported twice.
+/// Works for the account owner only (`HealthSync.syncs`), whoever is active in the app.
 @MainActor
 @Observable
 final class HealthWeightSync {
@@ -15,19 +16,37 @@ final class HealthWeightSync {
     static let type = HKQuantityType.quantityType(forIdentifier: .bodyMass)!
     private static let batchSize = 100
 
+    /// How the last run ended.
+    enum Outcome: Equatable {
+        case finished
+        case paused
+        /// Offline diary edits have to reach the server first.
+        case waitsForOutbox
+        case failed(String)
+    }
+
+    private struct Run {
+        let id = UUID()
+        let account: String?
+        let person: String
+        let task: Task<[DiaryRow], Never>
+    }
+
     private let store = HKHealthStore()
-    private var inFlight: Task<[DiaryRow], Never>?
-    /// Days whose app weight was replaced by Health in this run (their PreWorkout sample is removed).
-    var replacedDays = Set<String>()
+    private var inFlight: Run?
+    /// Account of the current run; it stops when another one signs in.
+    private var runAccount: String?
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     private var expireFlag = false
 
+    private(set) var outcome = Outcome.finished
     var lastError: String?
     var busy = false
     var progress: HealthSyncProgress?
 
+    /// Weights may be written to Health for the signed-in account.
     var canShare: Bool {
-        guard Self.isAvailable else { return false }
+        guard Self.isAvailable, HealthSync.shared.isConnected else { return false }
         return store.authorizationStatus(for: Self.type) == .sharingAuthorized
     }
 
@@ -36,24 +55,48 @@ final class HealthWeightSync {
     }
 
     /// Import Health samples we did not write, then write app-entered weigh-ins back to Health.
+    /// Returns `rows` unchanged when the sync could not run for this person.
     func synchronize(person: String, rows: [DiaryRow]) async -> [DiaryRow] {
-        if let current = inFlight {
-            return await current.value
+        while let current = inFlight {
+            let same = current.person == person && current.account == DiskCache.currentUserId()
+            if !same { current.task.cancel() }
+            let result = await current.task.value
+            if inFlight?.id == current.id { inFlight = nil }
+            if same { return outcome == .finished ? result : rows }
         }
-        let task = Task { await self.performSynchronize(person: person, rows: rows) }
-        inFlight = task
-        let result = await task.value
-        if inFlight != nil { inFlight = nil }
+        guard HealthSync.shared.syncs(person: person) else {
+            outcome = .paused
+            return rows
+        }
+        let run = Run(
+            account: DiskCache.currentUserId(), person: person,
+            task: Task { await self.performSynchronize(person: person, rows: rows) }
+        )
+        inFlight = run
+        let result = await run.task.value
+        if inFlight?.id == run.id { inFlight = nil }
         return result
+    }
+
+    func cancelRunning() {
+        expireFlag = true
+        inFlight?.task.cancel()
+    }
+
+    /// Another account signed in (or out): drop what the screens show about the old one.
+    func reset() {
+        lastError = nil
+        progress = nil
     }
 
     // MARK: Private — run
 
     private func performSynchronize(person: String, rows: [DiaryRow]) async -> [DiaryRow] {
-        guard Self.isAvailable else { return rows }
         busy = true
+        outcome = .paused
         lastError = nil
         expireFlag = false
+        runAccount = DiskCache.currentUserId()
         let bg = startBackgroundTask()
         defer {
             busy = false
@@ -62,29 +105,30 @@ final class HealthWeightSync {
 
         let checkpoint = HealthSyncCheckpointStore.load(person: person)
         var uploaded = Set(checkpoint?.uploadedDates ?? [])
-        var importFinished = checkpoint?.importFinished ?? false
-        let resuming = checkpoint != nil
+        var importFinished = false
         var result = rows
         var plannedTotal = max(checkpoint?.total ?? 0, uploaded.count)
 
-        if resuming {
-            progress = HealthSyncProgress(
-                phase: .resuming,
-                done: uploaded.count,
-                total: plannedTotal
-            )
+        if checkpoint != nil {
+            progress = HealthSyncProgress(phase: .resuming, done: uploaded.count, total: plannedTotal)
         } else {
             progress = HealthSyncProgress(phase: .reading, done: 0, total: 0)
             Analytics.send("HealthSync.started")
         }
 
         do {
+            if await HealthSync.diaryWaitsForOutbox(person: person) {
+                outcome = .waitsForOutbox
+                progress = HealthSyncProgress(phase: .paused, done: 0, total: 0)
+                return rows
+            }
+            try checkStop()
             // Anchored drain (N15): only samples added/deleted since the saved
             // anchor are read (the first sync with no anchor still reads all
             // history once, to seed the anchor and the known-samples cache).
             // The new anchor is saved only after the import below succeeded,
-            // so an interrupted sync re-reads the same delta and the existing
-            // checkpoint filters out dates already uploaded.
+            // so an interrupted sync re-reads the same delta. What to send is
+            // decided against the server's diary, so sending again changes nothing.
             let drained = try await loadAddedSamples(person: person)
             let samples = drained.added
             try checkStop()
@@ -104,160 +148,176 @@ final class HealthWeightSync {
                 }
             }
             KnownWeightStore.save(knownById, person: person)
-            replacedDays = []
-            var patches = importForeign(samples, into: &result)
-            if !uploaded.isEmpty {
-                patches.removeAll { uploaded.contains($0.date) }
-            }
-            plannedTotal = max(plannedTotal, patches.count + uploaded.count)
 
-            if !importFinished && (!patches.isEmpty || !uploaded.isEmpty) {
-                persist(person: person, uploaded: uploaded, importFinished: false, total: plannedTotal)
-                if !patches.isEmpty {
-                    try await upload(
-                        patches,
-                        person: person,
-                        uploaded: &uploaded,
-                        total: plannedTotal
-                    )
-                }
-                result = try await retrying {
-                    try await APIClient.shared.diary(person: person)
-                }
-                importFinished = true
-                persist(person: person, uploaded: uploaded, importFinished: true, total: plannedTotal)
-            } else if importFinished {
-                result = try await retrying {
-                    try await APIClient.shared.diary(person: person)
-                }
+            var entries = try await storedEntries(person: person)
+            let change = Self.apply(added: samples, deleted: deletedUUIDs, to: &entries)
+            result = try await retrying { try await APIClient.shared.freshDiary(person: person) }
+            let health = HealthWeightPlan.latestByDay(entries, days: change.days)
+            let priority = HealthPriority.current
+            var patches = HealthWeightPlan.importPatches(health: health, rows: result, priority: priority)
+            patches += HealthWeightPlan.removalPatches(removed: change.removed, remaining: health, rows: result)
+            patches += HealthWeightPlan.priorityPatches(
+                rows: result, priority: priority, excluding: change.days
+            )
+
+            if !patches.isEmpty {
+                plannedTotal = max(plannedTotal, patches.count + uploaded.count)
+                persist(person: person, uploaded: uploaded, total: plannedTotal)
+                try await upload(patches, person: person, uploaded: &uploaded, total: plannedTotal)
+                result = try await retrying { try await APIClient.shared.freshDiary(person: person) }
             }
+            try checkStop()
 
             // Import succeeded (or there was nothing to import): the anchor can
-            // move. Samples this run writes below come back as added next time
-            // and are filtered out as our own, like any own sample.
+            // move, together with the readings it covers. Samples this run writes
+            // below come back as added next time and are filtered out as our own.
+            HealthWeightEntryStore.save(entries, person: person)
             if let newAnchor = drained.newAnchor {
                 HealthAnchorStore.save(newAnchor, "weight-diary", person: person)
             }
+            HealthSyncCheckpointStore.clear(person: person)
+            importFinished = true
 
             if canShare {
                 try await pushDiary(result, person: person, known: &knownById)
-                if !replacedDays.isEmpty {
-                    let ids = Set(replacedDays.map { Self.syncIdentifier(person: person, day: $0) })
-                    // Only the replaced days are queried (one day each), instead
-                    // of scanning the whole history for our own samples.
-                    var ours: [HKQuantitySample] = []
-                    for day in replacedDays.sorted() {
-                        ours += try await loadSamples(day: day).filter {
-                            ids.contains(($0.metadata?[HKMetadataKeySyncIdentifier] as? String) ?? "")
-                        }
-                    }
-                    if !ours.isEmpty {
-                        try await store.delete(ours)
-                        for sample in ours {
-                            if let identifier = sample.metadata?[HKMetadataKeySyncIdentifier] as? String {
-                                knownById[identifier] = nil
-                            }
-                        }
-                        KnownWeightStore.save(knownById, person: person)
-                    }
-                    replacedDays = []
-                }
+                try await deleteStaleOwn(result, person: person, known: &knownById)
             }
 
-            HealthSyncCheckpointStore.clear(person: person)
             let finishedTotal = max(plannedTotal, progress?.total ?? 0)
             progress = HealthSyncProgress(phase: .done, done: finishedTotal, total: finishedTotal)
+            outcome = .finished
             Analytics.send("HealthSync.finished", ["count": Analytics.countBucket(finishedTotal)])
             notifyUpdated()
             return result
-        } catch is CancellationError {
-            pause(person: person, uploaded: uploaded, importFinished: importFinished, total: plannedTotal)
-            return result
-        } catch is HealthSyncPausedError {
-            pause(person: person, uploaded: uploaded, importFinished: importFinished, total: plannedTotal)
-            return result
         } catch {
-            if expireFlag || !isInForeground {
-                pause(person: person, uploaded: uploaded, importFinished: importFinished, total: plannedTotal)
+            // A run of the previous account leaves nothing behind for the next one.
+            guard runAccount == DiskCache.currentUserId() else {
+                progress = nil
+                return rows
+            }
+            // Offline is a pause, not an error: the next sync continues.
+            if expireFlag || !isInForeground || error is HealthSyncPausedError
+                || HealthRetry.isCancellation(error) || OutboxRules.isNetworkError(error) {
+                if !importFinished, !uploaded.isEmpty {
+                    persist(person: person, uploaded: uploaded, total: plannedTotal)
+                }
+                progress = HealthSyncProgress(
+                    phase: .paused, done: uploaded.count, total: max(plannedTotal, uploaded.count)
+                )
+                notifyUpdated()
                 return result
             }
-            if !uploaded.isEmpty || checkpoint != nil {
-                persist(person: person, uploaded: uploaded, importFinished: checkpoint?.importFinished ?? false, total: plannedTotal)
-            }
-            lastError = error.localizedDescription
+            let message = error.localizedDescription
+            ErrorReporter.healthSyncFailed(error, step: "weight")
+            outcome = .failed(message)
+            report(message)
             progress = nil
             return result
         }
     }
 
-    private func pause(person: String, uploaded: Set<String>, importFinished: Bool, total: Int) {
-        persist(person: person, uploaded: uploaded, importFinished: importFinished, total: total)
-        progress = HealthSyncProgress(phase: .paused, done: uploaded.count, total: max(total, uploaded.count))
-        lastError = nil
-        notifyUpdated()
+    /// Shown on the Weight screen and in Settings (`HealthSync.lastError`).
+    private func report(_ message: String) {
+        lastError = message
+        HealthSync.shared.lastError = message
     }
 
-    private func persist(person: String, uploaded: Set<String>, importFinished: Bool, total: Int) {
+    /// Remembered readings of other apps; read from Health once when this phone already has
+    /// an anchor from before they were stored.
+    private func storedEntries(person: String) async throws -> [String: HealthWeightEntry] {
+        if let stored = HealthWeightEntryStore.load(person: person) { return stored }
+        guard HealthAnchorStore.load("weight-diary", person: person) != nil else { return [:] }
+        let start = Date().addingTimeInterval(-Double(HealthWeightEntryStore.keepDays) * 86_400)
+        let samples = try await loadSamples(
+            predicate: HKQuery.predicateForSamples(withStart: start, end: nil, options: .strictStartDate)
+        )
+        var entries: [String: HealthWeightEntry] = [:]
+        _ = Self.apply(added: samples, deleted: [], to: &entries)
+        return entries
+    }
+
+    private func persist(person: String, uploaded: Set<String>, total: Int) {
         HealthSyncCheckpointStore.save(
             HealthSyncCheckpoint(
                 person: person,
                 uploadedDates: uploaded.sorted(),
-                importFinished: importFinished,
+                importFinished: false,
                 total: total
             )
         )
     }
 
     private func notifyUpdated() {
+        // As a step of a full sync: that one posts once, at its end.
+        guard !HealthSync.shared.busy else { return }
         NotificationCenter.default.post(name: .healthSyncDidUpdate, object: nil)
     }
 
     func write(_ row: DiaryRow, person: String) async {
-        guard canShare, row.source == .app, let kg = (row.appWeight ?? row.weight).within(Limits.bodyWeightKg) else { return }
+        guard canShare, HealthSync.shared.syncs(person: person), row.source == .app,
+              let kg = (row.appWeight ?? row.weight).within(Limits.bodyWeightKg) else { return }
         let day = String(row.date.prefix(10))
         let identifier = Self.syncIdentifier(person: person, day: day)
         do {
             // Bump the sync version past the sample already in Health (the same
             // forward-only pattern as in `pushDiary`), instead of re-saving
             // version 1, which HealthKit would reject as not newer.
-            // Only this day's samples are read (N15), not the whole history.
-            let existing = try await loadSamples(day: day).first {
-                ($0.metadata?[HKMetadataKeySyncIdentifier] as? String) == identifier
+            let versions = try await loadOwn([identifier]).map {
+                ($0.metadata?[HKMetadataKeySyncVersion] as? NSNumber)?.intValue ?? 0
             }
-            let version = ((existing?.metadata?[HKMetadataKeySyncVersion] as? NSNumber)?.intValue ?? 0) + 1
-            guard let sample = quantitySample(kg: kg, day: day, person: person, version: version) else { return }
+            guard HealthSync.shared.syncs(person: person),
+                  let sample = quantitySample(kg: kg, day: day, person: person, version: (versions.max() ?? 0) + 1)
+            else { return }
             try await store.save(sample)
         } catch {
-            lastError = error.localizedDescription
+            report(error.localizedDescription)
         }
     }
 
     func delete(day: String, person: String) async {
-        guard canShare, DayString.date(from: day) != nil else { return }
+        guard canShare, HealthSync.shared.syncs(person: person) else { return }
         do {
-            // Only this day's samples are read (N15), not the whole history.
-            let samples = try await loadSamples(day: day)
-            let id = Self.syncIdentifier(person: person, day: day)
-            let ours = samples.filter {
-                ($0.metadata?[HKMetadataKeySyncIdentifier] as? String) == id
-            }
-            if !ours.isEmpty {
-                try await store.delete(ours)
-            }
+            let ours = try await loadOwn([Self.syncIdentifier(person: person, day: day)])
+            guard !ours.isEmpty, HealthSync.shared.syncs(person: person) else { return }
+            try await store.delete(ours)
         } catch {
-            lastError = error.localizedDescription
+            report(error.localizedDescription)
         }
     }
 
     // MARK: Private
 
-    /// Targeted one-day read (single-row write/delete and replaced-day cleanup):
-    /// a date-bounded sample query instead of the whole body-mass history.
-    private func loadSamples(day: String) async throws -> [HKQuantitySample] {
-        guard let start = DayString.date(from: day),
-              let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return [] }
-        let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
-        return try await loadSamples(predicate: predicate)
+    /// Our samples with exactly these sync identifiers. Found by identifier, not by day: a
+    /// sample written in another time zone lies on a different local day. Only this build's
+    /// own ones: Health refuses to delete samples of another app (a development build).
+    private func loadOwn(_ identifiers: [String]) async throws -> [HKQuantitySample] {
+        try await loadSamples(
+            predicate: NSCompoundPredicate(andPredicateWithSubpredicates: [
+                HKQuery.predicateForObjects(from: HKSource.default()),
+                HKQuery.predicateForObjects(
+                    withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: identifiers
+                ),
+            ])
+        )
+    }
+
+    /// Removes our samples of days that no longer have an app weight in the diary
+    /// (deleted or moved here or on the web, or replaced by the Health value).
+    private func deleteStaleOwn(
+        _ rows: [DiaryRow], person: String, known: inout [String: KnownWeightSample]
+    ) async throws {
+        let stale = HealthWeightPlan.staleOwn(
+            known: Array(known.keys), personPrefix: Self.prefix + person + ".", rows: rows
+        )
+        for chunk in HealthSyncEngine.chunks(of: stale, size: Self.batchSize) {
+            try checkStop()
+            let ours = try await loadOwn(chunk)
+            try checkStop()
+            if !ours.isEmpty { try await store.delete(ours) }
+            for identifier in chunk { known[identifier] = nil }
+            try checkStop()
+            KnownWeightStore.save(known, person: person)
+        }
     }
 
     private func loadSamples(predicate: NSPredicate?) async throws -> [HKQuantitySample] {
@@ -309,13 +369,16 @@ final class HealthWeightSync {
         await Task.yield()
         for chunk in HealthSyncEngine.chunks(of: patches, size: Self.batchSize) {
             try checkStop()
-            try await retrying {
-                _ = try await APIClient.shared.upsertDiaryWeights(chunk, person: person)
+            try await HealthSyncEngine.sendIsolatingRejects(chunk) { batch in
+                try await self.retrying {
+                    _ = try await APIClient.shared.upsertDiaryWeights(batch, person: person)
+                }
             }
+            try checkStop()
             for patch in chunk {
                 uploaded.insert(patch.date)
             }
-            persist(person: person, uploaded: uploaded, importFinished: false, total: total)
+            persist(person: person, uploaded: uploaded, total: total)
             progress = HealthSyncProgress(phase: .importing, done: uploaded.count, total: total)
             notifyUpdated()
             await Task.yield()
@@ -327,9 +390,7 @@ final class HealthWeightSync {
     /// versions forward instead of re-saving an already-written version.
     private func pushDiary(_ rows: [DiaryRow], person: String, known: inout [String: KnownWeightSample]) async throws {
         var pending: [HKQuantitySample] = []
-        for row in rows where row.source == .app {
-            guard let kg = (row.appWeight ?? row.weight).within(Limits.bodyWeightKg) else { continue }
-            let day = String(row.date.prefix(10))
+        for (day, kg) in HealthWeightPlan.exports(rows: rows).weights.sorted(by: { $0.key < $1.key }) {
             let identifier = Self.syncIdentifier(person: person, day: day)
             if let already = known[identifier], abs(already.kg - kg) < 0.05 {
                 continue
@@ -374,7 +435,9 @@ final class HealthWeightSync {
     }
 
     private func checkStop() throws {
-        try HealthSyncEngine.throwIfStopped(expireFlag || Task.isCancelled)
+        try HealthSyncEngine.throwIfStopped(
+            expireFlag || Task.isCancelled || runAccount != DiskCache.currentUserId()
+        )
     }
 
     private func startBackgroundTask() -> UIBackgroundTaskIdentifier {
@@ -385,7 +448,7 @@ final class HealthWeightSync {
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "HealthWeightSync") { [weak self] in
             guard let self else { return }
             self.expireFlag = true
-            self.inFlight?.cancel()
+            self.inFlight?.task.cancel()
             self.endBackgroundTaskIfNeeded(self.backgroundTask)
         }
         return backgroundTask

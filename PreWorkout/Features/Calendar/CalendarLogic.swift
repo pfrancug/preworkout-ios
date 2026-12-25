@@ -10,6 +10,19 @@ enum CalendarMode: String, CaseIterable, Identifiable {
 /// entries fetch window and the merging of entries/workouts into day
 /// items. No view state — every input arrives as a parameter.
 enum CalendarLogic {
+    /// Both "HH:mm". Equal times are allowed (zero length).
+    static func endsBeforeStart(start: String?, end: String?) -> Bool {
+        guard let start, let end, !start.isEmpty, !end.isEmpty else { return false }
+        return end < start
+    }
+
+    /// An hour after `start`, but never past midnight.
+    static func defaultEnd(start: Date, calendar: Calendar) -> Date {
+        let next = start.addingTimeInterval(3600)
+        if calendar.isDate(next, inSameDayAs: start) { return next }
+        return calendar.date(bySettingHour: 23, minute: 59, second: 0, of: start) ?? start
+    }
+
     static func monthStart(anchor: Date, calendar: Calendar) -> Date {
         calendar.date(from: calendar.dateComponents([.year, .month], from: anchor)) ?? anchor
     }
@@ -89,7 +102,7 @@ enum CalendarLogic {
             for entry in byId.values where !merged.contains(entry.id) {
                 let category = entry.type == "activity" ? categories.first { $0.id == entry.activityId } : nil
                 let title = entry.type == "activity"
-                    ? (category?.name ?? entry.activityId ?? String(localized: "Activity"))
+                    ? (category?.displayName ?? entry.activityId ?? String(localized: "Activity"))
                     : (entry.name ?? String(localized: "Activity"))
                 result[date, default: []].append(
                     CalendarItem(
@@ -115,7 +128,7 @@ enum CalendarLogic {
             let category = categories.first { $0.id == workout.categoryId }
             let title = !workout.title.isEmpty
                 ? workout.title
-                : (category?.name ?? workout.planDayName ?? String(localized: "Workout"))
+                : (category?.displayName ?? workout.planDayName ?? String(localized: "Workout"))
             result[date, default: []].append(
                 CalendarItem(
                     id: "workout-" + workout.id,

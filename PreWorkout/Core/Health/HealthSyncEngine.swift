@@ -60,15 +60,18 @@ enum HealthSyncEngine {
         checkStop: StopCheck,
         upload: ([S], [String]) async throws -> Void
     ) async throws {
+        // The key holds the account this run started with, so a sign-out during an
+        // upload cannot move the next account's anchor.
+        let storageKey = HealthAnchorStore.key(key, person: person)
         while true {
             try checkStop()
             let batch = try await fetchBatch(
                 store: store,
                 predicate: predicate,
-                anchor: HealthAnchorStore.load(key, person: person)
+                anchor: HealthAnchorStore.load(storageKey: storageKey)
             )
             try await upload(batch.added, batch.deletedUUIDs)
-            HealthAnchorStore.save(batch.newAnchor, key, person: person)
+            HealthAnchorStore.save(batch.newAnchor, storageKey: storageKey)
             if batch.total < batchLimit { break }
         }
     }
@@ -167,6 +170,45 @@ enum HealthSyncEngine {
         }
     }
 
+    /// Sends a batch and, when the server refuses its content, splits it to find the bad
+    /// items, so one odd value does not block everything after it. Returns the refused
+    /// items. Throws the refusal when nothing at all was accepted (then the request
+    /// itself is wrong, not an item) or after `maxRequests`.
+    @MainActor
+    @discardableResult
+    static func sendIsolatingRejects<T>(
+        _ items: [T],
+        maxRequests: Int = 64,
+        send: @MainActor ([T]) async throws -> Void
+    ) async throws -> [T] {
+        var pending = [items]
+        var rejected: [T] = []
+        var accepted = false
+        var firstRejection: Error?
+        var requests = 0
+        while let batch = pending.popLast() {
+            requests += 1
+            do {
+                try await send(batch)
+                accepted = true
+            } catch {
+                guard HealthRetry.isRejection(error), !batch.isEmpty else { throw error }
+                let first = firstRejection ?? error
+                firstRejection = first
+                if requests >= maxRequests { throw first }
+                if batch.count == 1 {
+                    rejected += batch
+                } else {
+                    let middle = batch.count / 2
+                    pending.append(Array(batch[middle...]))
+                    pending.append(Array(batch[..<middle]))
+                }
+            }
+        }
+        if !accepted, let firstRejection { throw firstRejection }
+        return rejected
+    }
+
     /// Drives a cursor-window backfill: while `cursor` is above `floor`,
     /// `advance` sends one window ending at the cursor and returns the next
     /// cursor (nil stops the run, as the adapters' calendar guards did);
@@ -230,12 +272,20 @@ enum HealthAnchorStore {
     }
 
     static func load(_ name: String, person: String) -> HKQueryAnchor? {
-        guard let data = UserDefaults.standard.data(forKey: key(name, person: person)) else { return nil }
-        return try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: data)
+        load(storageKey: key(name, person: person))
     }
 
     static func save(_ anchor: HKQueryAnchor, _ name: String, person: String) {
+        save(anchor, storageKey: key(name, person: person))
+    }
+
+    static func load(storageKey: String) -> HKQueryAnchor? {
+        guard let data = UserDefaults.standard.data(forKey: storageKey) else { return nil }
+        return try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: data)
+    }
+
+    static func save(_ anchor: HKQueryAnchor, storageKey: String) {
         guard let data = try? NSKeyedArchiver.archivedData(withRootObject: anchor, requiringSecureCoding: true) else { return }
-        UserDefaults.standard.set(data, forKey: key(name, person: person))
+        UserDefaults.standard.set(data, forKey: storageKey)
     }
 }

@@ -55,7 +55,7 @@ struct LiveCompleteStage: View {
                     HStack(spacing: 6) {
                         Text("\(count) sets")
                         if reps > 0 { Text(verbatim: "· \(reps)"); Text("reps") }
-                        if best > 0 { Text(verbatim: "· +\(best.short(2)) kg") }
+                        if best > 0 { Text(verbatim: "· \(best.short(2)) kg") }
                     }
                     .font(.system(.subheadline)).foregroundStyle(LV.muted).monospacedDigit()
                     .padding(.top, 8)

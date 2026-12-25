@@ -59,7 +59,7 @@ struct PlansView: View {
                     Text("Your plans").lvCaps()
                     ForEach(plans) { plan in
                         NavigationLink {
-                            PlanDetailView(planId: plan.id)
+                            PlanDetailView(planId: plan.id, onChange: load)
                         } label: {
                             row(plan)
                         }
@@ -101,6 +101,7 @@ struct PlansView: View {
             Image(systemName: "chevron.right")
                 .font(.system(.caption, weight: .semibold))
                 .foregroundStyle(LV.faint)
+                .accessibilityHidden(true)
         }
         .padding(14)
         .lvGlass(RoundedRectangle(cornerRadius: 22, style: .continuous))

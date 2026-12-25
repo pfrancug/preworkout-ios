@@ -47,10 +47,10 @@ final class CaloriesLogicTests: XCTestCase {
         XCTAssertNil(CaloriesLogic.result(cache: cache(weight: nil)))
         XCTAssertNil(CaloriesLogic.result(cache: cache(activity: nil)))
         // Range boundaries are inclusive; just outside yields no result.
-        XCTAssertNotNil(CaloriesLogic.result(cache: cache(age: 1)))
-        XCTAssertNotNil(CaloriesLogic.result(cache: cache(age: 120)))
-        XCTAssertNil(CaloriesLogic.result(cache: cache(age: 0)))
-        XCTAssertNil(CaloriesLogic.result(cache: cache(age: 121)))
+        XCTAssertNotNil(CaloriesLogic.result(cache: cache(age: 10)))
+        XCTAssertNotNil(CaloriesLogic.result(cache: cache(age: 100)))
+        XCTAssertNil(CaloriesLogic.result(cache: cache(age: 9)))
+        XCTAssertNil(CaloriesLogic.result(cache: cache(age: 101)))
         XCTAssertNotNil(CaloriesLogic.result(cache: cache(height: 50)))
         XCTAssertNotNil(CaloriesLogic.result(cache: cache(height: 300)))
         XCTAssertNil(CaloriesLogic.result(cache: cache(height: 49.9)))
@@ -77,9 +77,9 @@ final class CaloriesLogicTests: XCTestCase {
             [String(localized: "sex"), String(localized: "activity level")])
         // Boundary values are present, not missing.
         XCTAssertTrue(CaloriesLogic.missingFields(
-            cache: cache(age: 1, height: 50, weight: 20)).isEmpty)
+            cache: cache(age: 10, height: 50, weight: 20)).isEmpty)
         XCTAssertTrue(CaloriesLogic.missingFields(
-            cache: cache(age: 120, height: 300, weight: 500)).isEmpty)
+            cache: cache(age: 100, height: 300, weight: 500)).isEmpty)
     }
 
     func testPlans() {
@@ -197,15 +197,15 @@ final class CaloriesLogicTests: XCTestCase {
         // Nil macros pass: they read as 0 against the macro range (original semantics).
         XCTAssertNil(CaloriesLogic.validationError(
             for: body(protein: nil, fat: nil, carbs: nil)))
-        // Nil kcal likewise reads as 0, which is inside the kcal range.
+        // Nil kcal means "not set" and passes; the Save button needs a value.
         XCTAssertNil(CaloriesLogic.validationError(for: body(kcal: nil)))
 
         XCTAssertEqual(
             CaloriesLogic.validationError(for: body(kcal: 20_001)),
-            Limits.goalKcal.message)
+            Limits.dailyGoalKcal.message)
         XCTAssertEqual(
-            CaloriesLogic.validationError(for: body(kcal: -1)),
-            Limits.goalKcal.message)
+            CaloriesLogic.validationError(for: body(kcal: 2)),
+            Limits.dailyGoalKcal.message)
         XCTAssertEqual(
             CaloriesLogic.validationError(for: body(protein: 2001)),
             Limits.goalMacroGrams.message)
@@ -218,8 +218,8 @@ final class CaloriesLogicTests: XCTestCase {
         // Kcal is checked before the macros.
         XCTAssertEqual(
             CaloriesLogic.validationError(for: body(kcal: 20_001, protein: 2001)),
-            Limits.goalKcal.message)
-        // End to end: a zero kcal cleans to nil and then passes as 0 above.
+            Limits.dailyGoalKcal.message)
+        // End to end: a zero kcal cleans to nil and then passes as "not set".
         XCTAssertNil(CaloriesLogic.validationError(
             for: CaloriesLogic.cleanedGoalInput(body(kcal: 0))))
     }

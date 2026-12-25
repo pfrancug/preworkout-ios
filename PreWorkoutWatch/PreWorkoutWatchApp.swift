@@ -22,10 +22,13 @@ private struct WatchSessionRoot: View {
             isActivated: store.isActivated,
             isRestOver: store.isRestOver,
             isCommandPending: store.pendingCommand != nil,
-            isCompleteSetPending: store.pendingCommand?.command == .completeSet,
+            isSetCommandPending: store.isSetCommandPending,
             commandFailed: store.commandFailed,
+            activationFailed: store.activationFailed,
+            receivedAt: store.lastSnapshotReceivedAt,
             onPauseResume: { store.sendPauseResumeCommand() },
-            onCompleteSet: { store.sendCompleteSetCommand() },
+            onCompleteSet: { store.sendSetCommand(.completeSet) },
+            onSkipRest: { store.sendSetCommand(.skipRest) },
             onRestTick: {
                 store.evaluateRestHaptic()
                 store.evaluatePendingTimeout()

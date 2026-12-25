@@ -41,9 +41,11 @@ enum LiveActivityContentBuilder {
             if e.item.isSession {
                 detail = String(localized: "Session")
             } else {
-                let n = e.item.sets.count + 1
-                let total = max(e.plannedSets, n)
-                detail = String(localized: "Set \(n) of \(total)")
+                let n = e.shownSetNumber
+                let total = e.shownPlannedSets
+                detail = e.isComplete
+                    ? String(localized: "Sets done: \(e.item.sets.count) of \(total)")
+                    : String(localized: "Set \(n) of \(total)")
             }
         }
         var setStopwatchStart: Date?

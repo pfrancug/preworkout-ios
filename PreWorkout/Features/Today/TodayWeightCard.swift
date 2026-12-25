@@ -6,11 +6,12 @@ import SwiftUI
 /// and passes the `TodayLogic` points in.
 struct TodayWeightCard: View {
     let weightPoints: [TodayLogic.WeightPoint]
+    let today: String
     let bigStatSize: CGFloat
 
     var body: some View {
         let all = weightPoints
-        let windowStart = TodayLogic.weightWindowStart()
+        let windowStart = TodayLogic.weightWindowStart(now: DayString.date(from: today) ?? Date())
         let recent = TodayLogic.recentWeightPoints(all, windowStart: windowStart)
         return NavigationLink {
             WeightView()
@@ -44,7 +45,7 @@ struct TodayWeightCard: View {
     private func weightChange(_ delta: Double) -> some View {
         let (rounded, icon, sign) = TodayLogic.weightChange(delta)
         return HStack(spacing: 4) {
-            Image(systemName: icon)
+            Image(systemName: icon).accessibilityHidden(true)
             Text(verbatim: "\(sign)\(rounded.short()) kg")
                 .monospacedDigit()
         }

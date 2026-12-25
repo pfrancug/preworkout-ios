@@ -9,6 +9,7 @@ struct CalculatorGoalSection: View {
     let saving: Bool
     let savingPlan: Int?
     let error: String?
+    let minimumKcal: Int
     let onRetry: () -> Void
     let onSave: () -> Void
     let onRemove: () -> Void
@@ -29,7 +30,7 @@ struct CalculatorGoalSection: View {
                     }
                     .accessibilityHint(Text(DayString.label(String(updated.prefix(10)))))
                 }
-                DecimalField("Calories", value: $goal.kcal, unit: "kcal", limit: Limits.goalKcal)
+                DecimalField("Calories", value: $goal.kcal, unit: "kcal", limit: Limits.dailyGoalKcal)
                 DecimalField("Protein", value: $goal.protein, unit: "g", limit: Limits.goalMacroGrams)
                 DecimalField("nutrition.fatGoalField", value: $goal.fat, unit: "g", limit: Limits.goalMacroGrams)
                 DecimalField("Carbs", value: $goal.carbs, unit: "g", limit: Limits.goalMacroGrams)
@@ -51,6 +52,11 @@ struct CalculatorGoalSection: View {
                 if current != nil {
                     Button("Remove goal", role: .destructive) { onRemove() }
                         .disabled(saving)
+                }
+                if let kcal = goal.kcal, Limits.dailyGoalKcal.contains(kcal), kcal < Double(minimumKcal) {
+                    Label("Below the recommended minimum", systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
                 }
                 if let error { ErrorText(message: error) }
             }

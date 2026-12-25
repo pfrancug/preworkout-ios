@@ -1,7 +1,8 @@
 import Foundation
 
 extension Notification.Name {
-    /// Posted when a Health weight sync finishes, pauses, or imports a batch (screens reload diary rows).
+    /// Posted once at the end of a full Health sync, and by a weight sync that runs on its own
+    /// when it finishes, pauses or imports a batch (screens reload).
     static let healthSyncDidUpdate = Notification.Name("preworkout.healthSyncDidUpdate")
 }
 

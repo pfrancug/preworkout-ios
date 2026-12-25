@@ -33,6 +33,15 @@ extension LiveSession {
         }
     }
 
+    /// Finishes the set being done on the current exercise; the one path for the
+    /// phone and the watch. A running timer is stopped into the set first, so
+    /// the measured time is saved instead of the prefilled one.
+    mutating func finishSet(_ now: Double, fallbackField: TimerField? = nil, startRest: Bool = true) {
+        guard let e = currentExercise else { return }
+        if isSetTimer(for: e.item.id) { stopSetTimer(now, fallback: fallbackField) }
+        logSet(now, startRest: startRest)
+    }
+
     /// Logs the pending set of the current exercise. Superset: moves to the next
     /// member of the round without rest; rest starts after the round unless
     /// `startRest` is false (finishing the workout mid-set).
@@ -47,7 +56,8 @@ extension LiveSession {
         exercises[index].status = .active
         if exercises[index].startedAt == nil { exercises[index].startedAt = now }
         exercises[index].item.sets.append(set)
-        var nextPending = set
+        markActivity(now)
+        var nextPending = e.proposedSet(after: set, at: setIndex)
         nextPending.notes = ""
         exercises[index].pending = nextPending
         clearSetTimer(ownedBy: e.item.id)
@@ -77,6 +87,7 @@ extension LiveSession {
         let extra = timer.elapsed(now).safeSeconds
         exercises[current].pending.durationSeconds = (exercises[current].pending.durationSeconds ?? 0) + extra
         setTimer = nil
+        markActivity(now)
     }
 
     mutating func startSessionClock(_ now: Double) {
@@ -87,6 +98,7 @@ extension LiveSession {
         closeRest(now)
         if exercises[current].startedAt == nil { exercises[current].startedAt = now }
         setTimer = LiveSetTimer(startedAt: now, targetSec: nil, countsDown: false, itemId: itemId)
+        markActivity(now)
     }
 
     /// Saves the session as one duration set (no rest) and moves on.
@@ -112,6 +124,7 @@ extension LiveSession {
         if exercises[index].startedAt == nil { exercises[index].startedAt = now }
         exercises[index].pending = WorkoutSet()
         rest = nil
+        markActivity(now)
         if let target = nextOpenIndex(after: index) { goTo(target) }
     }
 
@@ -139,36 +152,53 @@ extension LiveSession {
         rest = r
     }
 
-    mutating func startSetTimer(_ now: Double, target: Double?, countsDown: Bool = false) {
+    mutating func startSetTimer(
+        _ now: Double, target: Double?, countsDown: Bool = false,
+        field: TimerField? = nil, stepIndex: Int? = nil
+    ) {
         guard let itemId = currentExercise?.item.id else { return }
         if setTimer != nil, !isSetTimer(for: itemId) { return }
+        // Timing the next combo movement keeps the time of the previous one.
+        if let running = setTimer, running.stepIndex != stepIndex { stopSetTimer(now) }
         closeRest(now)
-        setTimer = LiveSetTimer(startedAt: now, targetSec: target, countsDown: countsDown, itemId: itemId)
+        setTimer = LiveSetTimer(
+            startedAt: now, targetSec: target, countsDown: countsDown, itemId: itemId,
+            field: field, stepIndex: stepIndex
+        )
+        markActivity(now)
     }
 
-    /// Stops the set timer and puts the actual elapsed time into the pending set of its owner.
-    mutating func stopSetTimer(_ now: Double, field: TimerField) {
+    /// Stops the set timer and puts the actual elapsed time into the pending set
+    /// of its owner. `fallback` is only for drafts whose timer has no field.
+    mutating func stopSetTimer(_ now: Double, fallback: TimerField? = nil) {
         guard let t = setTimer else { return }
-        let seconds = t.recordedSeconds(now)
-        let index = setTimerOwnerIndex ?? current
+        let owner = setTimerOwnerIndex
         setTimer = nil
-        guard exercises.indices.contains(index) else { return }
+        guard let index = owner, exercises.indices.contains(index) else { return }
+        let seconds = t.recordedSeconds(now)
+        let sequence = exercises[index].item.sequence
+        if sequence.count > 1 {
+            guard let step = t.stepIndex, exercises[index].pending.steps.indices.contains(step) else { return }
+            switch t.field ?? .hold {
+            case .hold: exercises[index].pending.steps[step].holdSeconds = Double(seconds)
+            case .duration: exercises[index].pending.steps[step].durationSeconds = seconds
+            }
+            exercises[index].pending.applySteps(sequence: sequence)
+            return
+        }
+        let field = t.field ?? fallback ?? (exercises[index].pending.holdSeconds != nil ? .hold : .duration)
         switch field {
         case .hold: exercises[index].pending.holdSeconds = Double(seconds)
         case .duration: exercises[index].pending.durationSeconds = seconds
         }
     }
 
-    enum TimerField { case hold, duration }
+    enum TimerField: String, Codable, Sendable { case hold, duration }
 
     /// Stops a running hold, duration, or session timer as if the user tapped
     /// stop, records that set, marks the exercise done, and ends rest. Used
     /// when finishing the workout mid-timer.
-    mutating func commitInProgressForFinish(
-        _ now: Double,
-        timerField: TimerField? = nil,
-        comboStep: (index: Int, field: SetField)? = nil
-    ) {
+    mutating func commitInProgressForFinish(_ now: Double, fallbackField: TimerField? = nil) {
         if let owner = setTimerOwnerIndex, exercises.indices.contains(owner), owner != current {
             current = owner
         }
@@ -180,7 +210,8 @@ extension LiveSession {
         let index = current
         if exercises[index].item.isSession {
             let elapsed = sessionElapsed(at: index, now: now)
-            if elapsed >= 1 {
+            // A skipped session can still hold parked time: it stays skipped.
+            if elapsed >= 1, exercises[index].isOpen {
                 finishSession(index, now)
             } else {
                 setTimer = nil
@@ -189,22 +220,7 @@ extension LiveSession {
             return
         }
         if setTimer != nil {
-            if exercises[index].item.sequence.count > 1, let combo = comboStep,
-               exercises[index].pending.steps.indices.contains(combo.index) {
-                let seconds = Double((setTimer?.recordedSeconds(now) ?? 1))
-                var steps = exercises[index].pending.steps
-                combo.field.putStep(seconds, into: &steps[combo.index])
-                exercises[index].pending.steps = steps
-                exercises[index].pending.applySteps(sequence: exercises[index].item.sequence)
-                setTimer = nil
-            } else if let timerField {
-                stopSetTimer(now, field: timerField)
-            } else if exercises[index].pending.holdSeconds != nil {
-                stopSetTimer(now, field: .hold)
-            } else {
-                stopSetTimer(now, field: .duration)
-            }
-            logSet(now, startRest: false)
+            finishSet(now, fallbackField: fallbackField, startRest: false)
             if exercises.indices.contains(index), !exercises[index].item.sets.isEmpty, exercises[index].isOpen {
                 finishExercise(index, now)
             }

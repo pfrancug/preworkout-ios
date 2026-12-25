@@ -18,17 +18,16 @@ extension APIClient {
             kind: .workout, key: "workout:" + input.id, person: id
         )
         guard let sent else {
-            OptimisticCache.workout(input, body: body, person: id)
             return Workout(input)
         }
         let workout: Workout = try decode(sent)
-        invalidate(["workouts"], person: id)
         return workout
     }
 
+    /// The next read fetches these in full; the offline copy stays until then.
     func invalidate(_ names: [String], person: String? = nil) {
         for name in names {
-            if let key = cacheKey(name, person: person) { DiskCache.remove(key) }
+            if let key = cacheKey(name, person: person) { DiskCache.markStale(key) }
         }
     }
 
@@ -39,24 +38,17 @@ extension APIClient {
             kind: .workout, key: "workout:" + workoutId, person: id
         )
         guard let sent else {
-            OptimisticCache.workout(input, body: body, person: id)
             return Workout(input)
         }
         let workout: Workout = try decode(sent)
-        invalidate(["workouts", "workout-\(workoutId)"], person: id)
         return workout
     }
 
     func deleteWorkout(_ workoutId: String, person id: String) async throws {
-        let sent = try await writeOrQueue(
+        _ = try await writeOrQueue(
             "DELETE", personPath(id) + "/workouts/\(seg(workoutId))", body: nil,
             kind: .workout, key: "workout:" + workoutId, person: id
         )
-        if sent != nil {
-            invalidate(["workouts", "workout-\(workoutId)"], person: id)
-        } else {
-            OptimisticCache.removeWorkout(workoutId, person: id)
-        }
     }
 
     // MARK: Training plans
@@ -91,6 +83,10 @@ extension APIClient {
 
     func deletePlan(_ planId: String, person id: String) async throws {
         try await sendNoContent("DELETE", personPath(id) + "/plans/\(seg(planId))")
-        invalidate(["plans", "plan-\(planId)"], person: id)
+        guard let userId = DiskCache.currentUserId() else { return }
+        OptimisticCache.change("plan-\(planId)", userId: userId, person: id) { _ in nil }
+        OptimisticCache.change("plans", userId: userId, person: id) { current in
+            (current as? [[String: Any]])?.filter { ($0["id"] as? String) != planId }
+        }
     }
 }

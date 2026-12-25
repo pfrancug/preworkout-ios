@@ -285,6 +285,11 @@ def main() -> int:
         help="Create an Apple Distribution certificate and write a .p12 to --out-dir",
     )
     parser.add_argument(
+        "--revoke-others",
+        action="store_true",
+        help="Revoke every distribution certificate except the one recorded in --out-dir/info.json",
+    )
+    parser.add_argument(
         "--out-dir",
         type=Path,
         help="Directory for dist.p12, password.txt, and info.json (required with --create)",
@@ -292,17 +297,27 @@ def main() -> int:
     parser.add_argument(
         "--revoke-existing",
         action="store_true",
-        help="Revoke existing distribution certificates (their private keys are not available)",
+        help="With --create: if the certificate limit is hit, revoke the oldest one and retry",
     )
     args = parser.parse_args()
-    if not args.list and not args.create:
-        parser.error("pass --list and/or --create")
-    if args.create and not args.out_dir:
-        parser.error("--create requires --out-dir")
+    if not args.list and not args.create and not args.revoke_others:
+        parser.error("pass --list, --create or --revoke-others")
+    if (args.create or args.revoke_others) and not args.out_dir:
+        parser.error("--create and --revoke-others require --out-dir")
 
     tok = token()
     rows = list_certificates(tok)
     print_certs(rows)
+
+    if args.revoke_others:
+        keep = json.loads((args.out_dir / "info.json").read_text(encoding="utf-8"))["id"]
+        # Never revoke anything unless the certificate to keep is really there.
+        if not any(row.get("id") == keep for row in rows):
+            raise SystemExit(f"Certificate id={keep} is not listed; nothing revoked")
+        for row in sorted(rows, key=expiry_sort_key):
+            if row.get("id") != keep:
+                revoke(tok, row)
+        return 0
 
     if not args.create:
         return 0
@@ -310,12 +325,6 @@ def main() -> int:
     out_dir: Path = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     os.chmod(out_dir, 0o700)
-
-    if args.revoke_existing and rows:
-        for row in sorted(rows, key=expiry_sort_key):
-            revoke(tok, row)
-        tok = token()
-        rows = []
 
     password_path = out_dir / "password.txt"
     # URL-safe, no punctuation that is awkward in security(1) -P.
@@ -328,7 +337,7 @@ def main() -> int:
     csr_pem = csr_path.read_text(encoding="ascii")
 
     created, status, payload = create_certificate(tok, csr_pem)
-    if created is None and is_limit_error(payload):
+    if created is None and is_limit_error(payload) and args.revoke_existing:
         tok = token()
         rows = list_certificates(tok)
         print("Create hit the certificate limit; current certificates:")
@@ -341,6 +350,8 @@ def main() -> int:
         tok = token()
         created, status, payload = create_certificate(tok, csr_pem)
     if created is None:
+        if is_limit_error(payload) and not args.revoke_existing:
+            print("Certificate limit reached: revoke one by hand or run with --revoke-existing.")
         raise SystemExit(f"Failed to create certificate: HTTP {status} {error_text(payload)}")
 
     info = cert_summary(created)
@@ -374,15 +385,6 @@ def main() -> int:
     # Drop everything except p12, password, and info. The public cert is in Apple's account.
     for path in (key_path, csr_path, der_path, out_dir / "dist.pem"):
         secure_unlink(path)
-
-    if args.revoke_existing:
-        tok = token()
-        leftovers = [row for row in list_certificates(tok) if row.get("id") != info["id"]]
-        if leftovers:
-            print("Revoking leftover distribution certificates that have no stored private key:")
-            print_certs(leftovers)
-            for row in leftovers:
-                revoke(tok, row)
 
     print(
         f"Created {info['type']} id={info['id']} expires={format_expiry(info['expires'])} "

@@ -25,6 +25,8 @@ final class ExerciseStore {
     private static let hiddenKey = "preworkout.exercises.hiddenDatasets"
     private static let hiddenIdsKey = "preworkout.exercises.hiddenIds"
     private let api: APIClient
+    /// Changes on `reset`: answers to requests of the previous account are ignored.
+    private var generation = 0
     /// Person whose server-stored collections were already applied (once per load).
     private var collectionsAppliedPerson: String?
     /// Serialized persist chain for dataset toggles.
@@ -46,18 +48,22 @@ final class ExerciseStore {
     /// Hides or shows an exercise for this account. Updates the list right away and
     /// puts it back if the server refuses.
     func setHidden(_ id: String, hidden: Bool) async throws {
-        let before = hiddenIds
+        let current = generation
+        let wasHidden = hiddenIds.contains(id)
         if hidden { hiddenIds.insert(id) } else { hiddenIds.remove(id) }
         do {
             try await api.setExerciseHidden(id, hidden: hidden)
         } catch {
-            hiddenIds = before
+            if current == generation {
+                if wasHidden { hiddenIds.insert(id) } else { hiddenIds.remove(id) }
+            }
             throw error
         }
     }
 
     private func loadHidden() async {
-        if let ids = try? await api.hiddenExerciseIds() { hiddenIds = Set(ids) }
+        let current = generation
+        if let ids = try? await api.hiddenExerciseIds(), current == generation { hiddenIds = Set(ids) }
     }
 
     // MARK: Datasets
@@ -99,8 +105,9 @@ final class ExerciseStore {
     private func applyServerCollections() async {
         guard let person = collectionsPersonId, collectionsAppliedPerson != person else { return }
         let before = hiddenDatasets
+        let current = generation
         guard let settings = try? await api.settings(person: person) else { return }
-        guard hiddenDatasets == before, collectionsPersonId == person else { return }
+        guard current == generation, hiddenDatasets == before, collectionsPersonId == person else { return }
         let known = Set(datasets.map(\.dataset.key))
         hiddenDatasets = ExerciseCollections.hiddenDatasets(
             serverCollections: settings.exerciseCollections,
@@ -112,35 +119,40 @@ final class ExerciseStore {
     }
 
     /// Persists the selected collections through the settings API
-    /// (load-modify-save, preserving every other field), serialized so rapid
+    /// (changing only this field of the newest profile), serialized so rapid
     /// toggles cannot overtake each other. Offline saves queue in the outbox
     /// kind `.profile` via `saveSettings` and do not throw; a throw is a real
     /// refusal, so the local state reverts (unless a newer toggle landed).
     private func persistCollectionsSoon() {
         let previous = collectionsPersistTail
+        // The person the toggle was made for, even if another one is active later.
+        let person = collectionsPersonId
         collectionsPersistTail = Task { [weak self] in
             _ = await previous?.value
-            await self?.persistCollectionsNow()
+            guard !Task.isCancelled else { return }
+            await self?.persistCollectionsNow(person: person)
         }
     }
 
-    private func persistCollectionsNow() async {
+    private func persistCollectionsNow(person: String?) async {
         // No signed-in person to save for: keep the local toggle state (it
         // lives in UserDefaults) but surface that it was not saved instead of
         // returning silently. The next successful persist clears the error.
-        guard let person = collectionsPersonId else {
+        guard let person else {
             error = String(localized: "A change was not saved")
             return
         }
+        let current = generation
         let stateAtStart = hiddenDatasets
+        let collections = ExerciseCollections.serverCollections(hiddenDatasets: stateAtStart)
         do {
-            var settings = try await api.settings(person: person)
-            settings.exerciseCollections = ExerciseCollections.serverCollections(hiddenDatasets: stateAtStart)
-            try await api.saveSettings(settings, person: person)
+            try await api.updateSettings(person: person) { $0.exerciseCollections = collections }
+            guard current == generation else { return }
             lastPersistedHidden = stateAtStart
             collectionsAppliedPerson = person
             error = nil
         } catch {
+            guard current == generation else { return }
             if hiddenDatasets == stateAtStart { hiddenDatasets = lastPersistedHidden }
             self.error = error.localizedDescription
         }
@@ -161,14 +173,20 @@ final class ExerciseStore {
     func load() async {
         guard !isLoading else { return }
         isLoading = true
-        defer { isLoading = false }
+        let current = generation
+        // After a reset the flag belongs to the next account's load.
+        defer { if current == generation { isLoading = false } }
         do {
-            set(try await api.exercises())
+            let list = try await api.exercises()
+            guard current == generation else { return }
+            set(list)
             error = nil
             loaded = true
             await loadHidden()
+            guard current == generation else { return }
             await applyServerCollections()
         } catch {
+            guard current == generation else { return }
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
     }
@@ -183,15 +201,26 @@ final class ExerciseStore {
 
     func remove(_ id: String) { set(all.filter { $0.id != id }) }
 
-    func reset(clearPreferences: Bool = false) {
+    /// The server gave an exercise created offline another id (older servers).
+    func remap(from: String, to: String) {
+        if hiddenIds.remove(from) != nil { hiddenIds.insert(to) }
+        remove(from)
+        if loaded { Task { await load() } }
+    }
+
+    /// Forgets everything of the signed-out account, including requests still running.
+    /// The dataset switches come back from the profile after the next sign-in.
+    func reset() {
+        generation += 1
+        collectionsPersistTail?.cancel()
+        collectionsPersistTail = nil
+        isLoading = false
         all = []
         byId = [:]
         loaded = false
         error = nil
         hiddenIds = []
-        if clearPreferences {
-            hiddenDatasets = []
-        }
+        hiddenDatasets = []
         collectionsAppliedPerson = nil
         lastPersistedHidden = hiddenDatasets
     }

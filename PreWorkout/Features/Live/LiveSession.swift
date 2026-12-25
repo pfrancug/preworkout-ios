@@ -26,10 +26,14 @@ struct LiveSession: Codable, Hashable {
     var setTimer: LiveSetTimer?
     var notes: String
     var rpe: Double?
+    /// Duration set on the finish screen; nil = measured (`trainedMs`).
+    var durationMin: Int?
+    /// Workout clock (`elapsedMs`) at the last logged set or timer start.
+    var lastActivityMs: Double?
 
     private enum CodingKeys: String, CodingKey {
         case version, id, date, title, planId, planDayId, startedAt, pausedAt, pausedMs
-        case exercises, current, rest, setTimer, notes, rpe
+        case exercises, current, rest, setTimer, notes, rpe, durationMin, lastActivityMs
     }
 
     /// Ad hoc session (exercises are added while training).
@@ -57,6 +61,8 @@ struct LiveSession: Codable, Hashable {
         setTimer = try c.decodeIfPresent(LiveSetTimer.self, forKey: .setTimer)
         notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
         rpe = try c.decodeIfPresent(Double.self, forKey: .rpe)
+        durationMin = try c.decodeIfPresent(Int.self, forKey: .durationMin)
+        lastActivityMs = try c.decodeIfPresent(Double.self, forKey: .lastActivityMs)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -67,6 +73,7 @@ struct LiveSession: Codable, Hashable {
         try c.encode(exercises, forKey: .exercises); try c.encode(current, forKey: .current)
         try c.encode(rest, forKey: .rest); try c.encode(setTimer, forKey: .setTimer)
         try c.encode(notes, forKey: .notes); try c.encode(rpe, forKey: .rpe)
+        try c.encode(durationMin, forKey: .durationMin); try c.encode(lastActivityMs, forKey: .lastActivityMs)
     }
 
     static var nowMs: Double { Date().timeIntervalSince1970 * 1000 }
@@ -81,11 +88,14 @@ struct LiveSession: Codable, Hashable {
     func workoutInput(_ now: Double) -> WorkoutInput {
         var closed = self
         closed.closeRest(now)
-        var input = WorkoutInput(date: date, exercises: closed.exercises.filter { !$0.item.sets.isEmpty }.map(\.item))
+        closed.exercises.removeAll { $0.item.sets.isEmpty }
+        // A superset whose other members were never done is a plain exercise.
+        closed.collapseSingletons()
+        var input = WorkoutInput(date: date, exercises: closed.exercises.map(\.item))
         input.id = id
         input.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         input.planDayId = planDayId
-        input.durationMin = min(Int(Limits.sessionMinutes.max), max(1, (elapsedMs(now) / 60000).safeInt))
+        input.durationMin = min(Int(Limits.sessionMinutes.max), max(1, durationMin ?? trainedMinutes(now)))
         input.rpe = rpe
         input.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         return input

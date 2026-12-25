@@ -5,7 +5,7 @@ import UserNotifications
 /// countdown today, and meant to be reused for interval phase changes.
 enum PhaseNotification {
     static let setTimerId = "preworkout.phase-timer"
-    static let restId = "preworkout.rest"
+    static let restId = WatchContract.restNotificationId
 
     /// Schedules a notification at `end`. Cancels a previous request with
     /// the same `id` first. No-ops (and cancels) when `end` is nil or

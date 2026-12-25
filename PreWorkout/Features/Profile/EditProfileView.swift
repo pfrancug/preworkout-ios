@@ -15,6 +15,7 @@ struct EditProfileView: View {
     @State private var saved = 0
     @State private var photo: PhotosPickerItem?
     @State private var updatingPhoto = false
+    @State private var confirmDiscard = false
     @FocusState private var heightFocused: Bool
 
     init(settings: UserSettings, onSaved: @escaping (UserSettings) -> Void) {
@@ -90,7 +91,17 @@ struct EditProfileView: View {
         .navigationTitle("Edit profile")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
+        // Hiding the back button also turns off the swipe-back gesture.
+        .navigationBarBackButtonHidden(hasChanges)
+        .interactiveDismissDisabled(hasChanges)
+        .discardChangesAlert(isPresented: $confirmDiscard) { dismiss() }
         .toolbar {
+            if hasChanges {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { confirmDiscard = true }
+                        .disabled(saving)
+                }
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") { Task { await save() } }
                     .disabled(!hasChanges || saving)
@@ -159,38 +170,39 @@ struct EditProfileView: View {
         )
     }
 
-    private func validated() -> UserSettings? {
+    /// Only fields the user changed are checked: an old stored value must not block a save.
+    private func validationError() -> String? {
+        if form.birthDate != base.birthDate, let birthDate = form.birthDate,
+           BirthDate.validAge(from: birthDate) == nil {
+            return String(localized: "Age must be between 10 and 100 years.")
+        }
         let height = form.height.trimmingCharacters(in: .whitespaces)
-        if let birthDate = form.birthDate, BirthDate.validAge(from: birthDate) == nil {
-            error = String(localized: "Age must be between 10 and 100 years.")
-            return nil
+        if form.height != base.height, !height.isEmpty {
+            guard let value = Int(height) else { return String(localized: "Height must be a number.") }
+            if !Limits.heightCm.contains(Double(value)) { return Limits.heightCm.message }
         }
-        if let value = Int(height), !Limits.heightCm.contains(Double(value)) {
-            error = Limits.heightCm.message
-            return nil
-        }
-        if !height.isEmpty && Int(height) == nil {
-            error = String(localized: "Height must be a number.")
-            return nil
-        }
-        var body = form
-        body.name = form.name.trimmingCharacters(in: .whitespaces).capped(Limits.titleLength)
-        body.lastName = form.lastName.trimmingCharacters(in: .whitespaces).capped(Limits.titleLength)
-        // The server computes the age from the birth date; older builds read `age`.
-        body.age = form.birthDate.flatMap { BirthDate.validAge(from: $0) }.map(String.init)
-            ?? BirthDate.legacyAge(form.age).map(String.init) ?? ""
-        body.height = height
-        return body
+        return nil
+    }
+
+    /// The stored profile as it is now. The calculator, the weight screen or the web
+    /// may have changed it since this screen opened.
+    private func latestSettings(person: String) async -> UserSettings {
+        (try? await APIClient.shared.settings(person: person)) ?? base
     }
 
     private func save() async {
-        guard let body = validated() else { return }
+        if let message = validationError() {
+            error = message
+            return
+        }
         saving = true
         error = nil
         defer { saving = false }
         do {
+            let person = appState.activePersonId
             let wasIncomplete = isIncompleteProfile
-            try await APIClient.shared.saveSettings(body, person: appState.activePersonId)
+            let body = ProfileEdit.merged(base: base, form: form, onto: await latestSettings(person: person))
+            try await APIClient.shared.saveSettings(body, person: person)
             Analytics.send(wasIncomplete ? "Profile.completed" : "Profile.edited")
             base = body
             form = body
@@ -214,30 +226,52 @@ struct EditProfileView: View {
             error = String(localized: "Couldn't load the photo.")
             return
         }
-        // Keep unsaved form edits out of the photo update.
-        var body = base
-        body.avatarUrl = url
-        await persistPhoto(body)
+        await persistPhoto(url)
     }
 
     private func removePhoto() async {
         updatingPhoto = true
         defer { updatingPhoto = false }
-        var body = base
-        body.avatarUrl = ""
-        await persistPhoto(body)
+        await persistPhoto("")
     }
 
-    private func persistPhoto(_ body: UserSettings) async {
+    /// Saves the photo alone; unsaved form edits stay in the form.
+    private func persistPhoto(_ url: String) async {
         do {
-            try await APIClient.shared.saveSettings(body, person: appState.activePersonId)
-            base = body
-            form.avatarUrl = body.avatarUrl
+            let person = appState.activePersonId
+            var body = await latestSettings(person: person)
+            body.avatarUrl = url
+            try await APIClient.shared.saveSettings(body, person: person)
+            base.avatarUrl = url
+            form.avatarUrl = url
             saved += 1
             onSaved(body)
             try? await appState.loadPeople()
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+/// Applies the profile editor's changes to a freshly loaded profile.
+enum ProfileEdit {
+    /// `latest` with only the fields that differ between `base` (what the editor
+    /// opened with) and `form` (what the user has now).
+    static func merged(base: UserSettings, form: UserSettings, onto latest: UserSettings) -> UserSettings {
+        var body = latest
+        if form.name != base.name {
+            body.name = form.name.trimmingCharacters(in: .whitespaces).capped(Limits.titleLength)
+        }
+        if form.lastName != base.lastName {
+            body.lastName = form.lastName.trimmingCharacters(in: .whitespaces).capped(Limits.titleLength)
+        }
+        if form.sex != base.sex { body.sex = form.sex }
+        if form.height != base.height { body.height = form.height.trimmingCharacters(in: .whitespaces) }
+        if form.birthDate != base.birthDate {
+            body.birthDate = form.birthDate
+            // The server computes the age from the birth date; older builds read `age`.
+            body.age = form.birthDate.flatMap { BirthDate.validAge(from: $0) }.map { String($0) } ?? ""
+        }
+        return body
     }
 }

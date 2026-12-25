@@ -145,9 +145,11 @@ struct ExercisesView: View {
         searching = true
         defer { searching = false }
         do {
-            let refs = try await APIClient.shared.searchExercises(q, limit: 200)
+            // Filters apply after the server's limit, so ask for more than is usually shown.
+            let refs = try await APIClient.shared.searchExercises(q, limit: 500)
             guard !Task.isCancelled else { return }
-            results = refs.compactMap { store.byId[$0.id] }
+            var seen = Set<String>()
+            results = refs.compactMap { store.byId[$0.id] }.filter { seen.insert($0.id).inserted }
         } catch {
             if !Task.isCancelled { results = nil }
         }

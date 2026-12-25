@@ -48,11 +48,12 @@ enum BirthDate {
         return age
     }
 
-    /// Dates the picker offers: from 100 years ago to 10 years ago.
+    /// Dates the picker offers: from 100 years ago to 10 years ago. The earliest one
+    /// stays valid for a year; a date about to turn 101 would be refused by the server soon.
     static func pickerRange(now: Date = .now) -> ClosedRange<Date> {
-        let lower = calendar.date(byAdding: .year, value: -(maxAge + 1), to: now) ?? now
+        let lower = calendar.date(byAdding: .year, value: -maxAge, to: now) ?? now
         let upper = calendar.date(byAdding: .year, value: -minAge, to: now) ?? now
-        return (calendar.date(byAdding: .day, value: 1, to: lower) ?? lower)...upper
+        return lower...upper
     }
 
     /// Where the picker starts when no date is set yet.

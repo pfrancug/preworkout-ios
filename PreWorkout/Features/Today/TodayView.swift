@@ -14,12 +14,16 @@ struct TodayView: View {
     let onOpenCalendar: () -> Void
 
     @State private var diary: [DiaryRow] = []
+    /// Derived from `diary` in `show(_:)`, not on every redraw.
+    @State private var weightPoints: [TodayLogic.WeightPoint] = []
     @State private var goal: NutritionGoal?
     @State private var workouts: [WorkoutSummary] = []
     @State private var healthWorkouts: [HealthWorkout] = []
     @State private var steps: [HealthStepsHour] = []
     @State private var healthSync = HealthSync.shared
-    @State private var loading = false
+    @State private var gate = ReloadGate()
+    /// State so the screen redraws when the day changes.
+    @State private var today = DayString.today
     @State private var hasLoaded = false
     @State private var loadError: String?
     @State private var showStartOptions = false
@@ -31,7 +35,7 @@ struct TodayView: View {
                 LiveAmbient(mood: .active)
                 ScrollView {
                     VStack(spacing: 14) {
-                        Text(verbatim: DayString.dayLong(DayString.today))
+                        Text(verbatim: DayString.dayLong(today))
                             .font(.system(.subheadline))
                             .foregroundStyle(LV.muted)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -74,7 +78,8 @@ struct TodayView: View {
                     await load()
                 },
                 onOutboxFlushed: load,
-                onHealthSync: load
+                onHealthSync: load,
+                reloadOnDayChange: true
             )
             .sheet(isPresented: $showStartOptions) {
                 StartOptionsSheet(onStarted: onStart)
@@ -103,7 +108,7 @@ struct TodayView: View {
     }
 
     private var todayNutrition: NutritionValues? {
-        TodayLogic.todayNutrition(diary: diary, today: DayString.today)
+        TodayLogic.todayNutrition(diary: diary, today: today)
     }
 
     private var nutritionCard: some View {
@@ -115,10 +120,10 @@ struct TodayView: View {
     }
 
     private var stepsByHour: [Int: Int] {
-        TodayLogic.stepsByHour(steps, today: DayString.today)
+        TodayLogic.stepsByHour(steps, today: today)
     }
 
-    private var stepsToday: Int { TodayLogic.stepsToday(steps, today: DayString.today) }
+    private var stepsToday: Int { TodayLogic.stepsToday(steps, today: today) }
 
     private var stepsAverage: Int {
         TodayLogic.stepsAverage(steps)
@@ -131,12 +136,8 @@ struct TodayView: View {
         )
     }
 
-    private var weightPoints: [TodayLogic.WeightPoint] {
-        TodayLogic.weightPoints(diary: diary)
-    }
-
     private var weightCard: some View {
-        TodayWeightCard(weightPoints: weightPoints, bigStatSize: bigStatSize)
+        TodayWeightCard(weightPoints: weightPoints, today: today, bigStatSize: bigStatSize)
     }
 
     private var lastWorkout: WorkoutSummary? {
@@ -152,7 +153,9 @@ struct TodayView: View {
     }
 
     private var heatmapCard: some View {
-        TodayHeatmapCard(workouts: workouts, healthWorkouts: healthWorkouts, onOpenCalendar: onOpenCalendar)
+        TodayHeatmapCard(
+            workouts: workouts, healthWorkouts: healthWorkouts, today: today, onOpenCalendar: onOpenCalendar
+        )
     }
 
     // MARK: Start button
@@ -174,7 +177,7 @@ struct TodayView: View {
                 .font(.system(.body, weight: .heavy))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
-                .frame(height: 58)
+                .frame(minHeight: 58)
                 .background(
                     LiveMood.active.cta,
                     in: Capsule()
@@ -190,7 +193,7 @@ struct TodayView: View {
                     Text("Repeat a workout")
                         .font(.system(.subheadline, weight: .semibold))
                         .foregroundStyle(LV.muted)
-                        .frame(height: 44)
+                        .frame(minHeight: 44)
                 }
                 .buttonStyle(LVPress(scale: 0.97))
             }
@@ -206,12 +209,20 @@ struct TodayView: View {
 
     // MARK: Data
     private func load() async {
-        guard !loading else { return }
-        loading = true
-        defer { loading = false }
+        await gate.run { await performLoad() }
+    }
+
+    /// The only place that sets `diary`, so the weight points always match it.
+    private func show(_ rows: [DiaryRow]) {
+        diary = rows
+        weightPoints = TodayLogic.weightPoints(diary: rows)
+    }
+
+    private func performLoad() async {
+        today = DayString.today
         let person = appState.activePersonId
         let health = HealthSync.isAvailable && HealthSync.syncPersonId() == person
-        if diary.isEmpty, let cached: [DiaryRow] = DiskCache.read("diary", person: person) { diary = cached }
+        if diary.isEmpty, let cached: [DiaryRow] = DiskCache.read("diary", person: person) { show(cached) }
         if goal == nil, let cached: NutritionGoal = DiskCache.read("goals", person: person) { goal = cached }
         if workouts.isEmpty, let cached: [WorkoutSummary] = DiskCache.read("workouts", person: person) { workouts = cached }
         if health {
@@ -231,7 +242,7 @@ struct TodayView: View {
         // successful response replaces them.
         var failure: String?
         do {
-            diary = try await diaryResult
+            show(try await diaryResult)
         } catch {
             if failure == nil { failure = error.localizedDescription }
         }

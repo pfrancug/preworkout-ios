@@ -52,6 +52,10 @@ struct DraftExercise: Identifiable, Hashable {
 }
 
 struct WorkoutDraft: Hashable {
+    /// Server limits of `workoutInputSchema`.
+    static let maxExercises = 60
+    static let maxSets = 50
+
     var date = Date()
     var title = ""
     var categoryId: String?
@@ -91,11 +95,20 @@ struct WorkoutDraft: Hashable {
 
     /// Localized validation error, nil when the API will accept it.
     var validationError: String? {
+        // A workout is a log of something done, so it cannot be dated after today.
+        if DayString.string(from: date) > DayString.string(from: Date()) {
+            return String(localized: "A workout cannot be dated in the future.")
+        }
         if let rpe, !Limits.rpe.contains(rpe) { return Limits.rpe.message }
         if let durationMin, !Limits.sessionMinutes.contains(Double(durationMin)) { return Limits.sessionMinutes.message }
+        if exercises.count > Self.maxExercises {
+            return String(localized: "A workout can have at most 60 exercises.")
+        }
         for exercise in exercises {
-            if exercise.sets.count > 50 { return String(localized: "An exercise can have at most 50 sets.") }
-            for set in exercise.sets.map(\.value) {
+            // Only the sets that will be saved (a session keeps the first one).
+            let saved = exercise.output.sets
+            if saved.count > Self.maxSets { return String(localized: "An exercise can have at most 50 sets.") }
+            for set in saved {
                 if let rpe = set.rpe, !Limits.rpe.contains(rpe) { return Limits.rpe.message }
                 if let rir = set.rir, !Limits.rir.contains(Double(rir)) { return Limits.rir.message }
                 if let reps = set.reps, !Limits.reps.contains(Double(reps)) { return Limits.reps.message }

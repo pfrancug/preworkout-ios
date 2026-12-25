@@ -63,9 +63,8 @@ struct ProfileView: View {
         }
         .appNavigationChrome()
         .keepsTabBarVisible("profile")
-        .task {
-            if state.isIdle { await load() }
-        }
+        // Reloads on each visit to the tab: weight and calculator screens change the profile too.
+        .task { await load() }
     }
 
     private func profileCard(_ settings: UserSettings) -> some View {

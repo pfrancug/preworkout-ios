@@ -5,17 +5,20 @@ import SwiftUI
 struct TodayHeatmapCard: View {
     let workouts: [WorkoutSummary]
     let healthWorkouts: [HealthWorkout]
+    let today: String
     let onOpenCalendar: () -> Void
+
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
     var body: some View {
         let calendar = TodayLogic.mondayCalendar
         let window = TodayLogic.heatmapWindow(
-            weeks: TodayLogic.heatmapWeeks, now: Date(), calendar: calendar
+            weeks: TodayLogic.heatmapWeeks, now: DayString.date(from: today) ?? Date(), calendar: calendar
         )
         let start = window.start
         let mine = TodayLogic.workoutDays(in: workouts)
         let health = TodayLogic.healthDays(in: healthWorkouts)
-        let todayKey = DayString.today
+        let todayKey = today
         let thisWeekKey = DayString.string(from: window.thisWeek)
         let inWeek = TodayLogic.workoutDaysThisWeek(
             mine: mine, health: health, thisWeekKey: thisWeekKey, todayKey: todayKey
@@ -52,6 +55,11 @@ struct TodayHeatmapCard: View {
             }
         }
         .buttonStyle(LVPress(scale: 0.98))
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(Text("Last 12 weeks"))
+        .accessibilityValue(Text("Workout days this week: \(inWeek)"))
+        .accessibilityAction { onOpenCalendar() }
     }
 
     private func legend(_ title: LocalizedStringKey, _ color: Color) -> some View {
@@ -85,6 +93,12 @@ struct TodayHeatmapCard: View {
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .stroke(key == todayKey ? Color.white : Color.clear, lineWidth: 1.5)
             )
+            .overlay {
+                // Health-only days also get a dot when colour alone is not enough.
+                if differentiateWithoutColor, !future, count == 0, (health[key] ?? 0) > 0 {
+                    Circle().fill(Color.white).frame(width: 5, height: 5)
+                }
+            }
             .frame(maxWidth: .infinity)
             .aspectRatio(1, contentMode: .fit)
     }

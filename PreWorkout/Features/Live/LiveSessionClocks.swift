@@ -5,6 +5,24 @@ extension LiveSession {
 
     var isPaused: Bool { pausedAt != nil }
     func elapsedMs(_ now: Double) -> Double { max(0, (pausedAt ?? now) - startedAt - pausedMs) }
+
+    /// Idle time after the last activity that means the session was forgotten.
+    static let idleLimitMs: Double = 30 * 60 * 1000
+
+    /// Workout time without a long idle tail: a session left running overnight
+    /// ends at its last set, not at the moment it was found.
+    func trainedMs(_ now: Double) -> Double {
+        let total = elapsedMs(now)
+        guard let last = lastActivityMs, setTimer == nil, total - last > Self.idleLimitMs else { return total }
+        return max(0, last)
+    }
+
+    func trainedMinutes(_ now: Double) -> Int {
+        min(Limits.sessionMinutes.max.safeInt, max(1, (trainedMs(now) / 60000).safeInt))
+    }
+
+    mutating func markActivity(_ now: Double) { lastActivityMs = elapsedMs(now) }
+
     var currentExercise: LiveExercise? { exercises.indices.contains(current) ? exercises[current] : nil }
 
     /// True when `setTimer` belongs to this workout exercise.

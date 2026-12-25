@@ -30,3 +30,6 @@ docs/*
 docs/release-notes/*
 !docs/release-notes/what-to-test-*.txt
 .agents/
+
+# TestFlight feedback (tester screenshots and addresses); never commit.
+/feedback/

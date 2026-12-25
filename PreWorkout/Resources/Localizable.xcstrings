@@ -116,22 +116,6 @@
     "%@–%@": {
       "shouldTranslate": false
     },
-    "%@–%@ reps": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@–%@ reps"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@–%@ powt."
-          }
-        }
-      }
-    },
     "%@–%@ s": {
       "localizations": {
         "en": {
@@ -248,6 +232,22 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld kcal is below the recommended minimum of %lld kcal a day. Go that low only under medical supervision.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld kcal is below the recommended minimum of %lld kcal a day. Go that low only under medical supervision."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld kcal to mniej niż zalecane minimum %lld kcal dziennie. Schodź tak nisko tylko pod opieką lekarza."
           }
         }
       }
@@ -476,6 +476,22 @@
         }
       }
     },
+    "%lld–%lld reps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld–%lld reps"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld–%lld powt."
+          }
+        }
+      }
+    },
     "1 attempt": {
       "localizations": {
         "en": {
@@ -572,6 +588,38 @@
         }
       }
     },
+    "A muscle or equipment name can be at most 60 characters.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A muscle or equipment name can be at most 60 characters."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa mięśnia lub sprzętu może mieć najwyżej 60 znaków."
+          }
+        }
+      }
+    },
+    "A session is saved with the first set only.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A session is saved with the first set only."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sesja zapisze się tylko z pierwszą serią."
+          }
+        }
+      }
+    },
     "A timer, rest and set logging without leaving the exercise": {
       "localizations": {
         "en": {
@@ -584,6 +632,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Timer, przerwa i zapis serii bez odrywania się od ćwiczenia"
+          }
+        }
+      }
+    },
+    "A variant can be at most 200 characters.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A variant can be at most 200 characters."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wariant może mieć najwyżej 200 znaków."
+          }
+        }
+      }
+    },
+    "A workout can have at most 60 exercises.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A workout can have at most 60 exercises."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trening może mieć najwyżej 60 ćwiczeń."
+          }
+        }
+      }
+    },
+    "A workout cannot be dated in the future.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A workout cannot be dated in the future."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trening nie może mieć daty z przyszłości."
+          }
+        }
+      }
+    },
+    "Access to Apple Health is off. Allow it in the Health app: profile picture › Apps › PreWorkout.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access to Apple Health is off. Allow it in the Health app: profile picture › Apps › PreWorkout."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp do Apple Health jest wyłączony. Włącz go w aplikacji Zdrowie: zdjęcie profilowe › Aplikacje › PreWorkout."
           }
         }
       }
@@ -1692,6 +1804,22 @@
         }
       }
     },
+    "Below the recommended minimum": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Below the recommended minimum"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poniżej zalecanego minimum"
+          }
+        }
+      }
+    },
     "Best of this workout": {
       "localizations": {
         "en": {
@@ -1720,6 +1848,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ciało"
+          }
+        }
+      }
+    },
+    "Body weight or nutrition": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Body weight or nutrition"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waga lub odżywianie"
           }
         }
       }
@@ -2012,6 +2156,22 @@
         }
       }
     },
+    "Changes not saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes not saved"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niezapisane zmiany"
+          }
+        }
+      }
+    },
     "Choose": {
       "localizations": {
         "en": {
@@ -2184,6 +2344,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Combo"
+          }
+        }
+      }
+    },
+    "Combo: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combo: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combo: %@"
           }
         }
       }
@@ -2364,6 +2540,22 @@
         }
       }
     },
+    "Couldn't save the sign-in on this phone. Try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save the sign-in on this phone. Try again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się zapisać logowania na tym telefonie. Spróbuj ponownie."
+          }
+        }
+      }
+    },
     "Countdown": {
       "localizations": {
         "en": {
@@ -2392,6 +2584,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Czas odliczania"
+          }
+        }
+      }
+    },
+    "Crash reports and anonymous usage statistics help fix problems in the app.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crash reports and anonymous usage statistics help fix problems in the app."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raporty o awariach i anonimowe statystyki użycia pomagają naprawiać błędy w aplikacji."
           }
         }
       }
@@ -2552,22 +2760,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Taniec"
-          }
-        }
-      }
-    },
-    "Data error: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Data error: %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Błąd danych: %@"
           }
         }
       }
@@ -3100,6 +3292,22 @@
         }
       }
     },
+    "Discard change": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard change"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odrzuć zmianę"
+          }
+        }
+      }
+    },
     "Discard changes": {
       "localizations": {
         "en": {
@@ -3128,6 +3336,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Odrzucić zmiany?"
+          }
+        }
+      }
+    },
+    "Discard this change?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard this change?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odrzucić tę zmianę?"
           }
         }
       }
@@ -4160,6 +4384,22 @@
         }
       }
     },
+    "Finish workout?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish workout?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zakończyć trening?"
+          }
+        }
+      }
+    },
     "Fix": {
       "localizations": {
         "en": {
@@ -4816,6 +5056,22 @@
         }
       }
     },
+    "It can't be restored.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It can't be restored."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie da się jej przywrócić."
+          }
+        }
+      }
+    },
     "Jump rope": {
       "localizations": {
         "en": {
@@ -5312,18 +5568,18 @@
         }
       }
     },
-    "Load (+kg)": {
+    "Load (kg)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Load (+kg)"
+            "value": "Load (kg)"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Obciążenie (+kg)"
+            "value": "Obciążenie (kg)"
           }
         }
       }
@@ -5792,6 +6048,22 @@
         }
       }
     },
+    "Next": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Następne"
+          }
+        }
+      }
+    },
     "Next day": {
       "localizations": {
         "en": {
@@ -5916,22 +6188,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bez asysty"
-          }
-        }
-      }
-    },
-    "No available step data from Apple Health.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No available step data from Apple Health."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Brak dostępnych danych kroków z Apple Health."
           }
         }
       }
@@ -6160,6 +6416,22 @@
         }
       }
     },
+    "Not saved: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not saved: %lld"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niezapisane: %lld"
+          }
+        }
+      }
+    },
     "Not set": {
       "localizations": {
         "en": {
@@ -6256,6 +6528,22 @@
         }
       }
     },
+    "Nothing left to review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing left to review"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie ma już nic do sprawdzenia"
+          }
+        }
+      }
+    },
     "Nothing logged in the diary today.": {
       "localizations": {
         "en": {
@@ -6284,6 +6572,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Brak aktywności tego dnia"
+          }
+        }
+      }
+    },
+    "Nothing was logged for a long time, so the duration ends at your last set.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was logged for a long time, so the duration ends at your last set."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przez długi czas nic nie zapisano, więc czas trwania kończy się na ostatniej serii."
           }
         }
       }
@@ -6623,6 +6927,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Osoba"
+          }
+        }
+      }
+    },
+    "Personal training": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personal training"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trening personalny"
           }
         }
       }
@@ -7324,6 +7644,22 @@
         }
       }
     },
+    "Retry all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry all"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponów wszystkie"
+          }
+        }
+      }
+    },
     "Return to the running timer": {
       "localizations": {
         "en": {
@@ -7336,6 +7672,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wróć do działającego timera"
+          }
+        }
+      }
+    },
+    "Review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdź"
           }
         }
       }
@@ -7384,6 +7736,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wioślarstwo"
+          }
+        }
+      }
+    },
+    "Run": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bieg"
           }
         }
       }
@@ -7708,6 +8076,38 @@
         }
       }
     },
+    "Set a very low calorie goal?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a very low calorie goal?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ustawić bardzo niski cel kaloryczny?"
+          }
+        }
+      }
+    },
+    "Set anyway": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set anyway"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ustaw mimo to"
+          }
+        }
+      }
+    },
     "Set note": {
       "localizations": {
         "en": {
@@ -7736,6 +8136,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Serie"
+          }
+        }
+      }
+    },
+    "Sets done: %lld of %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sets done: %lld of %lld"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrobione serie: %lld z %lld"
           }
         }
       }
@@ -7788,6 +8204,22 @@
         }
       }
     },
+    "Share diagnostics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share diagnostics"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępniaj diagnostykę"
+          }
+        }
+      }
+    },
     "Show archived": {
       "localizations": {
         "en": {
@@ -7816,6 +8248,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pokaż więcej"
+          }
+        }
+      }
+    },
+    "Shows the changes you can retry or discard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the changes you can retry or discard"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokazuje zmiany, które możesz ponowić lub odrzucić"
           }
         }
       }
@@ -7992,6 +8440,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Piłka nożna"
+          }
+        }
+      }
+    },
+    "Some changes waiting to sync could not be read. A copy was kept on this phone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some changes waiting to sync could not be read. A copy was kept on this phone."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się odczytać części zmian oczekujących na synchronizację. Kopia została na tym telefonie."
           }
         }
       }
@@ -8200,6 +8664,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kroki"
+          }
+        }
+      }
+    },
+    "Steps come from Apple Health on this phone and belong to the account owner.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steps come from Apple Health on this phone and belong to the account owner."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kroki pochodzą z Apple Health na tym telefonie i należą do właściciela konta."
           }
         }
       }
@@ -8636,6 +9116,22 @@
         }
       }
     },
+    "The app couldn't read the server's answer. Try again, or update the app if this keeps happening.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app couldn't read the server's answer. Try again, or update the app if this keeps happening."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplikacja nie mogła odczytać odpowiedzi serwera. Spróbuj ponownie, a jeśli to się powtarza, zaktualizuj aplikację."
+          }
+        }
+      }
+    },
     "The change contained an invalid number and was not saved.": {
       "localizations": {
         "en": {
@@ -8664,6 +9160,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opis może mieć najwyżej 2000 znaków."
+          }
+        }
+      }
+    },
+    "The end time is earlier than the start time.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The end time is earlier than the start time."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Godzina zakończenia jest wcześniejsza niż godzina rozpoczęcia."
+          }
+        }
+      }
+    },
+    "The family can be at most 120 characters.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The family can be at most 120 characters."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rodzina może mieć najwyżej 120 znaków."
           }
         }
       }
@@ -8732,6 +9260,38 @@
         }
       }
     },
+    "The server could not save this change.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server could not save this change."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer nie mógł zapisać tej zmiany."
+          }
+        }
+      }
+    },
+    "The server didn't accept these values. Check them and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server didn't accept these values. Check them and try again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer nie przyjął tych wartości. Sprawdź je i spróbuj ponownie."
+          }
+        }
+      }
+    },
     "The server is temporarily unavailable. Try again shortly.": {
       "localizations": {
         "en": {
@@ -8744,6 +9304,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Serwer jest chwilowo niedostępny. Spróbuj ponownie za chwilę."
+          }
+        }
+      }
+    },
+    "The server refused the request (%lld).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the request (%lld)."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer odrzucił żądanie (%lld)."
+          }
+        }
+      }
+    },
+    "The set in progress will be saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The set in progress will be saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trwająca seria zostanie zapisana."
           }
         }
       }
@@ -8776,6 +9368,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wartość musi być w zakresie %@."
+          }
+        }
+      }
+    },
+    "These changes are only on this phone. Retry them, or discard the ones you don't need.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These changes are only on this phone. Retry them, or discard the ones you don't need."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te zmiany są tylko na tym telefonie. Ponów je albo odrzuć te, których nie potrzebujesz."
           }
         }
       }
@@ -8824,6 +9432,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ten dzień ma wagę z aplikacji i z Health."
+          }
+        }
+      }
+    },
+    "This exercise is used in a workout that is waiting to sync.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This exercise is used in a workout that is waiting to sync."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To ćwiczenie jest użyte w treningu, który czeka na synchronizację."
+          }
+        }
+      }
+    },
+    "This is too large to save.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is too large to save."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To jest zbyt duże, żeby to zapisać."
+          }
+        }
+      }
+    },
+    "This item is no longer on the server.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This item is no longer on the server."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tego elementu nie ma już na serwerze."
           }
         }
       }
@@ -9372,18 +10028,18 @@
         }
       }
     },
-    "Weight, calories, macros, steps and workouts sync with Apple Health both ways, automatically. Data from Apple Health is never shared with anyone and is not used for advertising.": {
+    "Weight, calories, macros, steps and workouts sync with Apple Health both ways, automatically. Synced data is stored in your PreWorkout account; apps you connect to the account, such as AI assistants, can read it. It is not used for advertising.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weight, calories, macros, steps and workouts sync with Apple Health both ways, automatically. Data from Apple Health is never shared with anyone and is not used for advertising."
+            "value": "Weight, calories, macros, steps and workouts sync with Apple Health both ways, automatically. Synced data is stored in your PreWorkout account; apps you connect to the account, such as AI assistants, can read it. It is not used for advertising."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Waga, kalorie, makro, kroki i treningi synchronizują się z Apple Health w obie strony, automatycznie. Dane z Apple Health nie są nikomu udostępniane i nie służą do reklam."
+            "value": "Waga, kalorie, makro, kroki i treningi synchronizują się z Apple Health w obie strony, automatycznie. Zsynchronizowane dane są zapisywane na Twoim koncie PreWorkout; aplikacje, które połączysz z kontem, na przykład asystenci AI, mogą je odczytywać. Dane nie służą do reklam."
           }
         }
       }
@@ -9500,6 +10156,22 @@
         }
       }
     },
+    "Workout days this week: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workout days this week: %lld"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dni treningowe w tym tygodniu: %lld"
+          }
+        }
+      }
+    },
     "Workout menu": {
       "localizations": {
         "en": {
@@ -9596,6 +10268,22 @@
         }
       }
     },
+    "You don't have access to this.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You don't have access to this."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie masz do tego dostępu."
+          }
+        }
+      }
+    },
     "Your daily goal will be removed. The change is kept in the goal history.": {
       "localizations": {
         "en": {
@@ -9656,6 +10344,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Twoje plany"
+          }
+        }
+      }
+    },
+    "Your saved sign-in can't be read right now. Unlock the phone and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your saved sign-in can't be read right now. Unlock the phone and try again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można teraz odczytać zapisanego logowania. Odblokuj telefon i spróbuj ponownie."
           }
         }
       }

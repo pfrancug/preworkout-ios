@@ -8,11 +8,12 @@ enum TodayLogic {
     static let heatmapWeeks = 12
     static let stepsDays = 35
 
-    static let mondayCalendar: Calendar = {
+    /// Computed so it follows the phone's current time zone.
+    static var mondayCalendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.firstWeekday = 2
         return calendar
-    }()
+    }
 
     struct WeightPoint: Identifiable {
         let day: String
@@ -41,6 +42,16 @@ enum TodayLogic {
         return NutritionValues.diary(rows)
     }
 
+    /// Today's intake, or that of the latest logged day, summed like `todayNutrition`.
+    static func intake(diary: [DiaryRow], today: String) -> (day: String, values: NutritionValues)? {
+        if let values = todayNutrition(diary: diary, today: today) { return (today, values) }
+        let days = Set(diary.filter(\.hasNutrition).map { String($0.date.prefix(10)) })
+        for day in days.sorted(by: >) {
+            if let values = todayNutrition(diary: diary, today: day) { return (day, values) }
+        }
+        return nil
+    }
+
     static func fraction(_ value: Double, _ target: Double?) -> Double {
         guard let target, target > 0 else { return 0 }
         return min(max(value / target, 0), 1)
@@ -67,13 +78,35 @@ enum TodayLogic {
     }
 
     static func weightPoints(diary: [DiaryRow]) -> [WeightPoint] {
-        diary.compactMap { row -> WeightPoint? in
+        let calendar = Calendar(identifier: .gregorian)
+        return diary.compactMap { row -> WeightPoint? in
             guard let kg = row.displayWeight, kg > 0, row.hasAnyWeight else { return nil }
             let day = String(row.date.prefix(10))
-            guard let date = DayString.date(from: day) else { return nil }
+            guard let date = dayStart(day, calendar: calendar) else { return nil }
             return WeightPoint(day: day, date: date, kg: kg)
         }
         .sorted { $0.day < $1.day }
+    }
+
+    /// Start of a "YYYY-MM-DD" day without a `DateFormatter`, which is too slow
+    /// for a whole diary. Nil for anything that is not a real date.
+    static func dayStart(_ day: String, calendar: Calendar) -> Date? {
+        let bytes = Array(day.utf8)
+        guard bytes.count == 10, bytes[4] == 45, bytes[7] == 45 else { return nil }
+        func number(_ range: Range<Int>) -> Int? {
+            var value = 0
+            for byte in bytes[range] {
+                guard (48...57).contains(byte) else { return nil }
+                value = value * 10 + Int(byte - 48)
+            }
+            return value
+        }
+        guard let year = number(0..<4), let month = number(5..<7), let dayOfMonth = number(8..<10),
+              year > 0, (1...12).contains(month) else { return nil }
+        let isLeap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+        let lengths = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        guard (1...lengths[month - 1]).contains(dayOfMonth) else { return nil }
+        return calendar.date(from: DateComponents(year: year, month: month, day: dayOfMonth))
     }
 
     static func weightWindowStart(now: Date = Date(), calendar: Calendar = .current) -> String {

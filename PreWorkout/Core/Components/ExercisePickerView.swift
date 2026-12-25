@@ -162,7 +162,8 @@ struct ExercisePickerView<Placement: View>: View {
         searching = true
         defer { searching = false }
         do {
-            let refs = try await APIClient.shared.searchExercises(q)
+            // Dataset / hidden filters apply after the server's limit.
+            let refs = try await APIClient.shared.searchExercises(q, limit: 500)
             guard !Task.isCancelled else { return }
             var seen = Set<String>()
             results = refs.compactMap { store.byId[$0.id] }.filter { seen.insert($0.id).inserted }
@@ -181,10 +182,9 @@ struct ExercisePickerView<Placement: View>: View {
     /// Fires once per settled truly-empty query (zero raw hits, see
     /// `ExercisePickerEmptyState.shouldReportNoResults`). Hits that exist but
     /// are filtered off (datasets off / hidden exercises) are not missing
-    /// exercises and never fire. `query` is the normalized search text (not
-    /// personal data) so missing exercises can be found.
+    /// exercises and never fire. Only the query length is sent, never the text.
     private func reportEmptySearchIfNeeded(query: String) {
-        let normalized = Analytics.normalizedSearchQuery(query)
+        let normalized = query.lowercased()
         guard ExercisePickerEmptyState.shouldReportNoResults(
             searching: searching,
             rawHitCount: rawHitCount,
@@ -192,7 +192,6 @@ struct ExercisePickerView<Placement: View>: View {
         ), reportedEmptyQuery != normalized else { return }
         reportedEmptyQuery = normalized
         Analytics.send("ExerciseSearch.noResults", [
-            "query": normalized,
             "queryLength": Analytics.queryLengthBucket(query.count),
         ])
     }

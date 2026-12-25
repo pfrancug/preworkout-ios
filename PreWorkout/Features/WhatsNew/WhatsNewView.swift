@@ -41,6 +41,7 @@ struct ChangeRow: View {
         } icon: {
             Image(systemName: item.icon)
                 .foregroundStyle(item.highlight ? Color.accentColor : Color.secondary)
+                .accessibilityHidden(true)
         }
     }
 }
@@ -64,6 +65,7 @@ struct WhatsNewSheet: View {
                                 .font(.body.weight(.semibold))
                                 .foregroundStyle(Color.accentColor)
                                 .frame(width: 28)
+                                .accessibilityHidden(true)
                             Text(verbatim: item.text)
                                 .font(.subheadline)
                                 .fixedSize(horizontal: false, vertical: true)

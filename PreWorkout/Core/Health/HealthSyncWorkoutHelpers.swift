@@ -3,9 +3,16 @@ import HealthKit
 
 extension HealthSync {
     /// Live workouts are saved when they end, so `createdAt` is the end time; workouts
-    /// logged on another day start at noon of their date.
-    static func interval(_ item: HealthExportWorkout, minutes: Int) -> (start: Date, end: Date)? {
+    /// logged on another day start at noon of their date. `savedAt` is the time an offline
+    /// workout was really saved, before the server got it.
+    static func interval(
+        _ item: HealthExportWorkout, minutes: Int, savedAt: Date? = nil
+    ) -> (start: Date, end: Date)? {
         let duration = TimeInterval(minutes * 60)
+        if let savedAt, DayString.string(from: savedAt) == item.date,
+           savedAt < ISOTime.date(item.createdAt) ?? .distantFuture {
+            return (savedAt.addingTimeInterval(-duration), savedAt)
+        }
         if let created = ISOTime.date(item.createdAt), DayString.string(from: created) == item.date {
             return (created.addingTimeInterval(-duration), created)
         }
@@ -19,6 +26,14 @@ extension HealthSync {
         if let id = object.metadata?[HKMetadataKeySyncIdentifier] as? String, id.hasPrefix(ownPrefix) { return true }
         if let bundle = Bundle.main.bundleIdentifier, object.sourceRevision.source.bundleIdentifier == bundle { return true }
         return false
+    }
+
+    /// At most `count` UTF-16 units, the way the server counts text length.
+    static func capped(_ text: String, _ count: Int) -> String {
+        guard text.utf16.count > count else { return text }
+        var result = String(text.prefix(count))
+        while result.utf16.count > count { result.removeLast() }
+        return result
     }
 
     static func payload(_ workout: HKWorkout) -> HealthWorkoutPayload {
@@ -38,10 +53,10 @@ extension HealthSync {
         let metadata = workout.metadata ?? [:]
         var extra: [String: String] = [:]
         for (key, value) in metadata.sorted(by: { $0.key < $1.key }) where extra.count < 20 {
-            let name = String(key.prefix(80))
+            let name = capped(key, 80)
             switch value {
-            case let text as String: extra[name] = String(text.prefix(200))
-            case let quantity as HKQuantity: extra[name] = String(quantity.description.prefix(200))
+            case let text as String: extra[name] = capped(text, 200)
+            case let quantity as HKQuantity: extra[name] = capped(quantity.description, 200)
             case let number as NSNumber: extra[name] = number.stringValue
             default: break
             }
@@ -51,8 +66,9 @@ extension HealthSync {
             .compactMap { $0 }
             .filter { !$0.isEmpty }
             .first ?? ""
-        func clean(_ value: Double?) -> Double? {
-            guard let value, value.isFinite, value >= 0 else { return nil }
+        // A value above the server's limit is left out instead of failing the whole batch.
+        func clean(_ value: Double?, _ limit: Double) -> Double? {
+            guard let value, value.isFinite, value >= 0, value <= limit else { return nil }
             return value
         }
         return HealthWorkoutPayload(
@@ -62,19 +78,19 @@ extension HealthSync {
             end: ISOTime.string(workout.endDate),
             activityType: Int(workout.workoutActivityType.rawValue),
             activityName: HealthActivity.slug(workout.workoutActivityType),
-            durationSec: max(0, workout.duration),
-            kcal: clean(sum(.activeEnergyBurned, .kilocalorie())),
-            distanceM: clean(distance),
-            avgHr: clean(heart?.averageQuantity()?.doubleValue(for: bpm)),
-            maxHr: clean(heart?.maximumQuantity()?.doubleValue(for: bpm)),
-            minHr: clean(heart?.minimumQuantity()?.doubleValue(for: bpm)),
-            elevationM: clean((metadata[HKMetadataKeyElevationAscended] as? HKQuantity)?.doubleValue(for: .meter())),
-            stepCount: clean(sum(.stepCount, .count())),
-            swimStrokes: clean(sum(.swimmingStrokeCount, .count())),
+            durationSec: min(14 * 86_400, max(0, workout.duration)),
+            kcal: clean(sum(.activeEnergyBurned, .kilocalorie()), 100_000),
+            distanceM: clean(distance, 5_000_000),
+            avgHr: clean(heart?.averageQuantity()?.doubleValue(for: bpm), 300),
+            maxHr: clean(heart?.maximumQuantity()?.doubleValue(for: bpm), 300),
+            minHr: clean(heart?.minimumQuantity()?.doubleValue(for: bpm), 300),
+            elevationM: clean((metadata[HKMetadataKeyElevationAscended] as? HKQuantity)?.doubleValue(for: .meter()), 100_000),
+            stepCount: clean(sum(.stepCount, .count()), 1_000_000),
+            swimStrokes: clean(sum(.swimmingStrokeCount, .count()), 1_000_000),
             indoor: (metadata[HKMetadataKeyIndoorWorkout] as? NSNumber)?.boolValue,
-            sourceName: String(source.name.prefix(120)),
-            sourceBundle: String(source.bundleIdentifier.prefix(200)),
-            device: String(device.prefix(120)),
+            sourceName: capped(source.name, 120),
+            sourceBundle: capped(source.bundleIdentifier, 200),
+            device: capped(device, 120),
             metadata: extra
         )
     }

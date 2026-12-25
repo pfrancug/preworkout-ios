@@ -18,6 +18,27 @@ enum LoadState<Value> {
     }
 }
 
+/// One reload at a time: a request that arrives meanwhile causes one more pass
+/// instead of being dropped. The work does not inherit the caller's cancellation.
+@MainActor
+final class ReloadGate {
+    private var running = false
+    private var requested = false
+
+    nonisolated init() {}
+
+    func run(_ work: @escaping @MainActor () async -> Void) async {
+        requested = true
+        guard !running else { return }
+        running = true
+        defer { running = false }
+        while requested {
+            requested = false
+            await Task { @MainActor in await work() }.value
+        }
+    }
+}
+
 struct LoadStateView<Value, Content: View>: View {
     let state: LoadState<Value>
     let retry: () async -> Void

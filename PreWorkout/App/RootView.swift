@@ -14,14 +14,20 @@ struct RootView: View {
                 }
             }
             .onChange(of: appState.accountDeletedCount) { _, _ in
-                exercises.reset(clearPreferences: true)
+                exercises.reset()
                 live.unload()
             }
             .onChange(of: appState.account?.id) { oldId, newId in
-                if oldId != newId {
+                // At launch there is nothing of another account to drop yet.
+                if oldId != nil, oldId != newId {
                     exercises.reset()
                     live.unload()
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .exerciseIdRemapped)) { note in
+                guard let from = note.userInfo?["from"] as? String,
+                      let to = note.userInfo?["to"] as? String else { return }
+                exercises.remap(from: from, to: to)
             }
     }
 
@@ -101,6 +107,14 @@ struct MainTabView: View {
         .sheet(isPresented: $whatsNew.showSheet) {
             WhatsNewSheet(items: whatsNew.highlights)
         }
+        .sheet(
+            isPresented: Binding(
+                get: { outbox.reviewingFailed },
+                set: { outbox.reviewingFailed = $0 }
+            )
+        ) {
+            FailedChangesSheet()
+        }
         .alert(
             "A change was not saved",
             isPresented: Binding(
@@ -108,6 +122,9 @@ struct MainTabView: View {
                 set: { if !$0 { outbox.rejectedMessage = nil } }
             )
         ) {
+            if !outbox.failed.isEmpty {
+                Button("Review") { outbox.reviewingFailed = true }
+            }
             Button("OK", role: .cancel) {}
         } message: {
             Text(outbox.rejectedMessage ?? "")

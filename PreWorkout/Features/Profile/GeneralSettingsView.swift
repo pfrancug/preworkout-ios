@@ -12,11 +12,14 @@ struct GeneralSettingsView: View {
     @State private var linkedFeedback = false
     @State private var error: String?
     @State private var appleRunner = AppleSignInRunner()
+    @State private var healthSync = HealthSync.shared
+    @AppStorage("diagnosticsEnabled") private var diagnosticsEnabled = true
 
     var body: some View {
         Form {
             accountSection
             healthSection
+            diagnosticsSection
             appSection
             logoutSection
             deleteSection
@@ -80,7 +83,7 @@ struct GeneralSettingsView: View {
     @ViewBuilder private var healthSection: some View {
         if HealthWeightSync.isAvailable {
             Section {
-                if health.canShare {
+                if healthSync.isConnected {
                     LabeledContent {
                         Text("Connected").foregroundStyle(.secondary)
                     } label: {
@@ -97,11 +100,22 @@ struct GeneralSettingsView: View {
                     }
                     .disabled(health.busy)
                 }
+                if let message = healthSync.lastError {
+                    ErrorText(message: message)
+                }
             } header: {
                 Text("Apple Health")
             } footer: {
-                Text("Weight, calories, macros, steps and workouts sync with Apple Health both ways, automatically. Data from Apple Health is never shared with anyone and is not used for advertising.")
+                Text("Weight, calories, macros, steps and workouts sync with Apple Health both ways, automatically. Synced data is stored in your PreWorkout account; apps you connect to the account, such as AI assistants, can read it. It is not used for advertising.")
             }
+        }
+    }
+
+    private var diagnosticsSection: some View {
+        Section {
+            Toggle("Share diagnostics", isOn: $diagnosticsEnabled)
+        } footer: {
+            Text("Crash reports and anonymous usage statistics help fix problems in the app.")
         }
     }
 
@@ -173,7 +187,13 @@ struct GeneralSettingsView: View {
         busy = true
         defer { busy = false }
         do {
-            try await appState.deleteAccount()
+            // Apple accounts confirm again: the server needs a fresh code to revoke the sign-in.
+            var authorizationCode: String?
+            if appState.account?.appleLinked == true {
+                guard let payload = try await appleRunner.authorize() else { return }
+                authorizationCode = payload.authorizationCode
+            }
+            try await appState.deleteAccount(authorizationCode: authorizationCode)
         } catch {
             self.error = error.localizedDescription
         }

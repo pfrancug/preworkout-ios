@@ -43,9 +43,18 @@ struct StepsView: View {
         var id: Date { date }
     }
 
+    /// Apple Health on this phone belongs to the account owner.
+    private var isHealthOwner: Bool { HealthSync.syncPersonId() == appState.activePersonId }
+
     var body: some View {
         List {
-            if showsInitialLoading {
+            if !isHealthOwner {
+                ContentUnavailableView {
+                    Label("No step data", systemImage: "figure.walk")
+                } description: {
+                    Text("Steps come from Apple Health on this phone and belong to the account owner.")
+                }
+            } else if showsInitialLoading {
                 Section {
                     ProgressView().frame(maxWidth: .infinity)
                 }
@@ -104,9 +113,7 @@ struct StepsView: View {
         }
         .navigationTitle("Steps")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            if !loaded { await load() }
-        }
+        .task(id: appState.activePersonId) { await load() }
         .screenRefresh(
             loadOnAppear: false,
             refresh: load,
@@ -274,7 +281,13 @@ struct StepsView: View {
     }
 
     private func load() async {
-        let person = HealthSync.syncPersonId() ?? appState.activePersonId
+        let person = appState.activePersonId
+        guard isHealthOwner else {
+            hours = []
+            loaded = false
+            loadError = nil
+            return
+        }
         if hours.isEmpty, let cached: [HealthStepsHour] = DiskCache.read("health-steps", person: person) {
             hours = cached
         }
@@ -285,13 +298,16 @@ struct StepsView: View {
             return
         }
         do {
-            hours = try await APIClient.shared.healthSteps(
+            let fresh = try await APIClient.shared.healthSteps(
                 person: person,
                 from: DayString.string(from: start),
                 to: DayString.today
             )
+            guard person == appState.activePersonId else { return }
+            hours = fresh
             loadError = nil
         } catch {
+            guard !Task.isCancelled else { return }
             // Keep the cached/current hours on failure.
             loadError = error.localizedDescription
         }

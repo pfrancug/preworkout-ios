@@ -1,8 +1,9 @@
 import Foundation
 import Sentry
 
-/// Starts Sentry once at launch (non-DEBUG builds only; see `start()`).
-/// Events are anonymous and scrubbed of Health/weight data by protected key.
+/// Runs Sentry while diagnostics are shared (non-DEBUG builds only; see
+/// `start()`). Events are anonymous, scrubbed of Health/weight data by protected
+/// key and of record ids and query strings in URLs.
 enum SentryBootstrap {
     private static let anonymousIdKey = "preworkout.sentry.anonymousUserId"
 
@@ -13,24 +14,40 @@ enum SentryBootstrap {
     /// fragments must match a whole key token (`fat`, `kcal`, `bmi`); longer
     /// ones may also span the joined key (`bodyMass`, `stepCount`).
     private static let protectedHealthKeyFragments = [
-        "weight", "weight", "bodymass", "bodyfat", "fatmass", "leanmass", "musclemass", "bmi",
+        "weight", "bodymass", "bodyfat", "fatmass", "leanmass", "musclemass", "bmi",
         "steps", "stepcount", "kroki",
         "nutrition", "odzywianie", "kcal", "calorie", "calories", "kalorie",
         "energyburned", "activeenergy", "protein", "bialko", "carbs", "carbohydrate", "fat",
         "heartrate", "tetno", "pulse", "distance", "dystans",
         "healthkit", "hkquantity", "hkmetadata", "hkunit", "hksample", "hkworkout", "hkstatistics",
         "glucose", "bloodpressure", "cisnienie", "sleep", "spo2", "vo2max", "ecg",
-        "waist", "height", "height",
+        "waist", "height",
     ]
 
     static func start() {
         // Decision: Sentry is not started in DEBUG builds (the same gate as
         // Analytics) — local debug crashes stay local and never reach the
         // Sentry project. Release/TestFlight builds start it, and every event
-        // still passes the key-based scrubber below before sending.
+        // still passes the scrubber below before sending.
 #if DEBUG
         return
 #else
+        // The opt-out can change while the app runs.
+        _ = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { _ in
+            apply()
+        }
+        apply()
+#endif
+    }
+
+    private static func apply() {
+        guard Diagnostics.isEnabled else {
+            if SentrySDK.isEnabled { SentrySDK.close() }
+            return
+        }
+        guard !SentrySDK.isEnabled else { return }
         SentrySDK.start { options in
             options.dsn = Bundle.main.object(forInfoDictionaryKey: "SentryDSN") as? String
             options.sendDefaultPii = false
@@ -40,13 +57,27 @@ enum SentryBootstrap {
             options.enableCaptureFailedRequests = false
             options.releaseName = releaseName
             options.environment = environment
+            // Sentry 9 also passes transactions through beforeSend; their child
+            // spans are only reachable through beforeSendSpan.
             options.beforeSend = { event in
-                scrub(event)
-                return event
+                guard Diagnostics.isEnabled else { return nil }
+                return scrub(event)
+            }
+            options.beforeSendSpan = { span in
+                if let description = span.spanDescription {
+                    span.spanDescription = scrubText(description)
+                }
+                for (key, value) in span.data {
+                    if droppedURLKeys.contains(key) {
+                        span.removeData(key: key)
+                    } else if let text = value as? String {
+                        span.setData(value: scrubText(text), key: key)
+                    }
+                }
+                return span
             }
         }
         assignAnonymousUser()
-#endif
     }
 
     private static var releaseName: String {
@@ -80,7 +111,6 @@ enum SentryBootstrap {
         SentrySDK.setUser(user)
     }
 
-    @discardableResult
     private static func scrub(_ event: Event) -> Event {
         if let user = event.user {
             user.email = nil
@@ -101,16 +131,16 @@ enum SentryBootstrap {
         if let context = event.context {
             event.context = scrubDictionary(context) as? [String: [String: Any]]
         }
+        if let transaction = event.transaction {
+            event.transaction = scrubText(transaction)
+        }
         if let breadcrumbs = event.breadcrumbs {
             for crumb in breadcrumbs {
-                if let message = crumb.message, mentionsProtectedHealthKey(message) {
-                    crumb.message = "[redacted]"
+                if let message = crumb.message {
+                    crumb.message = redactedText(message)
                 }
                 if let data = crumb.data {
-                    let cleaned = scrubDictionary(data)
-                    for (key, value) in cleaned {
-                        crumb.setData(value: value, key: key)
-                    }
+                    crumb.data = scrubURLFields(scrubDictionary(data))
                 }
             }
         }
@@ -118,6 +148,8 @@ enum SentryBootstrap {
             request.cookies = nil
             request.headers = nil
             request.queryString = nil
+            request.fragment = nil
+            request.url = request.url.map(scrubURL)
             event.request = request
         }
         // Exception values are free text without keys: drop the whole value
@@ -125,16 +157,72 @@ enum SentryBootstrap {
         // exception type and stacktrace stay, so the crash remains groupable.
         if let exceptions = event.exceptions {
             for exception in exceptions {
-                if let value = exception.value, mentionsProtectedHealthKey(value) {
-                    exception.value = "[redacted]"
+                if let value = exception.value {
+                    exception.value = redactedText(value)
                 }
             }
             event.exceptions = exceptions
         }
-        if let message = event.message?.formatted, mentionsProtectedHealthKey(message) {
-            event.message = SentryMessage(formatted: "[redacted]")
+        if let message = event.message?.formatted {
+            let cleaned = redactedText(message)
+            if cleaned != message {
+                event.message = SentryMessage(formatted: cleaned)
+            }
         }
         return event
+    }
+
+    private static let droppedURLKeys: Set<String> = ["http.query", "http.fragment"]
+
+    /// Redacts the whole text when it mentions Health data; otherwise only
+    /// strips ids and query strings from URLs in it.
+    static func redactedText(_ text: String) -> String {
+        mentionsProtectedHealthKey(text) ? "[redacted]" : scrubText(text)
+    }
+
+    /// Scrubs URLs, API paths and UUIDs inside free text.
+    static func scrubText(_ text: String) -> String {
+        text.split(separator: " ", omittingEmptySubsequences: false)
+            .map { word -> String in
+                word.contains("://") || word.hasPrefix("/") ? scrubURL(String(word)) : String(word)
+            }
+            .joined(separator: " ")
+            .replacingOccurrences(
+                of: "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}",
+                with: ":id",
+                options: .regularExpression
+            )
+    }
+
+    /// Drops the query and fragment and replaces path segments that contain a
+    /// digit (record ids, dates) with `:id`. Scheme, host and `v1`-style
+    /// version segments stay.
+    static func scrubURL(_ raw: String) -> String {
+        let trimmed = raw.prefix { $0 != "?" && $0 != "#" }
+        var pathStart = trimmed.startIndex
+        if let scheme = trimmed.range(of: "://") {
+            pathStart = trimmed[scheme.upperBound...].firstIndex(of: "/") ?? trimmed.endIndex
+        }
+        let path = trimmed[pathStart...]
+            .split(separator: "/", omittingEmptySubsequences: false)
+            .map { segment -> String in
+                let isVersion = segment.first == "v" && segment.dropFirst().allSatisfy(\.isNumber)
+                return segment.contains(where: \.isNumber) && !isVersion ? ":id" : String(segment)
+            }
+            .joined(separator: "/")
+        return String(trimmed[..<pathStart]) + path
+    }
+
+    static func scrubURLFields(_ input: [String: Any]) -> [String: Any] {
+        var output: [String: Any] = [:]
+        for (key, value) in input where !droppedURLKeys.contains(key) {
+            if let text = value as? String {
+                output[key] = scrubText(text)
+            } else {
+                output[key] = value
+            }
+        }
+        return output
     }
 
     /// Free-text fields (exception values, log messages) carry no keys, so the
@@ -184,7 +272,7 @@ enum SentryBootstrap {
     /// wholesale (including nested numbers); every other value is kept as is
     /// and only recursed into when it is a dictionary or an array of them.
     /// String values under non-health keys are not word-scanned.
-    private static func scrubDictionary(_ input: [String: Any]) -> [String: Any] {
+    static func scrubDictionary(_ input: [String: Any]) -> [String: Any] {
         var output: [String: Any] = [:]
         for (key, value) in input {
             if isProtectedHealthKey(key) {

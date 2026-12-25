@@ -174,8 +174,7 @@ struct PlanExercise: Decodable, Identifiable, Hashable {
             parts.append(String(localized: "\(targetWeightKg.short()) kg"))
         }
         if let restSeconds {
-            let rest = restSeconds
-            parts.append(String(localized: "rest \(rest)"))
+            parts.append(String(localized: "rest \(DurationText.format(restSeconds))"))
         }
         return parts.joined(separator: " · ")
     }
@@ -314,38 +313,146 @@ extension PlanExerciseInput {
         notes = exercise.notes
     }
 
-    /// Plan exercise derived from a saved workout exercise: target sets are
-    /// the working sets, rep / hold / weight targets span those sets.
-    init(_ workoutExercise: WorkoutExercise) {
+    /// Plan exercises derived from a saved workout exercise. A plan has no combo
+    /// field, so a combo becomes one exercise per movement; the combo and superset
+    /// membership is kept as text in the notes.
+    static func planned(
+        from workoutExercise: WorkoutExercise,
+        supersetLabel: String? = nil,
+        nameOf: (String) -> String
+    ) -> [PlanExerciseInput] {
+        var context: [String] = []
+        if let supersetLabel { context.append(String(localized: "Superset \(supersetLabel)")) }
+
+        let sequence = workoutExercise.sequence
+        guard sequence.count > 1 else {
+            return [PlanExerciseInput(
+                workoutExercise, exerciseId: workoutExercise.exerciseId,
+                sets: workoutExercise.sets, context: context
+            )]
+        }
+
+        context.append(String(localized: "Combo: \(sequence.map(nameOf).joined(separator: " → "))"))
+        return sequence.enumerated().map { index, movement in
+            let sets = workoutExercise.sets.map { set in
+                movementSet(set, index: index, count: sequence.count, movement: movement)
+            }
+            var input = PlanExerciseInput(workoutExercise, exerciseId: movement, sets: sets, context: context)
+            if index > 0 { input.variant = nil }
+            return input
+        }
+    }
+
+    /// The part of a combo set that belongs to one movement. Legacy sets without
+    /// steps carry their values on the last movement; distance stays there too.
+    private static func movementSet(_ set: WorkoutSet, index: Int, count: Int, movement: String) -> WorkoutSet {
+        var result = set
+        let isLast = index == count - 1
+        if !set.steps.isEmpty {
+            let aligned = set.steps.indices.contains(index) && set.steps[index].exerciseId == movement
+            let step = aligned ? set.steps[index] : set.steps.first { $0.exerciseId == movement }
+            result.reps = step?.reps
+            result.holdSeconds = step?.holdSeconds
+            result.durationSeconds = step?.durationSeconds
+        } else if !isLast {
+            result.reps = nil
+            result.holdSeconds = nil
+            result.durationSeconds = nil
+        }
+        if !isLast { result.distanceM = nil }
+        return result
+    }
+
+    /// Target sets are the working sets; rep / hold / weight targets span them.
+    /// A timed set without reps becomes a hold target, a distance is written as
+    /// the progression target (the plan has no field for it).
+    private init(_ workoutExercise: WorkoutExercise, exerciseId: String, sets: [WorkoutSet], context: [String]) {
         id = newId()
-        exerciseId = workoutExercise.exerciseId
+        self.exerciseId = exerciseId
         variant = workoutExercise.variant
-        let working = workoutExercise.sets.filter { !$0.isWarmup }
-        let source = working.isEmpty ? workoutExercise.sets : working
-        targetSets = source.isEmpty ? nil : source.count
+        let working = sets.filter { !$0.isWarmup }
+        let source = working.isEmpty ? sets : working
+        targetSets = source.isEmpty ? nil : Limits.plannedSets.clamp(Double(source.count)).safeInt
         let reps = source.compactMap(\.reps)
         targetRepsMin = reps.min()
         targetRepsMax = reps.max()
-        let holds = source.compactMap(\.holdSeconds)
+        let holds: [Double] = source.compactMap { set in
+            set.holdSeconds ?? (set.reps == nil ? set.durationSeconds.map { Double($0) } : nil)
+        }
         targetHoldMin = holds.min()
         targetHoldMax = holds.max()
         targetWeightKg = source.compactMap(\.weightKg).max()
         targetRpe = source.compactMap(\.rpe).max()
         restSeconds = source.compactMap(\.restSeconds).first
-        progressionTarget = ""
-        notes = workoutExercise.notes
+        let distances = source.compactMap(\.distanceM).filter { $0 > 0 }
+        if let low = distances.min(), let high = distances.max() {
+            progressionTarget = low == high ? "\(high.short()) m" : "\(low.short())–\(high.short()) m"
+        } else {
+            progressionTarget = ""
+        }
+        var lines = context
+        lines.append(workoutExercise.notes)
+        if workoutExercise.isSession { lines.append(sets.first?.notes ?? "") }
+        notes = lines
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+            .capped(1000)
+    }
+}
+
+/// Server limits of `planInputSchema`.
+enum PlanLimits {
+    static let days = 60
+    static let exercisesPerDay = 40
+    static let dayName = 120
+}
+
+/// Superset letters (A, B, C…) by group id, in order of appearance. A group
+/// with a single member is not a superset.
+enum SupersetLabels {
+    static func labels(for exercises: [WorkoutExercise]) -> [String: String] {
+        var counts: [String: Int] = [:]
+        for exercise in exercises {
+            if let group = exercise.groupId { counts[group, default: 0] += 1 }
+        }
+        var labels: [String: String] = [:]
+        for exercise in exercises {
+            if let group = exercise.groupId, counts[group, default: 0] > 1, labels[group] == nil {
+                labels[group] = String(Character(UnicodeScalar(UInt8(65 + labels.count % 26))))
+            }
+        }
+        return labels
     }
 }
 
 extension Workout {
-    /// This saved workout as a single plan day (create-plan-from-workout).
-    func asPlanDay() -> PlanDayInput {
-        PlanDayInput(
-            id: newId(),
-            week: nil,
-            name: title.isEmpty ? String(localized: "Workout") : title,
-            notes: "",
-            exercises: exercises.map(PlanExerciseInput.init)
-        )
+    /// This saved workout as plan days (create-plan-from-workout): normally one,
+    /// more when it has more exercises than a plan day can hold.
+    func asPlanDays(nameOf: (String) -> String) -> [PlanDayInput] {
+        let labels = SupersetLabels.labels(for: exercises)
+        var planned: [PlanExerciseInput] = []
+        for exercise in exercises {
+            planned += PlanExerciseInput.planned(
+                from: exercise,
+                supersetLabel: exercise.groupId.flatMap { labels[$0] },
+                nameOf: nameOf
+            )
+        }
+        let base = title.isEmpty ? String(localized: "Workout") : title
+        let size = PlanLimits.exercisesPerDay
+        let chunks = stride(from: 0, to: max(planned.count, 1), by: size).map { start in
+            Array(planned[start..<min(start + size, planned.count)])
+        }
+        return chunks.prefix(PlanLimits.days).enumerated().map { index, chunk in
+            let suffix = chunks.count > 1 ? " (\(index + 1))" : ""
+            return PlanDayInput(
+                id: newId(),
+                week: nil,
+                name: base.capped(PlanLimits.dayName - suffix.count) + suffix,
+                notes: "",
+                exercises: chunk
+            )
+        }
     }
 }

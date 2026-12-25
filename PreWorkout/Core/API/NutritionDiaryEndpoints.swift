@@ -19,13 +19,12 @@ extension APIClient {
             "PUT", personPath(id) + "/goals", body: body, kind: .goal, key: "goal", person: id
         )
         guard let sent else {
-            OptimisticCache.goal(goal, body: body, person: id)
             if goal.kcal == nil && goal.protein == nil && goal.fat == nil && goal.carbs == nil { return nil }
             let queuedGoal: NutritionGoal = try decode(body)
             return queuedGoal
         }
         let saved: NutritionGoal? = try decode(sent)
-        invalidate(["goals", "goals-history"], person: id)
+        invalidate(["goals-history"], person: id)
         return saved
     }
 
@@ -74,7 +73,6 @@ extension APIClient {
             kind: .diary, key: "diary-batch:" + newId(), person: person
         )
         guard let sent else {
-            for patch in patches { OptimisticCache.diary(patch, person: person) }
             return patches.map { patch in
                 DiaryRow(
                     id: patch.id ?? 0,
@@ -86,27 +84,26 @@ extension APIClient {
             }
         }
         let rows: [DiaryRow] = try decode(sent)
-        invalidate(["diary"], person: person)
         return rows
     }
 
     func upsertDiaryPatch(_ patch: DiaryWeightPatch, person: String) async throws -> DiaryRow {
-        // A new record gets one stable client UUID before the body is sent or
-        // queued: an outbox replay of the same body then deduplicates on the
-        // server (same UUID + identical content hash) instead of duplicating
-        // or re-flagging. Edits by server id keep the stored UUID server-side.
+        let day = String(patch.date.prefix(10))
+        let target = diaryTarget(id: patch.id, clientUuid: patch.clientUuid, day: day, person: person)
         var stamped = patch
-        if (stamped.id ?? 0) == 0, SyncConflict.normalizedClientUuid(stamped.clientUuid) == nil {
-            stamped.clientUuid = newId()
-        }
+        stamped.id = target.id
+        stamped.clientUuid = target.clientUuid
         let body = try encodeBody(stamped)
         let sent = try await writeOrQueue(
             "PUT", personPath(person) + "/diary/entries", body: body,
-            kind: .diary, key: "diary:" + stamped.date, person: person
+            kind: .diary, key: target.key, person: person
         )
         guard let sent else {
-            OptimisticCache.diary(stamped, person: person)
-            return DiaryRow(
+            let cached: [DiaryRow] = DiskCache.read("diary", person: person) ?? []
+            return cached.last { row in
+                if let id = stamped.id { return row.id == id }
+                return row.date.hasPrefix(day)
+            } ?? DiaryRow(
                 id: stamped.id ?? 0,
                 date: stamped.date,
                 weight: stamped.weight,
@@ -116,8 +113,36 @@ extension APIClient {
             )
         }
         let row: DiaryRow = try decode(sent)
-        invalidate(["diary"], person: person)
         return row
+    }
+
+    /// The record a diary write belongs to, and its queue key. Weight and nutrition of a day
+    /// share one record, so their queued patches are merged.
+    ///
+    /// A write without an id goes to the row the day already has: a new client UUID on a
+    /// logged day would be kept as a second, conflicting record. Only a new day gets a new
+    /// UUID; it stays the same when the outbox repeats the body, so the server deduplicates.
+    private func diaryTarget(
+        id: Int?, clientUuid: String?, day: String, person: String
+    ) -> (id: Int?, clientUuid: String?, key: String) {
+        if let id, id > 0 { return (id, clientUuid, "diary-id:\(id)") }
+        let key = "diary:" + day
+        if let uuid = SyncConflict.normalizedClientUuid(clientUuid) { return (nil, uuid, key) }
+        let cached: [DiaryRow] = DiskCache.read("diary", person: person) ?? []
+        let sameDay = cached.filter { $0.date.hasPrefix(day) }
+        if let known = sameDay.map(\.id).max(), known > 0 { return (known, nil, "diary-id:\(known)") }
+        let uuid = sameDay.compactMap { SyncConflict.normalizedClientUuid($0.clientUuid) }.last
+        return (nil, uuid ?? newId(), key)
+    }
+
+    /// Takes back the body weight of a day that has no server row yet (`DiaryRow.id` 0).
+    func cancelQueuedDiaryWrite(date: String, person: String) async {
+        let day = String(date.prefix(10))
+        await Outbox.shared.cancelDiaryWeight(date: day, person: person, path: personPath(person) + "/diary/entries")
+        guard let userId = DiskCache.currentUserId() else { return }
+        OptimisticCache.change("diary", userId: userId, person: person) { current in
+            (current as? [[String: Any]]).map { OptimisticCache.removingUnsyncedWeight($0, date: day) }
+        }
     }
 
     /// Manual day nutrition (kcal/protein/fat/carbs) as one `PUT /diary/entries`
@@ -134,36 +159,21 @@ extension APIClient {
         carbs: Double?,
         person: String
     ) async throws {
-        var patch = DiaryNutritionEntryPatch(
-            id: (id ?? 0) > 0 ? id : nil,
-            date: date,
+        let day = String(date.prefix(10))
+        let target = diaryTarget(id: id, clientUuid: nil, day: day, person: person)
+        let body = try encodeBody(DiaryNutritionEntryPatch(
+            id: target.id,
+            date: day,
             kcal: kcal,
             protein: protein,
             fat: fat,
-            carbs: carbs
-        )
-        // Same stable-UUID rule as the weight patch: only a brand-new record
-        // (no server id yet) is stamped, before the body is sent or queued.
-        if patch.id == nil, SyncConflict.normalizedClientUuid(patch.clientUuid) == nil {
-            patch.clientUuid = newId()
-        }
-        let body = try encodeBody(patch)
-        // A distinct key from the weight patch ("diary:<date>"): the outbox
-        // replaces the body of a pending write with the same key, and a weight
-        // patch and a nutrition patch for one day must not replace each other.
-        let entryKey: String
-        if let id, id > 0 {
-            entryKey = "diary-nutrition:\(id)"
-        } else {
-            entryKey = "diary-nutrition:" + date
-        }
-        let sent = try await writeOrQueue(
+            carbs: carbs,
+            clientUuid: target.clientUuid
+        ))
+        _ = try await writeOrQueue(
             "PUT", personPath(person) + "/diary/entries", body: body,
-            kind: .diary, key: entryKey, person: person
+            kind: .diary, key: target.key, person: person
         )
-        if sent != nil {
-            invalidate(["diary"], person: person)
-        }
     }
 }
 

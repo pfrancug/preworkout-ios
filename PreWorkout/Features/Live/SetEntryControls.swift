@@ -95,6 +95,43 @@ struct LVStepButton: View {
     }
 }
 
+/// Big gradient number whose digits roll when it changes. The gradient is
+/// masked by a plain text instead of being its foreground style, which cut the
+/// rolling digits off at the glyph edges; the mask also fades the top and
+/// bottom of the line, outside the resting digits. Takes the space of the text.
+struct LVHeroNumber: View {
+    let text: String
+    let size: CGFloat
+
+    var body: some View {
+        number
+            .hidden()
+            .overlay {
+                LV.heroGradient.mask {
+                    number.mask {
+                        LinearGradient(stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .black, location: 0.14),
+                            .init(color: .black, location: 0.86),
+                            .init(color: .clear, location: 1),
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: text))
+    }
+
+    private var number: some View {
+        Text(verbatim: text)
+            .font(.system(size: size, weight: .black, design: .rounded))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
+            .contentTransition(.numericText())
+    }
+}
+
 /// Big number dial: − value +. Reps etc.: dragging sideways over the number
 /// scrubs it. Time fields: tap the number for hour · minute · second wheels.
 struct NumberDial: View {
@@ -134,14 +171,8 @@ struct NumberDial: View {
 
     @ViewBuilder
     private func number(_ value: Double?) -> some View {
-        let text = Text(verbatim: field.display(value))
-            .font(.system(size: dialSize, weight: .black, design: .rounded))
-            .monospacedDigit()
-            .foregroundStyle(LV.heroGradient)
-            .lineLimit(1)
-            .minimumScaleFactor(0.4)
+        let text = LVHeroNumber(text: field.display(value), size: dialSize)
             .frame(minWidth: 120)
-            .contentTransition(.numericText())
             .contentShape(Rectangle())
         if isTime {
             text.onTapGesture { withAnimation(LV.spring) { wheels.toggle() } }

@@ -96,6 +96,8 @@ struct ExerciseInput: Encodable, Equatable {
     var prevExerciseId: String?
     var nextExerciseId: String?
     var archived = false
+    /// Id the app chose for a new exercise (`custom-<uuid>`); sent only with a create.
+    var clientId: String?
 
     init() {}
 
@@ -118,7 +120,7 @@ struct ExerciseInput: Encodable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case name, modality, category, muscles, musclesPrimary, equipment, family, difficulty
-        case measurement, description, variants, prevExerciseId, nextExerciseId, archived
+        case measurement, description, variants, prevExerciseId, nextExerciseId, archived, clientId
     }
 
     func encode(to encoder: Encoder) throws {
@@ -137,6 +139,7 @@ struct ExerciseInput: Encodable, Equatable {
         try c.encode(prevExerciseId, forKey: .prevExerciseId)
         try c.encode(nextExerciseId, forKey: .nextExerciseId)
         try c.encode(archived, forKey: .archived)
+        try c.encodeIfPresent(clientId, forKey: .clientId)
     }
 }
 

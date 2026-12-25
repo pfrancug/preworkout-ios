@@ -37,6 +37,12 @@ struct LoginView: View {
                     .multilineTextAlignment(.center)
                     .padding(.top, 14)
                     .padding(.bottom, 8)
+                if let privacy = URL(string: "https://preworkout.fit/privacy") {
+                    Link("Privacy Policy", destination: privacy)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .frame(minHeight: 44)
+                }
             }
             .padding(.horizontal, 28)
             .padding(.bottom, 12)
@@ -73,6 +79,7 @@ struct LoginView: View {
                     .font(.system(size: brandIconSize, weight: .bold))
                     .foregroundStyle(LV.ember)
             }
+            .accessibilityHidden(true)
             Text("PreWorkout")
                 .font(.system(.largeTitle, design: .rounded, weight: .heavy))
                 .foregroundStyle(.white)
@@ -98,6 +105,7 @@ struct LoginView: View {
                 .foregroundStyle(LV.ember)
                 .frame(width: 36, height: 36)
                 .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(.callout, weight: .semibold)).foregroundStyle(.white)
                 Text(detail).font(.system(.subheadline)).foregroundStyle(.white.opacity(0.62))

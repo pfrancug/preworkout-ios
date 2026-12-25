@@ -48,10 +48,15 @@ targets:
     sources:
       - path: PreWorkout
       - path: Shared
+      # Wire contract with the watch app, compiled into both targets.
+      - path: SharedWatch
     dependencies:
       - target: PreWorkoutLiveActivity
-      # PreWorkoutWatch is deferred to 0.3.0: target definition and sources stay
-      # below, but the iPhone app neither builds nor embeds it in 0.2.0.
+      # Watch companion (mirrored live session mode): the iPhone app builds
+      # and embeds it (`PreWorkoutWatch` target block below; App ID
+      # `<APP_BUNDLE_ID>.watch` registration per
+      # docs/development/setup.md).
+      - target: PreWorkoutWatch
       - sdk: HealthKit.framework
       - package: sentry-cocoa
         product: Sentry
@@ -63,8 +68,9 @@ targets:
         CFBundleDisplayName: PreWorkout
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        CFBundleDevelopmentRegion: pl
-        CFBundleLocalizations: [pl, en]
+        # Fallback for phones in any other language; Polish has pl.lproj.
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, pl]
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIUserInterfaceStyle: Dark
@@ -81,8 +87,8 @@ targets:
         TelemetryDeckAppID: 12CA1782-5485-4ACC-835B-DC410468BA9F
         TelemetryDeckNamespace: com.hotcode
         NSSupportsLiveActivities: true
-        NSHealthShareUsageDescription: PreWorkout odczytuje z aplikacji Health wagę, kalorie, makro, kroki i treningi, żeby pokazać je w historii i trzymać w zgodzie z dziennikiem.
-        NSHealthUpdateUsageDescription: PreWorkout zapisuje do aplikacji Health wagę, kalorie, makro i czas treningów z dziennika.
+        NSHealthShareUsageDescription: PreWorkout reads weight, calories, macros, steps and workouts from the Health app so it can show them in your history and keep them in sync with your diary.
+        NSHealthUpdateUsageDescription: PreWorkout writes weight, calories, macros and workout durations from your diary to the Health app.
         UIBackgroundModes:
           - fetch
         BGTaskSchedulerPermittedIdentifiers:
@@ -123,9 +129,9 @@ targets:
         SWIFT_EMIT_LOC_STRINGS: NO
 
   # Watch companion (phone-mirrored live session, watchOS plan option A).
-  # Scaffold only: sources are watch-local on purpose — `Shared/` must NOT
-  # be added here, because WorkoutActivityAttributes imports ActivityKit
-  # (iOS only). WKApplication + companion id = mirrored mode (no
+  # `Shared/` must NOT be added here, because WorkoutActivityAttributes imports
+  # ActivityKit (iOS only); `SharedWatch/` is Foundation-only for that reason.
+  # WKApplication + companion id = mirrored mode (no
   # independent launch); the watch app embeds in the iPhone app like the
   # Live Activity extension does. App ID `<APP_BUNDLE_ID>.watch` must be
   # registered analogously to `.LiveActivity` before the first signed build.
@@ -134,14 +140,15 @@ targets:
     platform: watchOS
     sources:
       - path: PreWorkoutWatch
+      - path: SharedWatch
     info:
       path: PreWorkoutWatch/Info.plist
       properties:
         CFBundleDisplayName: PreWorkout
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        CFBundleDevelopmentRegion: pl
-        CFBundleLocalizations: [pl, en]
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, pl]
         WKApplication: true
         WKCompanionAppBundleIdentifier: $(APP_BUNDLE_ID)
         ITSAppUsesNonExemptEncryption: false
@@ -149,6 +156,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).watch
         TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: NO
         ENABLE_PREVIEWS: YES
@@ -179,7 +187,7 @@ schemes:
     build:
       targets:
         PreWorkout: all
-        # PreWorkoutWatch: all  # re-enable in 0.3.0 (watch app deferred)
+        PreWorkoutWatch: all
         PreWorkoutTests: [test]
     test:
       targets:

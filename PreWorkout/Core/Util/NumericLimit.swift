@@ -37,8 +37,10 @@ struct NumericLimit: Sendable, Equatable {
 enum Limits {
     static let bodyWeightKg = NumericLimit(min: 20, max: 500, unit: "kg")
     static let heightCm = NumericLimit(min: 50, max: 300, unit: "cm")
-    static let ageYears = NumericLimit(min: 1, max: 120)
+    static let ageYears = NumericLimit(min: Double(BirthDate.minAge), max: Double(BirthDate.maxAge))
     static let goalKcal = NumericLimit(min: 0, max: 20_000, unit: "kcal")
+    /// Daily goal the user may save. `goalKcal` stays wider: it also reads stored goals and diary days.
+    static let dailyGoalKcal = NumericLimit(min: 500, max: 20_000, unit: "kcal")
     static let goalMacroGrams = NumericLimit(min: 0, max: 2_000, unit: "g")
 
     static let reps = NumericLimit(min: 0, max: 1_000)

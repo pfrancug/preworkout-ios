@@ -1,6 +1,18 @@
 import Foundation
 import TelemetryDeck
 
+/// The "Share diagnostics" opt-out for crash reports and usage analytics.
+/// A missing value means on.
+enum Diagnostics {
+    static let enabledKey = "diagnosticsEnabled"
+
+    static var isEnabled: Bool { isEnabled(in: .standard) }
+
+    static func isEnabled(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: enabledKey) as? Bool ?? true
+    }
+}
+
 /// Anonymous product analytics via TelemetryDeck.
 /// Disabled in Debug and when the App ID is empty. Never send names, emails, or Health/weight values.
 /// TestFlight builds are marked testMode so their signals show only when the
@@ -13,6 +25,41 @@ enum Analytics {
 #if DEBUG
         return
 #else
+        // The opt-out can change while the app runs.
+        _ = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { _ in
+            apply()
+        }
+        apply()
+#endif
+    }
+
+    static func send(_ name: String, _ parameters: [String: String] = [:]) {
+#if DEBUG
+        return
+#else
+        guard flag.config != nil, Diagnostics.isEnabled else { return }
+        TelemetryDeck.signal(name, parameters: sanitized(parameters))
+#endif
+    }
+
+    /// Free text the user typed never leaves the device.
+    static func sanitized(_ parameters: [String: String]) -> [String: String] {
+        var result = parameters
+        result["query"] = nil
+        return result
+    }
+
+    /// Starts the SDK on first opt-in; later changes only mute or unmute it,
+    /// which also covers the signals the SDK sends on its own.
+    private static func apply() {
+        let enabled = Diagnostics.isEnabled
+        if let config = flag.config {
+            config.analyticsDisabled = !enabled
+            return
+        }
+        guard enabled else { return }
         let appID = plist("TelemetryDeckAppID")
         guard !appID.isEmpty else { return }
         // SDK 2.x sends to /v2/ unless a namespace is set. The dashboard app
@@ -26,18 +73,9 @@ enum Analytics {
         // Release TestFlight builds would otherwise be treated as production.
         config.testMode = isTestFlight
         TelemetryDeck.initialize(config: config)
-        flag.set()
+        // Stored before anything writes UserDefaults and re-enters here.
+        flag.set(config)
         recordFirstOpenIfNeeded()
-#endif
-    }
-
-    static func send(_ name: String, _ parameters: [String: String] = [:]) {
-#if DEBUG
-        return
-#else
-        guard flag.isSet else { return }
-        TelemetryDeck.signal(name, parameters: parameters)
-#endif
     }
 
     static func countBucket(_ count: Int) -> String {
@@ -86,8 +124,8 @@ enum Analytics {
         }
     }
 
-    /// Lowercased, trimmed search text, capped at 40 characters. Used only for
-    /// zero-result exercise searches (missing-library signal, not personal data).
+    /// Lowercased, trimmed search text, capped at 40 characters. Used on device
+    /// to report a zero-result search once; the text itself is never sent.
     static func normalizedSearchQuery(_ query: String) -> String {
         String(query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().prefix(40))
     }
@@ -119,15 +157,16 @@ enum Analytics {
 
     private final class Flag: @unchecked Sendable {
         private let lock = NSLock()
-        private var value = false
+        private var value: TelemetryDeck.Config?
 
-        func set() {
+        func set(_ config: TelemetryDeck.Config) {
             lock.lock()
-            value = true
+            value = config
             lock.unlock()
         }
 
-        var isSet: Bool {
+        /// Non-nil once the SDK is initialized.
+        var config: TelemetryDeck.Config? {
             lock.lock()
             defer { lock.unlock() }
             return value

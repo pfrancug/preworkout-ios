@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import UserNotifications
 
 extension LiveStore {
@@ -14,7 +15,7 @@ extension LiveStore {
 
     func setTimerMode(_ mode: TimedSetMode, for exerciseId: String) {
         UserDefaults.standard.set(mode.rawValue, forKey: Keys.timerMode + exerciseId)
-        if mode == .countdown { prepareCountdownNotifications() }
+        if mode == .countdown { requestNotificationsIfNeeded() }
     }
 
     func savedCountdownTarget(for exerciseId: String) -> Double? {
@@ -33,11 +34,17 @@ extension LiveStore {
         LiveTimerLogic.countdownPrefill(saved: savedCountdownTarget(for: e.item.exerciseId), exercise: e, field: field)
     }
 
-    /// Prompt once, the first time the user picks or starts a countdown.
-    /// Denial is fine: in-app sound still plays in the foreground.
-    func prepareCountdownNotifications() {
-        guard UserDefaults.standard.object(forKey: Keys.askedNotifications) == nil else { return }
+    /// Prompt once, at the first rest or countdown: that is when an alert on
+    /// the locked screen is needed. Not from the background (a watch command),
+    /// where the prompt can't be answered. Denial is fine: in-app sound still
+    /// plays in the foreground.
+    func requestNotificationsIfNeeded() {
+        guard UserDefaults.standard.object(forKey: Keys.askedNotifications) == nil,
+              UIApplication.shared.applicationState == .active else { return }
         UserDefaults.standard.set(true, forKey: Keys.askedNotifications)
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] granted, _ in
+            guard granted else { return }
+            Task { @MainActor [weak self] in self?.rescheduleNotifications() }
+        }
     }
 }

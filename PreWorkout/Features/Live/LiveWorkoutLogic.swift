@@ -9,9 +9,7 @@ enum LiveWorkoutLogic {
     static func stage(_ session: LiveSession) -> Stage {
         guard let e = session.currentExercise else { return .empty }
         if session.rest != nil { return .rest }
-        let closed = e.status == .done || e.status == .skipped
-        if closed || (e.plannedSets > 0 && e.item.sets.count >= e.plannedSets) { return .complete }
-        return .active
+        return e.isComplete ? .complete : .active
     }
 
     static func mood(_ session: LiveSession, _ stage: Stage) -> LiveMood {

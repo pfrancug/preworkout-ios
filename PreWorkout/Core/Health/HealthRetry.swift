@@ -58,6 +58,17 @@ enum HealthRetry {
         }
         return false
     }
+
+    /// The server refused the content itself; sending the same batch again cannot help.
+    static func isRejection(_ error: Error) -> Bool {
+        guard case APIError.http(let status, _) = error else { return false }
+        return status == 400 || status == 413 || status == 422
+    }
+
+    static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        return (error as? URLError)?.code == .cancelled
+    }
 }
 
 /// JSON persistence in `UserDefaults` shared by small Health stores

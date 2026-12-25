@@ -1,10 +1,10 @@
 import Foundation
 
 enum LiveFormat {
-    /// "8 × +10 kg", "8 powt.", "0:30", "400 m · 2:10": a logged set in words.
+    /// "8 × 10 kg", "8 powt.", "0:30", "400 m · 2:10": a logged set in words.
     static func set(_ set: WorkoutSet) -> String {
         var parts: [String] = []
-        let weight = set.weightKg.flatMap { $0 > 0 ? "+\($0.short(2)) kg" : nil }
+        let weight = set.weightKg.flatMap { $0 > 0 ? "\($0.short(2)) kg" : nil }
         if let stepped = set.stepsSummary {
             parts.append(weight.map { "\(stepped) × \($0)" } ?? stepped)
         } else if let reps = set.reps {
@@ -46,7 +46,7 @@ enum LiveFormat {
         case let (nil, h?): parts.append(DurationText.format(h))
         default: break
         }
-        if let kg = target["targetWeightKg"], kg > 0 { parts.append("+\(kg.short(2)) kg") }
+        if let kg = target["targetWeightKg"], kg > 0 { parts.append("\(kg.short(2)) kg") }
         if let rpe = target["targetRpe"] { parts.append("RPE \(rpe.short())") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }

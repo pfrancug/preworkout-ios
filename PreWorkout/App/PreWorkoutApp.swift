@@ -20,6 +20,7 @@ struct PreWorkoutApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .modifier(HealthLifecycle())
                 .environment(appState)
                 .environment(exercises)
                 .environment(live)
@@ -30,7 +31,6 @@ struct PreWorkoutApp: App {
                     live.setAppActive(scenePhase == .active)
                     Outbox.shared.start()
                     await appState.bootstrap()
-                    await HealthSync.shared.sync(reason: "launch")
                 }
         }
         .backgroundTask(.appRefresh(HealthSync.refreshTaskId)) {
@@ -41,13 +41,37 @@ struct PreWorkoutApp: App {
             if phase == .active {
                 Outbox.shared.flush()
                 Task {
-                    await HealthSync.shared.requestNewTypesIfNeeded()
-                    await HealthSync.shared.sync(reason: "foreground")
+                    // Newly allowed types need a sync that starts after the answer.
+                    let asked = await HealthSync.shared.requestNewTypesIfNeeded()
+                    await HealthSync.shared.sync(reason: asked ? "connect" : "foreground")
                 }
             } else if phase == .background {
                 HealthSync.scheduleRefresh()
             }
         }
+    }
+}
+
+/// Starts Health syncs that follow the session and the offline queue.
+private struct HealthLifecycle: ViewModifier {
+    @Environment(AppState.self) private var appState
+    @State private var outbox = Outbox.shared
+
+    func body(content: Content) -> some View {
+        content
+            // At launch and after every sign-in, once the account owner is known.
+            .onChange(of: appState.phase, initial: true) { _, phase in
+                guard phase == .ready else { return }
+                Task { await HealthSync.shared.sync(reason: "launch") }
+            }
+            // Remembers when offline workouts were saved, before the queue is sent.
+            .onChange(of: outbox.pending) { _, _ in
+                guard let person = HealthSync.syncPersonId() else { return }
+                HealthWorkoutTimes.capture(outbox.items, person: person)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .outboxFlushed)) { _ in
+                Task { await HealthSync.shared.syncAfterOutbox() }
+            }
     }
 }
 

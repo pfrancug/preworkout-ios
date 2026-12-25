@@ -7,6 +7,7 @@ struct TodayNutritionCard: View {
     let todayNutrition: NutritionValues?
     let goal: NutritionGoal?
     let reduceMotion: Bool
+    @ScaledMetric(relativeTo: .title2) private var ringSize: CGFloat = 104
 
     var body: some View {
         NavigationLink {
@@ -51,7 +52,7 @@ struct TodayNutritionCard: View {
             }
             .padding(.horizontal, 12)
         }
-        .frame(width: 104, height: 104)
+        .frame(width: min(ringSize, 150), height: min(ringSize, 150))
         .animation(reduceMotion ? nil : LV.spring, value: value)
     }
 

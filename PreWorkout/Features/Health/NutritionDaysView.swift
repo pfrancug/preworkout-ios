@@ -9,6 +9,7 @@ struct NutritionDaysView: View {
     @State private var rows: [DiaryRow] = []
     @State private var healthDays: [HealthDay] = []
     @State private var loaded = false
+    @State private var loadedPerson: String?
     @State private var loadError: String?
     @State private var editor: NutritionEditor?
     @State private var diaryConflict: SyncConflictResolution.DiaryPair?
@@ -98,8 +99,8 @@ struct NutritionDaysView: View {
                 onKeepSecond: { await resolveDiaryConflict(keepId: pair.second.id, dropId: pair.first.id) }
             )
         }
-        .task {
-            if !loaded { await load() }
+        .task(id: appState.activePersonId) {
+            if !loaded || loadedPerson != appState.activePersonId { await load() }
         }
         .screenRefresh(
             loadOnAppear: false,
@@ -108,6 +109,7 @@ struct NutritionDaysView: View {
                 await HealthSync.shared.sync(reason: "nutrition")
                 await load()
             },
+            onOutboxFlushed: load,
             onHealthSync: load
         )
     }
@@ -183,32 +185,48 @@ struct NutritionDaysView: View {
 
     private func load() async {
         let person = appState.activePersonId
-        let healthPerson = HealthSync.syncPersonId() ?? person
+        // Health belongs to the account owner; another person only has the diary.
+        let ownsHealth = HealthSync.syncPersonId() == person
+        if loadedPerson != person {
+            loadedPerson = person
+            loaded = false
+            rows = []
+            healthDays = []
+            loadError = nil
+        }
         if rows.isEmpty, let cached: [DiaryRow] = DiskCache.read("diary", person: person) {
             rows = cached
         }
-        if healthDays.isEmpty, let cached: [HealthDay] = DiskCache.read("health-days", person: healthPerson) {
+        if !ownsHealth {
+            healthDays = []
+        } else if healthDays.isEmpty, let cached: [HealthDay] = DiskCache.read("health-days", person: person) {
             healthDays = cached
         }
         // On failure keep the cached/current rows and days untouched.
         var failure: String?
         do {
-            rows = try await APIClient.shared.diary(person: person)
+            let fresh = try await APIClient.shared.diary(person: person)
+            guard person == appState.activePersonId else { return }
+            rows = fresh
         } catch {
-            if failure == nil { failure = error.localizedDescription }
+            failure = error.localizedDescription
         }
-        if healthPerson == person,
+        if ownsHealth,
            let start = Calendar.current.date(byAdding: .day, value: -Self.days, to: Date()) {
             do {
-                healthDays = try await APIClient.shared.healthDays(
+                let fresh = try await APIClient.shared.healthDays(
                     person: person,
                     from: DayString.string(from: start),
                     to: DayString.today
                 )
+                guard person == appState.activePersonId else { return }
+                healthDays = fresh
             } catch {
                 if failure == nil { failure = error.localizedDescription }
             }
         }
+        // Cancelled (screen left) or switched person: the next load answers.
+        guard !Task.isCancelled, person == appState.activePersonId else { return }
         loadError = failure
         loaded = true
     }
@@ -283,6 +301,10 @@ struct NutritionDaysView: View {
             )
         } catch {
             return error.localizedDescription
+        }
+        // Deleted values stay deleted: Health does not fill this day again.
+        if HealthSync.syncPersonId() == person {
+            HealthClearedDays.set(newValues.isEmpty, day: day, person: person)
         }
         await load()
         applyLocalSave(day: day, targetId: targetId, otherIds: otherIds, values: newValues)

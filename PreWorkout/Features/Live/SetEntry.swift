@@ -11,7 +11,7 @@ enum SetField: String, CaseIterable, Identifiable {
         case .reps: return "Reps"
         case .hold: return "Hold"
         case .duration: return "common.time"
-        case .weight: return "Load (+kg)"
+        case .weight: return "Load (kg)"
         case .distance: return "Distance (m)"
         case .rpe: return "RPE"
         case .rir: return "RIR"
@@ -169,9 +169,6 @@ extension SetField {
         }
     }
 
-    /// Value shown big (weight with a "+").
-    func display(_ value: Double?) -> String {
-        guard let value else { return "–" }
-        return self == .weight && value > 0 ? "+" + format(value) : format(value)
-    }
+    /// Value shown big.
+    func display(_ value: Double?) -> String { format(value) }
 }

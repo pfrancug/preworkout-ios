@@ -22,8 +22,10 @@ struct CalendarEntrySheet: View {
     @Environment(\.dismiss) private var dismiss
     let target: CalendarEntryTarget
     let categories: [ActivityCategory]
-    var onSave: (CalendarEntryDraft) async -> Void
+    /// Returns a failure message; the sheet then stays open with the input.
+    var onSave: (CalendarEntryDraft) async -> String?
 
+    @State private var saveError: String?
     @State private var date: Date
     @State private var categoryId: String
     @State private var name = ""
@@ -34,7 +36,7 @@ struct CalendarEntrySheet: View {
     @State private var note: String
     @State private var saving = false
 
-    init(target: CalendarEntryTarget, categories: [ActivityCategory], onSave: @escaping (CalendarEntryDraft) async -> Void) {
+    init(target: CalendarEntryTarget, categories: [ActivityCategory], onSave: @escaping (CalendarEntryDraft) async -> String?) {
         self.target = target
         self.categories = categories
         self.onSave = onSave
@@ -49,9 +51,22 @@ struct CalendarEntrySheet: View {
         _note = State(initialValue: entry?.note ?? "")
     }
 
-    private var canSave: Bool {
-        if target.item != nil { return true }
-        return !categoryId.isEmpty || !name.trimmingCharacters(in: .whitespaces).isEmpty
+    private var endBeforeStart: Bool {
+        hasTime && hasEnd && CalendarLogic.endsBeforeStart(
+            start: TimeText.string(from: start), end: TimeText.string(from: end)
+        )
+    }
+
+    private var hasActivity: Bool {
+        target.item != nil || !categoryId.isEmpty || !name.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private var canSave: Bool { hasActivity && !endBeforeStart }
+
+    private var blockedMessage: String? {
+        if !hasActivity { return String(localized: "Choose an activity or enter a name to save.") }
+        if endBeforeStart { return String(localized: "The end time is earlier than the start time.") }
+        return nil
     }
 
     var body: some View {
@@ -70,7 +85,7 @@ struct CalendarEntrySheet: View {
                     Section {
                         Picker("Activity", selection: $categoryId) {
                             ForEach(categories) { category in
-                                Label(category.name, systemImage: ActivityStyle.symbol(category.icon))
+                                Label(category.displayName, systemImage: ActivityStyle.symbol(category.icon))
                                     .tag(category.id)
                             }
                             Label("calendar.otherCategory", systemImage: "ellipsis.circle").tag("")
@@ -97,12 +112,19 @@ struct CalendarEntrySheet: View {
                         .maxLength($note, 1000)
                         .lineLimit(2...6)
                 }
+                if let saveError {
+                    Section { ErrorText(message: saveError) }
+                }
+            }
+            .onChange(of: hasEnd) { _, on in
+                // A new end time starts after the start time, not past midnight.
+                if on && endBeforeStart { end = CalendarLogic.defaultEnd(start: start, calendar: .current) }
             }
             .navigationTitle(target.item == nil ? String(localized: "Add activity") : String(localized: "Edit activity"))
             .navigationBarTitleDisplayMode(.inline)
             .bottomSaveBar(
                 title: "Save",
-                message: canSave ? nil : String(localized: "Choose an activity or enter a name to save."),
+                message: blockedMessage,
                 isEnabled: canSave,
                 isSaving: saving
             ) { save() }
@@ -126,10 +148,11 @@ struct CalendarEntrySheet: View {
             timeEnd: hasTime && hasEnd ? TimeText.string(from: end) : nil,
             note: note.trimmingCharacters(in: .whitespacesAndNewlines)
         )
+        saveError = nil
         Task {
-            await onSave(draft)
+            saveError = await onSave(draft)
             saving = false
-            dismiss()
+            if saveError == nil { dismiss() }
         }
     }
 }
@@ -143,11 +166,13 @@ struct DayNoteTarget: Identifiable {
 struct DayNoteSheet: View {
     @Environment(\.dismiss) private var dismiss
     let target: DayNoteTarget
-    var onSave: (String) async -> Void
+    /// Returns a failure message; the sheet then stays open with the text.
+    var onSave: (String) async -> String?
+    @State private var saveError: String?
     @State private var text: String
     @State private var saving = false
 
-    init(target: DayNoteTarget, onSave: @escaping (String) async -> Void) {
+    init(target: DayNoteTarget, onSave: @escaping (String) async -> String?) {
         self.target = target
         self.onSave = onSave
         _text = State(initialValue: target.text)
@@ -162,6 +187,9 @@ struct DayNoteSheet: View {
                         .lineLimit(4...12)
                 } footer: {
                     Text("An empty note removes this day's note.")
+                }
+                if let saveError {
+                    Section { ErrorText(message: saveError) }
                 }
             }
             .navigationTitle(Text(verbatim: DayString.dayLong(target.day)))
@@ -180,10 +208,11 @@ struct DayNoteSheet: View {
         guard !saving else { return }
         saving = true
         let value = text
+        saveError = nil
         Task {
-            await onSave(value)
+            saveError = await onSave(value)
             saving = false
-            dismiss()
+            if saveError == nil { dismiss() }
         }
     }
 }

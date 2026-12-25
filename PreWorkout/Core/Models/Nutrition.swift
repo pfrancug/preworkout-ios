@@ -123,6 +123,13 @@ struct DiaryRow: Decodable, Identifiable, Hashable {
     /// (`syncConflictResolved: true`); absent everywhere else.
     var syncConflictResolved: Bool?
 
+    /// Stable list identity: rows not synced yet all have `id` 0.
+    var rowKey: String {
+        if id > 0 { return "id:\(id)" }
+        if let uuid = SyncConflict.normalizedClientUuid(clientUuid) { return "uuid:" + uuid }
+        return "day:" + date + ":" + source.rawValue
+    }
+
     /// The server kept a divergent twin of this record (display state only).
     var hasSyncConflict: Bool { SyncConflict.hasConflict(syncConflictAt) }
 

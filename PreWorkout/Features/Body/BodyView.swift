@@ -6,7 +6,9 @@ struct BodyView: View {
     @State private var weight: (date: String, kg: Double)?
     @State private var heightCm: Double?
     @State private var goal: NutritionGoal?
-    @State private var intake: DiaryRow?
+    @State private var intake: (day: String, values: NutritionValues)?
+    @State private var gate = ReloadGate()
+    @State private var today = DayString.today
     @State private var healthDays: [HealthDay] = []
     @State private var hasLoaded = false
     @State private var loadError: String?
@@ -70,15 +72,15 @@ struct BodyView: View {
                         NutritionDaysView()
                     } label: {
                         HStack {
-                            IconRow("Calories", icon: "flame", value: amount(intake?.kcal, goal?.kcal, "kcal"))
+                            IconRow("Calories", icon: "flame", value: amount(intake?.values.kcal, goal?.kcal, "kcal"))
                             if hasNutritionConflict {
                                 HealthConflictIcon()
                             }
                         }
                     }
-                    IconRow("Protein", icon: "p.circle", value: amount(intake?.protein, goal?.protein, "g"))
-                    IconRow("Carbs", icon: "c.circle", value: amount(intake?.carbs, goal?.carbs, "g"))
-                    IconRow("nutrition.fatSummary", icon: "f.circle", value: amount(intake?.fat, goal?.fat, "g"))
+                    IconRow("Protein", icon: "p.circle", value: amount(intake?.values.protein, goal?.protein, "g"))
+                    IconRow("Carbs", icon: "c.circle", value: amount(intake?.values.carbs, goal?.carbs, "g"))
+                    IconRow("nutrition.fatSummary", icon: "f.circle", value: amount(intake?.values.fat, goal?.fat, "g"))
                     NavigationLink {
                         CalculatorView()
                     } label: {
@@ -88,11 +90,10 @@ struct BodyView: View {
                     Text("Nutrition")
                 } footer: {
                     if let intake {
-                        let day = String(intake.date.prefix(10))
-                        if day == DayString.today {
+                        if intake.day == today {
                             Text("Today's diary entries.")
                         } else {
-                            Text("Data from \(DayString.label(day))")
+                            Text("Data from \(DayString.label(intake.day))")
                         }
                     } else {
                         Text("No diary entries yet.")
@@ -101,7 +102,9 @@ struct BodyView: View {
                 }
             }
             .navigationTitle("Body")
-            .screenRefresh(refresh: load, onOutboxFlushed: load, onHealthSync: load)
+            .screenRefresh(
+                refresh: load, onOutboxFlushed: load, onHealthSync: load, reloadOnDayChange: true
+            )
         }
         .appNavigationChrome()
         .keepsTabBarVisible("body")
@@ -115,22 +118,21 @@ struct BodyView: View {
 
     /// "8 532 · śr. 7 900" (today and the 7-day average).
     private var stepsSummary: String {
-        let today = healthDays.first { $0.date == DayString.today }?.steps ?? 0
+        let stepsToday = healthDays.first { $0.date == today }?.steps ?? 0
         guard let start = Calendar.current.date(byAdding: .day, value: -6, to: Date()) else { return "–" }
         let from = DayString.string(from: start)
         let week = healthDays.filter { $0.date >= from }.compactMap(\.steps).filter { $0 > 0 }
-        guard today > 0 || !week.isEmpty else { return "–" }
+        guard stepsToday > 0 || !week.isEmpty else { return "–" }
         let mean = week.isEmpty ? 0 : week.reduce(0, +) / week.count
-        return String(localized: "\(today.formatted()) · avg \(mean.formatted())")
+        return String(localized: "\(stepsToday.formatted()) · avg \(mean.formatted())")
     }
 
     /// Shown day differs between the diary and Health ("Keep both" priority only).
     private var hasNutritionConflict: Bool {
         guard priority == .keepBoth, let intake else { return false }
-        let day = String(intake.date.prefix(10))
-        guard let health = healthDays.first(where: { $0.date == day }).flatMap(NutritionValues.init(day:)),
-              let app = NutritionValues.diary([intake]) else { return false }
-        return !app.matches(health)
+        guard let health = healthDays.first(where: { $0.date == intake.day })
+            .flatMap(NutritionValues.init(day:)) else { return false }
+        return !intake.values.matches(health)
     }
 
     private var goalSummary: String {
@@ -147,13 +149,6 @@ struct BodyView: View {
         return "\(value.short(0)) \(unit)"
     }
 
-    /// Today's diary row when it has intake, otherwise the latest row that does.
-    private static func nutritionRow(_ rows: [DiaryRow]) -> DiaryRow? {
-        let logged = rows.filter(\.hasNutrition)
-        return logged.first { String($0.date.prefix(10)) == DayString.today }
-            ?? logged.max { $0.date < $1.date }
-    }
-
     private var bmi: Double? {
         guard let weight, let cm = heightCm, cm > 0 else { return nil }
         let m = cm / 100
@@ -161,6 +156,11 @@ struct BodyView: View {
     }
 
     private func load() async {
+        await gate.run { await performLoad() }
+    }
+
+    private func performLoad() async {
+        today = DayString.today
         let person = appState.activePersonId
         if weight == nil, let rows: [DiaryRow] = DiskCache.read("diary", person: person) {
             weight = rows.filter(\.hasAnyWeight)
@@ -168,10 +168,10 @@ struct BodyView: View {
                 .map { (String($0.date.prefix(10)), $0.displayWeight ?? 0) }
         }
         if intake == nil, let rows: [DiaryRow] = DiskCache.read("diary", person: person) {
-            intake = Self.nutritionRow(rows)
+            intake = TodayLogic.intake(diary: rows, today: today)
         }
         if heightCm == nil, let cached: UserSettings = DiskCache.read("settings", person: person) {
-            heightCm = Double(cached.height)
+            heightCm = Double(cached.height.replacingOccurrences(of: ",", with: "."))
         }
         if goal == nil, let cached: NutritionGoal = DiskCache.read("goals", person: person) {
             goal = cached
@@ -182,7 +182,7 @@ struct BodyView: View {
         var failure: String?
         do {
             let settings = try await APIClient.shared.settings(person: person)
-            heightCm = Double(settings.height)
+            heightCm = Double(settings.height.replacingOccurrences(of: ",", with: "."))
         } catch {
             if failure == nil { failure = error.localizedDescription }
         }
@@ -198,7 +198,7 @@ struct BodyView: View {
         }
         do {
             let rows = try await APIClient.shared.diary(person: person)
-            intake = Self.nutritionRow(rows)
+            intake = TodayLogic.intake(diary: rows, today: today)
         } catch {
             if failure == nil { failure = error.localizedDescription }
         }

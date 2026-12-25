@@ -59,6 +59,14 @@ final class LiveStore {
     /// `afterChange`, sends only on snapshot-content changes; guarded
     /// activation (no-op in previews/tests, unsupported, or unpaired).
     @ObservationIgnored private let watchSessionSender = WatchSessionSender()
+    /// Ids of the last watch commands, newest last.
+    @ObservationIgnored private var handledWatchCommands: [String] = []
+    /// `unload` ran (sign-out): a watch command must not bring the draft back.
+    @ObservationIgnored private var unloaded = false
+    /// Workout the Live Activity was started for; nil for one left by an earlier launch.
+    @ObservationIgnored private var activitySessionId: String?
+    /// Exercise names from the disk cache, for when the library isn't loaded yet.
+    @ObservationIgnored private var cachedNames: [String: String]?
 
     init() {
         let d = UserDefaults.standard
@@ -77,6 +85,18 @@ final class LiveStore {
         watchSessionSender.onWatchCommand = { [weak self] request in
             self?.applyWatchCommand(request)
         }
+        // An exercise created offline can get another id from the server.
+        NotificationCenter.default.addObserver(
+            forName: .exerciseIdRemapped, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let from = note.userInfo?["from"] as? String, let to = note.userInfo?["to"] as? String else { return }
+            Task { @MainActor [weak self] in self?.remapExercise(from: from, to: to) }
+        }
+    }
+
+    private func remapExercise(from old: String, to new: String) {
+        if session != nil { update { s, _ in s.remapExercise(from: old, to: new) } }
+        LiveStoreStorage.writeQueue.async { LiveStoreStorage.remapExercise(from: old, to: new) }
     }
 
     // MARK: Lifecycle
@@ -84,6 +104,7 @@ final class LiveStore {
     /// Loads the session of `person` from local storage only. The live draft
     /// never touches the server; the finished workout syncs at save time.
     func load(person: String) async {
+        unloaded = false
         if personId != person {
             personId = person
             session = LiveStoreStorage.read(person)
@@ -94,8 +115,10 @@ final class LiveStore {
     /// Starts a session, empty or with exercises (e.g. a repeated workout).
     /// `planId` / `planDayId` link the local draft to its plan day; they only
     /// reach the server when the finished workout is explicitly saved.
-    func start(exercises: [LiveExercise] = [], title: String = "", planId: String? = nil, planDayId: String? = nil) {
-        guard personId != nil else { return }
+    /// Returns false when a workout is already running: it is never overwritten.
+    @discardableResult
+    func start(exercises: [LiveExercise] = [], title: String = "", planId: String? = nil, planDayId: String? = nil) -> Bool {
+        guard session == nil, personId != nil else { return false }
         var fresh = LiveSession(date: DayString.today, now: LiveSession.nowMs)
         fresh.exercises = exercises
         fresh.title = title
@@ -104,6 +127,7 @@ final class LiveStore {
         session = fresh
         afterChange()
         Analytics.send("Workout.liveStarted")
+        return true
     }
 
     /// Bumped when a plan-day start should bring the live tab to the front
@@ -115,10 +139,9 @@ final class LiveStore {
     /// session is never overwritten.
     @discardableResult
     func startFromPlanDay(exercises: [LiveExercise], title: String, planId: String, planDayId: String) -> Bool {
-        guard session == nil, personId != nil else { return false }
-        start(exercises: exercises, title: title, planId: planId, planDayId: planDayId)
+        guard start(exercises: exercises, title: title, planId: planId, planDayId: planDayId) else { return false }
         presentLiveCount += 1
-        return session != nil
+        return true
     }
 
     /// Applies a change with the current time and persists it.
@@ -181,6 +204,8 @@ final class LiveStore {
         personId = nil
         session = nil
         presented = false
+        unloaded = true
+        cachedNames = nil
         afterChange(save: false)
     }
 
@@ -199,6 +224,8 @@ final class LiveStore {
     }
 
     private func signal() {
+        // In the background the scheduled notification does this.
+        guard UIApplication.shared.applicationState != .background else { return }
         if haptics { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
         if sound { AudioServicesPlaySystemSound(1005) }
     }
@@ -223,70 +250,52 @@ final class LiveStore {
     /// Mirrors the current session to the watch (N3 milestone 3). Called
     /// only from `afterChange` — i.e. on start, set/rest changes, and
     /// pause/resume via `update` — never from a background loop. A nil
-    /// session (finished/discarded) sends nothing extra: the watch
-    /// contract has no phase field, so the watch keeps the last
-    /// snapshot and shows its `updatedAt` staleness.
+    /// session (finished/discarded) sends the sender's terminal
+    /// `isEnded` snapshot so the watch stops presenting a live session.
+    /// A live session with nothing shown yet keeps the last snapshot
+    /// (there is nothing to mirror and the session is not over).
     private func sendWatchSnapshot() {
-        guard let session,
-              let shown = session.setTimerExercise ?? session.currentExercise else {
+        guard let session else {
             watchSessionSender.send(nil)
             return
         }
-        let snapshot = PhoneWatchSessionSnapshot.make(
+        guard let index = session.shownExerciseIndex else { return }
+        let shown = session.exercises[index]
+        var snapshot = PhoneWatchSessionSnapshot.make(
             from: session,
             shown: shown,
             exerciseName: name(of: shown),
             nowMs: LiveSession.nowMs
         )
+        snapshot.lastCommandId = handledWatchCommands.last
         watchSessionSender.send(snapshot)
     }
 
-    /// Applies a watch command (N3 milestones 4-5) through the same
-    /// public `update` actions — and the same `pause`/`resume`/`logSet`
-    /// mutations — as the on-phone buttons, so save, `afterChange`,
-    /// Live Activity, outbox-adjacent and watch-snapshot semantics stay
-    /// single-sourced in this store. No session (or already in the
-    /// requested state) is a no-op via `update`'s nil guard and the
-    /// mutations' own guards; unknown commands never reach here
-    /// (`WatchCommand.parse` filters them).
-    ///
-    /// `completeSet` mirrors the phone Finish-set orb exactly: it is
-    /// only offered in the `.active` stage (`LiveWorkoutLogic.stage`,
-    /// which excludes a running rest and a completed exercise) and
-    /// never while paused (the phone's paused overlay covers the
-    /// dock), so both are required here. Session-type exercises are
-    /// excluded exactly as the phone dock routes them: the dock sends
-    /// `session.currentExercise?.item.isSession == true` to
-    /// `sessionDock`/`finishSession` (`LiveWorkoutView.swift:753-756`)
-    /// and only the non-session branch reaches `activeDock`, so a
-    /// watch complete-set for a session exercise is ignored here.
-    /// The tapped snapshot set
-    /// number (`setIndex`, the 1-based `currentSet` at tap time) must
-    /// still be the shown set — `setTimerExercise ?? currentExercise`,
-    /// the same exercise `sendWatchSnapshot` mirrors — and that shown
-    /// exercise must be the current one `logSet` logs; otherwise the
-    /// command is stale/duplicate and ignored (idempotent). Values
-    /// always come from the phone pending set via `s.logSet(t)`; the
-    /// watch edits no numbers.
+    /// Applies a watch command (`LiveSession.apply`). The command id goes back
+    /// in the next snapshot even when nothing changed, so the watch knows the
+    /// phone has seen it; a repeated delivery is ignored.
     private func applyWatchCommand(_ request: WatchCommandRequest) {
-        switch request.command {
-        case .pause:
-            update { s, t in if !s.isPaused { s.pause(t) } }
-        case .resume:
-            update { s, t in if s.isPaused { s.resume(t) } }
-        case .completeSet:
-            guard let setIndex = request.setIndex else { return }
-            update { s, t in
-                guard !s.isPaused,
-                      LiveWorkoutLogic.stage(s) == .active,
-                      s.currentExercise?.item.isSession != true,
-                      let shown = s.setTimerExercise ?? s.currentExercise,
-                      s.currentExercise?.id == shown.id,
-                      shown.item.sets.count + 1 == setIndex
-                else { return }
-                s.logSet(t)
-            }
+        if let id = request.id {
+            guard !handledWatchCommands.contains(id) else { return }
+            handledWatchCommands = handledWatchCommands.suffix(19) + [id]
         }
+        restoreForWatchCommand()
+        guard session != nil else {
+            watchSessionSender.send(nil)
+            return
+        }
+        update { s, t in s.apply(request, t) }
+    }
+
+    /// A watch command can launch the app in the background, where no screen
+    /// loads the draft. Not after a sign-out in this process.
+    private func restoreForWatchCommand() {
+        guard personId == nil, !unloaded,
+              let person = UserDefaults.standard.string(forKey: "preworkout.activePersonId"), !person.isEmpty,
+              let draft = LiveStoreStorage.read(person) else { return }
+        // Without a draft nothing is set, so `load` still reads the file later.
+        personId = person
+        session = draft
     }
 
     private func updateIdleTimer() {
@@ -313,13 +322,13 @@ final class LiveStore {
     private func tick() {
         guard let s = session, !s.isPaused else { return }
         let now = LiveSession.nowMs
+        // More than a moment late = back from the background, where the
+        // notification already fired: don't play the signal a second time.
         if let r = s.rest, !r.alerted, r.remaining(now) <= 0 {
-            signal()
+            if r.remaining(now) > -1.5 { signal() }
             update { s, _ in s.rest?.alerted = true }
         }
         if let t = s.setTimer, t.shouldAlert(now) {
-            // If we returned after the background notification already fired,
-            // don't play the in-app signal a second time.
             let late = t.elapsed(now) - (t.targetSec ?? 0) >= 1.5
             if !late { signal() }
             update { s, _ in s.setTimer?.alerted = true }
@@ -337,6 +346,7 @@ final class LiveStore {
             }
             return
         }
+        requestNotificationsIfNeeded()
         let key = "\(r.itemId)-\(r.setIndex)-\(r.startedAt)-\(r.durationSec)"
         guard key != scheduledRest else { return }
         scheduledRest = key
@@ -349,6 +359,14 @@ final class LiveStore {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: r.remaining(now), repeats: false)
         center.removePendingNotificationRequests(withIdentifiers: [PhaseNotification.restId])
         center.add(UNNotificationRequest(identifier: PhaseNotification.restId, content: content, trigger: trigger))
+    }
+
+    /// Schedules again what was refused while the permission was undecided.
+    func rescheduleNotifications() {
+        scheduledRest = nil
+        scheduledSetTimer = nil
+        scheduleRestNotification()
+        scheduleSetTimerNotification()
     }
 
     /// Local notification at the absolute end of a set countdown (lock screen / background).
@@ -381,8 +399,20 @@ final class LiveStore {
 
     func name(of e: LiveExercise) -> String {
         e.item.sequence.count > 1
-            ? e.item.sequence.map(exerciseName).joined(separator: " → ")
-            : exerciseName(e.item.exerciseId)
+            ? e.item.sequence.map { resolvedName($0) }.joined(separator: " → ")
+            : resolvedName(e.item.exerciseId)
+    }
+
+    /// `exerciseName` returns the id itself until the library is loaded (right
+    /// after launch, or never when a watch command launched the app).
+    private func resolvedName(_ id: String) -> String {
+        let name = exerciseName(id)
+        guard name == id else { return name }
+        if cachedNames == nil {
+            let cached: [Exercise] = DiskCache.read("exercises") ?? []
+            cachedNames = Dictionary(cached.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        }
+        return cachedNames?[id] ?? id
     }
 
     // MARK: Live Activity
@@ -404,17 +434,18 @@ final class LiveStore {
     /// stored handle into Activity.update, which is @concurrent in the iOS 27 SDK.
     private func applyActivity() async {
         guard let s = session else {
-            lastContent = nil
-            activity = nil
-            for a in Activity<WorkoutActivityAttributes>.activities {
-                await a.end(nil, dismissalPolicy: .immediate)
-            }
+            await endActivities()
             return
         }
+        // The title is fixed per activity, so another workout needs a new one.
+        if let owner = activitySessionId, owner != s.id { await endActivities() }
+        activitySessionId = s.id
         let state = LiveActivityContentBuilder.content(s, activityName: {
             LiveActivityContentBuilder.shortened(name(of: $0))
         })
         guard state != lastContent else { return }
+        // The user swiped it away: leave it closed for this workout.
+        if activity?.activityState == .dismissed { return }
         lastContent = state
         if let current = activity, current.activityState == .active || current.activityState == .stale {
             // Activity.update is @concurrent in the iOS 27 SDK, so the compiler
@@ -424,12 +455,26 @@ final class LiveStore {
             await current.update(ActivityContent(state: state, staleDate: nil))
             return
         }
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            lastContent = nil
+            return
+        }
         let title = s.title.trimmingCharacters(in: .whitespaces).isEmpty ? String(localized: "Workout") : s.title
         activity = try? Activity.request(
             attributes: WorkoutActivityAttributes(title: title),
             content: ActivityContent(state: state, staleDate: nil),
             pushType: nil
         )
+        // Refused (the app is in the background): try again on the next change.
+        if activity == nil { lastContent = nil }
+    }
+
+    private func endActivities() async {
+        lastContent = nil
+        activity = nil
+        activitySessionId = nil
+        for a in Activity<WorkoutActivityAttributes>.activities {
+            await a.end(nil, dismissalPolicy: .immediate)
+        }
     }
 }

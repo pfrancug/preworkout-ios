@@ -1,42 +1,10 @@
 import Foundation
 import WatchConnectivity
 
-/// Phone-side mirror of the watch live-session snapshot
-/// (`WatchSessionSnapshot` in `PreWorkoutWatch/WatchSessionModels.swift`).
-/// Deliberately duplicated instead of shared, like the watch struct:
-/// the watch target cannot link `Shared/` (ActivityKit is iOS-only) and
-/// the phone shape depends on app models (`LiveSession`).
-/// Field names and types match the watch struct 1:1 so the JSON payload
-/// decodes there unchanged; `transportKey` must stay identical in value.
-struct PhoneWatchSessionSnapshot: Codable, Sendable {
-    /// Application-context key for the JSON-encoded snapshot.
-    /// Value identical to `WatchSessionSnapshot.transportKey` on the watch.
-    static let transportKey = "watchSessionSnapshotData"
+/// The shared snapshot under its phone-side name.
+typealias PhoneWatchSessionSnapshot = WatchSessionSnapshot
 
-    var exerciseName: String
-    /// Stable identity of the shown exercise (catalog id, milestone 5
-    /// fix B-W5-2); optional, so snapshots encoded before this field
-    /// existed still decode on the watch (synthesized `Codable`).
-    var exerciseId: String?
-    var currentSet: Int
-    var plannedSets: Int
-    var reps: Int?
-    var weightKg: Double?
-    /// Pending set's target duration in seconds (milestone 5, W-2);
-    /// nil for rep-based sets. Optional, so snapshots encoded before
-    /// this field existed still decode on the watch.
-    var durationSeconds: Int?
-    /// Whether the shown exercise is a session-type exercise
-    /// (`exercise.item.isSession`, milestone 5 fix B-W5-4); optional,
-    /// so snapshots encoded before this field existed still decode on
-    /// the watch (nil = legacy/not-session for the offer; the phone
-    /// receiver guard stays the apply-side authority).
-    var isSession: Bool?
-    var restEnd: Date?
-    var restPausedRemaining: Int?
-    var isPaused: Bool
-    var updatedAt: Date
-
+extension WatchSessionSnapshot {
     /// Builds the snapshot from the phone session state, mirroring the
     /// Live Activity `ContentState` mapping in `LiveStore` (shown exercise,
     /// 1-based set count, planned total floored at the current set, rest
@@ -56,49 +24,39 @@ struct PhoneWatchSessionSnapshot: Codable, Sendable {
                 restEnd = Date(timeIntervalSince1970: (rest.startedAt + rest.durationSec * 1000) / 1000)
             }
         }
-        let currentSet = exercise.item.sets.count + 1
-        return PhoneWatchSessionSnapshot(
+        return WatchSessionSnapshot(
             exerciseName: exerciseName,
             exerciseId: exercise.item.exerciseId,
-            currentSet: currentSet,
-            plannedSets: max(exercise.plannedSets, currentSet),
+            currentSet: exercise.shownSetNumber,
+            plannedSets: exercise.shownPlannedSets,
             reps: exercise.pending.reps,
             weightKg: exercise.pending.weightKg,
-            durationSeconds: exercise.pending.durationSeconds,
+            durationSeconds: exercise.pending.durationSeconds ?? exercise.pending.holdSeconds?.safeSeconds,
             isSession: exercise.item.isSession,
             restEnd: restEnd,
             restPausedRemaining: restPausedRemaining,
             isPaused: session.isPaused,
-            updatedAt: Date(timeIntervalSince1970: nowMs / 1000)
+            updatedAt: Date(timeIntervalSince1970: nowMs / 1000),
+            itemId: exercise.item.id,
+            isExerciseDone: exercise.isComplete,
+            isSetTimerRunning: session.setTimer(ownedBy: exercise.item.id) != nil
         )
-    }
-
-    /// Snapshot-relevant equality: every field except `updatedAt`.
-    /// Used to hand a snapshot to `updateApplicationContext` only when the
-    /// shown content actually changed, never for unchanged re-sends.
-    func hasSameContent(as other: PhoneWatchSessionSnapshot) -> Bool {
-        exerciseName == other.exerciseName
-            && exerciseId == other.exerciseId
-            && currentSet == other.currentSet
-            && plannedSets == other.plannedSets
-            && reps == other.reps
-            && weightKg == other.weightKg
-            && durationSeconds == other.durationSeconds
-            && isSession == other.isSession
-            && restEnd == other.restEnd
-            && restPausedRemaining == other.restPausedRemaining
-            && isPaused == other.isPaused
     }
 }
 
 /// Sends live-session snapshots to the paired watch via
 /// `WCSession.updateApplicationContext` (latest context wins; the watch
 /// keeps the last received snapshot). Called only on live-session state
-/// changes (`LiveStore.afterChange`), and only when the snapshot content
-/// changed. Activation is guarded: no session in previews/tests, no-op
-/// when WCSession is unsupported or no watch is paired (the latest
-/// snapshot stays pending and is flushed on activation/pairing change).
-/// Nothing about the session is ever logged.
+/// changes (`LiveStore.afterChange`): every phase change — start,
+/// exercise/set, rest, pause/resume, and session end — reaches
+/// `send`, which suppresses only content-identical repeats. Session end
+/// sends one terminal `isEnded` snapshot, and the latest snapshot is
+/// re-offered after a delivery gap (activation, pairing/watch change,
+/// reachability regained) with a fresh `sentAt`. Activation is guarded:
+/// no session in previews/tests, no-op when WCSession is unsupported or
+/// no watch is paired (the latest snapshot stays pending and is flushed
+/// on activation/pairing change). Nothing about the session is ever
+/// logged.
 ///
 /// Watch commands (milestone 4) arrive on this same object: a
 /// `WCSession` has a single delegate, so a separate receiver activating
@@ -114,10 +72,11 @@ final class WatchSessionSender: NSObject {
     private var pending: PhoneWatchSessionSnapshot?
     /// Last snapshot handed to `updateApplicationContext` successfully.
     private var lastSent: PhoneWatchSessionSnapshot?
-    /// Receives parsed watch commands (`pause`/`resume`/`completeSet`,
-    /// milestones 4-5). Wired by `LiveStore` to its `update`-based apply
-    /// path; the default is inert so receiving never mutates state until
-    /// wired.
+    /// The session ended before activation, with nothing sent in this process.
+    private var endRequested = false
+    /// Receives parsed watch commands. Wired by `LiveStore` to its
+    /// `update`-based apply path; the default is inert so receiving never
+    /// mutates state until wired.
     var onWatchCommand: @MainActor (WatchCommandRequest) -> Void = { _ in }
 
     override init() {
@@ -150,40 +109,99 @@ final class WatchSessionSender: NSObject {
             || NSClassFromString("XCTestCase") != nil
     }
 
-    /// Queues the latest snapshot for delivery. `nil` (no/finished/discarded
-    /// session) sends nothing and drops any pending snapshot: the watch
-    /// contract has no phase field, so the watch keeps its last snapshot
-    /// and shows its `updatedAt` staleness instead.
+    /// Queues the latest snapshot for delivery. `nil` (finished/discarded)
+    /// sends the one terminal `isEnded` snapshot derived from the last
+    /// delivered content instead of leaving the watch on a live-looking
+    /// session until it reads as stale (gap closed from the earlier
+    /// `send(nil)`-sends-nothing behaviour, designer N-W4-D5).
     func send(_ snapshot: PhoneWatchSessionSnapshot?) {
         guard let snapshot else {
-            pending = nil
-            lastSent = nil
+            sendEnded()
             return
         }
-        if let lastSent, lastSent.hasSameContent(as: snapshot) { return }
+        endRequested = false
+        // Undelivered state always wins: a newer snapshot replaces a
+        // pending older one even if it happens to match `lastSent`
+        // again (pause -> resume while unpaired must not replay the
+        // stale pause later).
+        if let pending, pending.hasSameContent(as: snapshot) { return }
+        if pending == nil, let lastSent, lastSent.hasSameContent(as: snapshot) { return }
         pending = snapshot
         flushPending()
     }
 
+    /// Session ended (finished or discarded): hands the watch one
+    /// terminal snapshot built from the last delivered content, with
+    /// `isEnded = true`, no rest and not paused, so the watch can stop
+    /// offering a live session. Sent exactly once — a repeated end
+    /// (another `clear`/`unload` while the last delivery was already
+    /// terminal) is a no-op. When nothing was ever delivered the watch
+    /// has no live session to end: the pending snapshot is dropped
+    /// (previous behaviour) and no terminal payload is sent. Before
+    /// activation that is not known yet: `didActivate` settles it.
+    private func sendEnded() {
+        guard var ended = pending ?? lastSent, ended.isEnded != true else {
+            pending = nil
+            endRequested = lastSent == nil && !isActivated
+            return
+        }
+        ended.isEnded = true
+        ended.isPaused = false
+        ended.restEnd = nil
+        ended.restPausedRemaining = nil
+        pending = ended
+        flushPending()
+    }
+
+    /// `previous` is the context sent by an earlier launch: the state the
+    /// watch still shows, so a session that ended since then can be closed.
+    private func didActivate(previous: PhoneWatchSessionSnapshot?) {
+        if lastSent == nil { lastSent = previous }
+        if endRequested {
+            endRequested = false
+            sendEnded()
+        } else {
+            reofferLatest()
+        }
+    }
+
     private func flushPending() {
-        guard let session, isActivated, session.isPaired, let pending else { return }
+        guard let session, isActivated, session.isPaired,
+              var snapshot = pending else { return }
+        // Freshness stamp: the watch renders when the phone last handed
+        // this snapshot over. Stamped per delivery attempt (including a
+        // content-identical re-send), never compared by the phone.
+        snapshot.sentAt = Date()
         // Default JSON strategies on purpose: the watch decodes with a
-        // default `JSONDecoder()` (`WatchSessionModels.decode`), so the
+        // default `JSONDecoder()` (`WatchSessionSnapshot.decode`), so the
         // phone must encode with a default `JSONEncoder()` — setting
         // `.iso8601` on one side only would break the Date fields.
-        guard let data = try? JSONEncoder().encode(pending) else {
+        guard let data = try? JSONEncoder().encode(snapshot) else {
             self.pending = nil
             return
         }
         do {
             try session.updateApplicationContext([PhoneWatchSessionSnapshot.transportKey: data])
-            lastSent = pending
+            lastSent = snapshot
             self.pending = nil
         } catch {
             // Not delivered (e.g. paired state just changed): keep it
             // pending for the next activation/pairing callback. Nothing
             // about the session is logged here.
         }
+    }
+
+    /// Recovery after a delivery gap (reachability regained, watch
+    /// paired/changed, session (re)activated): whatever is still
+    /// undelivered wins over the last delivered snapshot — application
+    /// context is latest-wins, so an unreachable-period snapshot is
+    /// re-offered rather than skipped. Re-offering unchanged content is
+    /// what refreshes the watch-side `sentAt`; if nothing exists yet
+    /// this is a no-op. An already delivered end is not repeated.
+    private func reofferLatest() {
+        if pending == nil, lastSent?.isEnded == true { return }
+        pending = pending ?? lastSent
+        flushPending()
     }
 }
 
@@ -198,20 +216,39 @@ extension WatchSessionSender: WCSessionDelegate {
         error: Error?
     ) {
         let activated = activationState == .activated
+        let previous = PhoneWatchSessionSnapshot.decode(applicationContext: session.applicationContext)
         Task { @MainActor [weak self] in
             self?.isActivated = activated
-            if activated { self?.flushPending() }
+            // Re-offer the latest snapshot after (re)activation: a
+            // deactivated/switched session may have missed deliveries
+            // (e.g. the watch was switched), and application context is
+            // latest-wins. Activation failure is not raised here (the
+            // phone has no watch UI); the snapshot stays pending and
+            // the next successful activation flushes it.
+            if activated { self?.didActivate(previous: previous) }
         }
     }
 
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
         Task { @MainActor [weak self] in
-            self?.flushPending()
+            self?.reofferLatest()
         }
     }
 
-    /// Watch command receiver (milestones 4-5): only
-    /// `pause`/`resume`/`completeSet` under the `watchCommand` key are
+    /// Reachability regained: the watch may have missed the context
+    /// while unreachable (foreground not running, connection dropped),
+    /// so the latest snapshot — undelivered first — is re-sent with a
+    /// fresh `sentAt`. Going unreachable is a no-op (still paired, the
+    /// system keeps the last context).
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        let reachable = session.isReachable
+        Task { @MainActor [weak self] in
+            guard let self, reachable else { return }
+            self.reofferLatest()
+        }
+    }
+
+    /// Watch command receiver: only known `WatchCommand` payloads are
     /// acted on — everything else is ignored by `WatchCommand.parse`.
     /// A delivered message implies the watch was
     /// reachable at send time, so no extra reachability check applies on

@@ -16,6 +16,8 @@ struct ExerciseEditorView: View {
     @State private var saving = false
     @State private var error: String?
     @State private var saved = 0
+    @State private var original: ExerciseInput
+    @State private var confirmDiscard = false
 
     private enum ChainSlot: String, Identifiable {
         case prev, next
@@ -26,6 +28,7 @@ struct ExerciseEditorView: View {
         self.exercise = exercise
         let input = exercise.map(ExerciseInput.init) ?? ExerciseInput()
         _input = State(initialValue: input)
+        _original = State(initialValue: input)
         _muscles = State(initialValue: input.muscles.joined(separator: ", "))
         _musclesPrimary = State(initialValue: input.musclesPrimary.joined(separator: ", "))
         _equipment = State(initialValue: input.equipment.joined(separator: ", "))
@@ -107,7 +110,10 @@ struct ExerciseEditorView: View {
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if isDirty { confirmDiscard = true } else { dismiss() }
+                    }
+                    .disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if saving {
@@ -127,6 +133,8 @@ struct ExerciseEditorView: View {
                     }
                 }
             }
+            .discardChangesAlert(isPresented: $confirmDiscard) { dismiss() }
+            .interactiveDismissDisabled(isDirty || saving)
             .sensoryFeedback(.success, trigger: saved)
             .task { await store.loadIfNeeded() }
         }
@@ -153,8 +161,17 @@ struct ExerciseEditorView: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel(Text("Clear"))
             }
         }
+    }
+
+    private var isDirty: Bool {
+        input != original
+            || muscles != original.muscles.joined(separator: ", ")
+            || musclesPrimary != original.musclesPrimary.joined(separator: ", ")
+            || equipment != original.equipment.joined(separator: ", ")
+            || variants != original.variants.joined(separator: "\n")
     }
 
     private static func list(_ raw: String, separator: Character) -> [String] {
@@ -175,12 +192,10 @@ struct ExerciseEditorView: View {
         body.family = body.family?.trimmingCharacters(in: .whitespaces)
         if body.family?.isEmpty == true { body.family = nil }
 
-        if body.name.count > 120 { error = String(localized: "The name can be at most 120 characters."); return }
-        if body.muscles.count > 20 || body.equipment.count > 20 || body.variants.count > 20 {
-            error = String(localized: "Each list can have at most 20 items.")
+        if let message = body.limitError {
+            error = message
             return
         }
-        if body.description.count > 2000 { error = String(localized: "The description can be at most 2000 characters."); return }
         if let id = exercise?.id, body.prevExerciseId == id || body.nextExerciseId == id {
             error = String(localized: "An exercise can't link to itself.")
             return
@@ -202,5 +217,24 @@ struct ExerciseEditorView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+extension ExerciseInput {
+    /// Localized message when the server's `exerciseInputSchema` would refuse the input.
+    var limitError: String? {
+        if name.count > 120 { return String(localized: "The name can be at most 120 characters.") }
+        if [muscles, musclesPrimary, equipment, variants].contains(where: { $0.count > 20 }) {
+            return String(localized: "Each list can have at most 20 items.")
+        }
+        if (muscles + musclesPrimary + equipment).contains(where: { $0.count > 60 }) {
+            return String(localized: "A muscle or equipment name can be at most 60 characters.")
+        }
+        if variants.contains(where: { $0.count > 200 }) {
+            return String(localized: "A variant can be at most 200 characters.")
+        }
+        if (family?.count ?? 0) > 120 { return String(localized: "The family can be at most 120 characters.") }
+        if description.count > 2000 { return String(localized: "The description can be at most 2000 characters.") }
+        return nil
     }
 }

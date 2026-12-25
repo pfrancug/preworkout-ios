@@ -42,6 +42,8 @@ struct CalendarDaySection: View {
                     onAdd()
                 } label: {
                     Image(systemName: "plus.circle")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel(Text("Add activity"))
             }
@@ -111,6 +113,7 @@ struct CalendarItemLabel: View {
             Image(systemName: item.symbol)
                 .foregroundStyle(item.color)
                 .frame(width: 28)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(verbatim: item.title)

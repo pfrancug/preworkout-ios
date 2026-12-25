@@ -17,13 +17,14 @@ struct WorkoutEditorView: View {
     @State private var saved = 0
     /// Stable id for a retried create (the API dedupes by id).
     @State private var createId = newId()
-    private let original: WorkoutDraft
+    /// Kept in state: the parent builds a new draft (new set ids) on every redraw.
+    @State private var original: WorkoutDraft
 
     init(workoutId: String?, draft: WorkoutDraft, onSaved: @escaping (Workout) -> Void) {
         self.workoutId = workoutId
         self.onSaved = onSaved
         _draft = State(initialValue: draft)
-        original = draft
+        _original = State(initialValue: draft)
     }
 
     var body: some View {
@@ -37,6 +38,7 @@ struct WorkoutEditorView: View {
 
                 Section {
                     Button("Add exercise", systemImage: "plus.circle.fill") { pickingExercise = true }
+                        .disabled(draft.exercises.count >= WorkoutDraft.maxExercises)
                 }
 
                 Section("Notes") {
@@ -65,10 +67,7 @@ struct WorkoutEditorView: View {
                 isEnabled: draft.validationError == nil,
                 isSaving: saving
             ) { Task { await save() } }
-            .alert("Discard changes?", isPresented: $confirmDiscard) {
-                Button("Discard changes", role: .destructive) { dismiss() }
-                Button("Cancel", role: .cancel) {}
-            }
+            .discardChangesAlert(isPresented: $confirmDiscard) { dismiss() }
             .sheet(isPresented: $pickingExercise) {
                 ExercisePickerView { exercise in
                     var set = WorkoutSet()
@@ -76,7 +75,7 @@ struct WorkoutEditorView: View {
                     draft.exercises.append(DraftExercise(exerciseId: exercise.id, sets: [set]))
                 }
             }
-            .interactiveDismissDisabled(draft != original)
+            .interactiveDismissDisabled(draft != original || saving)
             .sensoryFeedback(.success, trigger: saved)
             .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
             .task {
@@ -88,13 +87,14 @@ struct WorkoutEditorView: View {
 
     private var sessionSection: some View {
         Section {
-            DatePicker("Date", selection: $draft.date, displayedComponents: .date)
+            // An older future-dated workout still shows its own date, so it can be corrected.
+            DatePicker("Date", selection: $draft.date, in: ...max(Date(), original.date), displayedComponents: .date)
             TextField("Title (optional)", text: $draft.title)
                 .maxLength($draft.title, 120)
             Picker("Category", selection: $draft.categoryId) {
                 Text("None").tag(String?.none)
                 ForEach(appState.categories.filter { $0.archived != true || $0.id == draft.categoryId }) { category in
-                    Text(verbatim: "\(category.icon) \(category.name)").tag(Optional(category.id))
+                    Text(verbatim: category.displayName).tag(Optional(category.id))
                 }
             }
             IntField("Duration", value: $draft.durationMin, unit: "min", limit: Limits.sessionMinutes)
@@ -110,17 +110,19 @@ struct WorkoutEditorView: View {
                 get: { exercise.wrappedValue.isSession },
                 set: { on in
                     exercise.wrappedValue.kind = on ? "session" : "sets"
-                    if on {
-                        if exercise.wrappedValue.sets.isEmpty {
-                            exercise.wrappedValue.sets = [DraftSet(value: WorkoutSet())]
-                        } else if exercise.wrappedValue.sets.count > 1 {
-                            exercise.wrappedValue.sets = [exercise.wrappedValue.sets[0]]
-                        }
+                    // The other sets stay until save, so switching back restores them.
+                    if on, exercise.wrappedValue.sets.isEmpty {
+                        exercise.wrappedValue.sets = [DraftSet(value: WorkoutSet())]
                     }
                 }
             ))
             if value.isSession {
                 sessionFields(exercise)
+                if value.sets.count > 1 {
+                    Text("A session is saved with the first set only.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             } else {
                 ForEach(Array(exercise.sets.enumerated()), id: \.element.wrappedValue.id) { item in
                     setRow(item.element, number: item.offset + 1, measurement: measurement, sequence: value.sequence)
@@ -131,7 +133,7 @@ struct WorkoutEditorView: View {
                     let template = exercise.wrappedValue.sets.last?.value ?? WorkoutSet()
                     exercise.wrappedValue.sets.append(DraftSet(value: template))
                 }
-                .disabled(value.sets.count >= 50)
+                .disabled(value.sets.count >= WorkoutDraft.maxSets)
             }
 
             TextField("Variant (optional)", text: exercise.variant.orEmpty)
@@ -155,6 +157,7 @@ struct WorkoutEditorView: View {
                     Image(systemName: "ellipsis.circle")
                         .imageScale(.large)
                 }
+                .accessibilityLabel(Text("More"))
             }
             .textCase(nil)
         }
@@ -193,7 +196,7 @@ struct WorkoutEditorView: View {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .frame(width: 26, alignment: .leading)
-                Text(SetFormat.summary(set.wrappedValue.value))
+                Text(SetFormat.summary(set.wrappedValue.value, addedWeight: measurement != "reps_weight"))
                 Spacer()
                 if set.wrappedValue.value.isWarmup { Tag("Warm-up", color: .orange) }
             }
@@ -290,7 +293,7 @@ struct SetEditorView: View {
             Section {
                 DecimalField("RPE", value: $set.rpe, limit: Limits.rpe)
                 IntField("RIR", value: $set.rir, limit: Limits.rir)
-                DurationField("Rest after set", wholeSeconds: $set.restSeconds)
+                DurationField("Rest after set", wholeSeconds: restSeconds)
             } header: {
                 Text("Intensity")
             } footer: {
@@ -313,6 +316,14 @@ struct SetEditorView: View {
         .onChange(of: set.steps) { _, _ in
             set.applySteps(sequence: sequence)
         }
+    }
+
+    /// The rest limit of the server is lower than the general duration limit.
+    private var restSeconds: Binding<Int?> {
+        Binding(
+            get: { set.restSeconds },
+            set: { new in set.restSeconds = new.map { Limits.restSeconds.clamp(Double($0)).safeInt } }
+        )
     }
 
     @ViewBuilder

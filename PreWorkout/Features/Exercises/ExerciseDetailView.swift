@@ -171,6 +171,7 @@ struct ExerciseDetailView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                    .accessibilityLabel(Text("More"))
                 }
             }
         }
@@ -268,6 +269,8 @@ struct AliasesEditorView: View {
     @State private var saving = false
     @State private var error: String?
     @State private var saved = 0
+    @State private var original: [String]
+    @State private var confirmDiscard = false
 
     struct AliasItem: Identifiable, Hashable {
         let id = UUID()
@@ -277,6 +280,7 @@ struct AliasesEditorView: View {
     init(exercise: Exercise) {
         self.exercise = exercise
         _aliases = State(initialValue: exercise.aliases.map { AliasItem(text: $0) })
+        _original = State(initialValue: exercise.aliases)
     }
 
     var body: some View {
@@ -301,7 +305,10 @@ struct AliasesEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if isDirty { confirmDiscard = true } else { dismiss() }
+                    }
+                    .disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if saving {
@@ -311,8 +318,14 @@ struct AliasesEditorView: View {
                     }
                 }
             }
+            .discardChangesAlert(isPresented: $confirmDiscard) { dismiss() }
+            .interactiveDismissDisabled(isDirty || saving)
             .sensoryFeedback(.success, trigger: saved)
         }
+    }
+
+    private var isDirty: Bool {
+        aliases.map(\.text).filter { !$0.isEmpty } != original
     }
 
     private func save() async {

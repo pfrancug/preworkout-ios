@@ -72,6 +72,7 @@ extension LiveSession {
         if rest?.itemId == removed.item.id { rest = nil }
         clearSetTimer(ownedBy: removed.item.id)
         current = max(0, next)
+        normalizeGroupContiguity()
     }
 
     /// Adds a library exercise at the end, right after the current one, in a
@@ -81,6 +82,8 @@ extension LiveSession {
         if mode == .combo, let cur {
             let seq = cur.item.sequence.count > 1 ? cur.item.sequence + [exerciseId] : [cur.item.exerciseId, exerciseId]
             exercises[current].item.sequence = seq
+            // A timer already running belongs to the movement that was there.
+            if cur.item.sequence.count <= 1, isSetTimer(for: cur.item.id) { setTimer?.stepIndex = 0 }
             return
         }
         var fresh = LiveExercise(item: WorkoutExercise(exerciseId: exerciseId), defaultRest: cur?.restSeconds ?? defaultRest)
@@ -114,7 +117,8 @@ extension LiveSession {
         exercises.indices.filter { exercises[$0].item.groupId == groupId }
     }
 
-    private mutating func collapseSingletons() {
+    /// A group with one member left is not a superset any more.
+    mutating func collapseSingletons() {
         var counts: [String: Int] = [:]
         for e in exercises { if let g = e.item.groupId { counts[g, default: 0] += 1 } }
         for i in exercises.indices {
@@ -163,8 +167,27 @@ extension LiveSession {
             item.groupId = e.item.groupId
             return LiveExercise(item: item, defaultRest: e.restSeconds)
         }
+        if isSetTimer(for: e.item.id) {
+            // Only the first movement keeps this exercise's id (and its timer).
+            if (setTimer?.stepIndex ?? 0) > 0 { setTimer = nil } else { setTimer?.stepIndex = nil }
+        }
         exercises.replaceSubrange(index...index, with: [head] + extras)
+        if index < current { current += extras.count }
         collapseSingletons()
+    }
+
+    /// Replaces a library exercise id everywhere in the session.
+    mutating func remapExercise(from old: String, to new: String) {
+        func remap(_ set: inout WorkoutSet) {
+            for i in set.steps.indices where set.steps[i].exerciseId == old { set.steps[i].exerciseId = new }
+        }
+        for i in exercises.indices {
+            if exercises[i].item.exerciseId == old { exercises[i].item.exerciseId = new }
+            exercises[i].item.sequence = exercises[i].item.sequence.map { $0 == old ? new : $0 }
+            for k in exercises[i].item.sets.indices { remap(&exercises[i].item.sets[k]) }
+            for k in exercises[i].repeatedSets.indices { remap(&exercises[i].repeatedSets[k]) }
+            remap(&exercises[i].pending)
+        }
     }
 
     var incomplete: [Int] { exercises.indices.filter { exercises[$0].hasIncompleteSets } }

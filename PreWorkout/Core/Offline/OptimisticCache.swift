@@ -1,171 +1,312 @@
 import Foundation
 
-/// Shows a write that is waiting in the outbox as if the server had accepted it: the cached lists
-/// (read offline by `APIClient.get`) are patched. The next successful flush drops these entries
-/// and the screens read the server's answer.
+/// Shows writes in the cached lists before the server's answer is read: a write waiting in the
+/// outbox is patched into the cache (and into every fresh server answer, see `APIClient.get`),
+/// and a write the server accepted updates the offline copy instead of deleting it.
+/// Patched entries have no ETag, so the next read online fetches the full answer.
 enum OptimisticCache {
-    private typealias Object = [String: Any]
+    typealias Object = [String: Any]
 
-    private static func cacheKey(_ name: String, person: String?) -> DiskCache.Key? {
-        guard let userId = DiskCache.currentUserId() else { return nil }
-        return DiskCache.Key(userId: userId, personId: person, name: name)
+    /// Read-modify-write of cache files runs on several tasks.
+    private static let lock = NSRecursiveLock()
+
+    static func locked<T>(_ work: () throws -> T) rethrows -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return try work()
     }
 
-    private static func read(_ name: String, person: String?) -> Any? {
-        guard let key = cacheKey(name, person: person), let cached = DiskCache.readRaw(key) else { return nil }
-        return try? JSONSerialization.jsonObject(with: cached.data)
+    /// Cached responses a write changes.
+    static func names(_ item: OutboxItem) -> [String] {
+        switch item.kind {
+        case .diary: return ["diary"]
+        case .profile: return ["settings"]
+        case .workout: return ["workouts", "workout-" + workoutId(item)]
+        case .calendarNote: return ["calendar-notes"]
+        case .calendarEntry: return ["calendar-entries"]
+        case .goal: return ["goals"]
+        case .exercise: return item.path.hasSuffix("/hidden") ? [] : ["exercises"]
+        }
     }
 
-    private static func write(_ value: Any, name: String, person: String?) {
-        guard let key = cacheKey(name, person: person),
-              JSONSerialization.isValidJSONObject(value),
-              let data = try? JSONSerialization.data(withJSONObject: value) else { return }
-        DiskCache.writeRaw(key, etag: nil, data: data)
+    // MARK: Cache files
+
+    /// Patches a queued write into the cache.
+    static func apply(_ item: OutboxItem, userId: String) {
+        for name in names(item) {
+            change(name, userId: userId, person: item.personId) { patched($0, name: name, with: item) }
+        }
+    }
+
+    /// The server accepted `item`: the cached copy gets the answered record.
+    /// Lists that were never loaded stay absent, because one record is not the whole list.
+    static func delivered(_ item: OutboxItem, response: Data?, userId: String) {
+        for name in names(item) {
+            change(name, userId: userId, person: item.personId) { current in
+                guard current != nil || name.hasPrefix("workout-") else { return nil }
+                return accepted(current, name: name, item: item, response: response)
+            }
+        }
+    }
+
+    /// Changes one cached response; `edit` returns nil to leave no cached copy.
+    static func change(_ name: String, userId: String, person: String?, _ edit: (Any?) -> Any?) {
+        guard DiskCache.currentUserId() == userId else { return }
+        let key = DiskCache.Key(userId: userId, personId: person, name: name)
+        locked {
+            let current = DiskCache.readRaw(key).flatMap { json($0.data) }
+            if let value = edit(current) {
+                if let data = data(value) { DiskCache.writeRaw(key, etag: nil, data: data) }
+            } else if current != nil {
+                DiskCache.remove(key)
+            }
+        }
+    }
+
+    /// A server answer with the writes that still wait patched in.
+    static func overlay(_ data: Data, name: String, items: [OutboxItem]) -> Data {
+        guard !items.isEmpty else { return data }
+        var value = json(data)
+        for item in items { value = patched(value, name: name, with: item) }
+        return value.flatMap(Self.data) ?? data
+    }
+
+    private static func json(_ data: Data) -> Any? {
+        try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+    }
+
+    private static func data(_ value: Any) -> Data? {
+        guard value is NSNull || JSONSerialization.isValidJSONObject(value) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed])
+    }
+
+    // MARK: Patches
+
+    /// `current` cached value of `name` as it looks once the server has `item`.
+    static func patched(_ current: Any?, name: String, with item: OutboxItem) -> Any? {
+        let body = OutboxRules.object(item.body) ?? [:]
+        switch item.kind {
+        case .diary:
+            var rows: [Object] = (current as? [Object]) ?? []
+            for patch in OutboxRules.diaryPatches(item) { rows = diary(rows, patch: patch) }
+            return rows
+        case .profile:
+            return ((current as? Object) ?? [:]).merging(body) { _, new in new }
+        case .goal:
+            let removed = ["kcal", "protein", "fat", "carbs"].allSatisfy { body[$0] == nil || body[$0] is NSNull }
+            return removed ? (NSNull() as Any) : (body as Any)
+        case .exercise:
+            return exercises((current as? [Object]) ?? [], item: item, body: body)
+        case .workout:
+            let id = workoutId(item)
+            if name == "workouts" { return workouts((current as? [Object]) ?? [], id: id, item: item, body: body) }
+            return item.method == "DELETE" ? nil : body
+        case .calendarNote:
+            var notes = (current as? [String: String]) ?? [:]
+            let note = (body["note"] as? String) ?? ""
+            notes[lastSegment(item.path)] = note.isEmpty ? nil : note
+            return notes
+        case .calendarEntry:
+            return calendar((current as? [String: [String: Object]]) ?? [:], item: item, body: body)
+        }
+    }
+
+    /// Like `patched`, but with the record the server answered with.
+    static func accepted(_ current: Any?, name: String, item: OutboxItem, response: Data?) -> Any? {
+        let answer = response.flatMap(json)
+        switch item.kind {
+        case .diary:
+            let rows: [Object] = (answer as? [Object]) ?? (answer as? Object).map { [$0] } ?? []
+            guard !rows.isEmpty, rows.allSatisfy({ $0["date"] is String }) else { break }
+            var list: [Object] = (current as? [Object]) ?? []
+            for row in rows {
+                if let index = diaryIndex(list, of: row) { list[index] = row } else { list.append(row) }
+            }
+            return list
+        case .exercise where item.method != "DELETE":
+            guard let record = answer as? Object, let id = record["id"] as? String else { break }
+            var list = (current as? [Object]) ?? []
+            // An older server ignores the id the app chose.
+            if let tempId = OutboxRules.tempExerciseId(item), tempId != id {
+                list.removeAll { ($0["id"] as? String) == tempId }
+            }
+            return upserted(list, record, id: id)
+        case .workout where item.method != "DELETE" && name != "workouts":
+            if let record = answer as? Object, record["id"] is String { return record }
+        case .calendarEntry where item.method == "POST":
+            guard let record = answer as? Object, let id = record["id"] as? String,
+                  let date = OutboxRules.object(item.body)?["date"] as? String else { break }
+            var days = (current as? [String: [String: Object]]) ?? [:]
+            days[date]?[entryId(item)] = nil
+            days[date, default: [:]][id] = record
+            return days
+        default:
+            break
+        }
+        return patched(current, name: name, with: item)
     }
 
     // MARK: Diary
 
-    static func diary(_ patch: DiaryWeightPatch, person: String) {
-        var rows = (read("diary", person: person) as? [Object]) ?? []
-        // Match the same logical record the server would merge into, never
-        // just the first row of the day: a divergent twin of the same day
-        // must survive an optimistic patch of the other record.
-        let index: Int?
-        if let id = patch.id, id > 0 {
-            index = rows.firstIndex { ($0["id"] as? Int) == id }
-        } else if let uuid = SyncConflict.normalizedClientUuid(patch.clientUuid) {
-            index = rows.firstIndex {
-                SyncConflict.normalizedClientUuid($0["clientUuid"] as? String) == uuid
-            }
-        } else {
-            // Legacy by-date patch (no id/UUID): the server merges into the
-            // latest row of the day, so patch that one and keep earlier rows.
-            index = rows.lastIndex { ($0["date"] as? String)?.hasPrefix(patch.date) == true }
+    /// The cached row a patch or server row belongs to: same id, same client UUID,
+    /// or the latest row of the day (the one the server merges into).
+    private static func diaryIndex(_ rows: [Object], of row: Object) -> Int? {
+        let id = (row["id"] as? Int) ?? 0
+        if id > 0, let index = rows.firstIndex(where: { ($0["id"] as? Int) == id }) { return index }
+        if let uuid = SyncConflict.normalizedClientUuid(row["clientUuid"] as? String),
+           let index = rows.firstIndex(where: {
+               SyncConflict.normalizedClientUuid($0["clientUuid"] as? String) == uuid
+                   && (id == 0 || (($0["id"] as? Int) ?? 0) == 0)
+           }) { return index }
+        let day = String(((row["date"] as? String) ?? "").prefix(10))
+        return rows.lastIndex {
+            // A record with its own server id never replaces another one.
+            ($0["date"] as? String)?.hasPrefix(day) == true && (id == 0 || (($0["id"] as? Int) ?? 0) == 0)
         }
-        var row: Object = index.map { rows[$0] } ?? ["id": 0, "date": patch.date]
-        if patch.includeWeight { row["weight"] = patch.weight ?? NSNull() }
-        if let source = patch.source { row["source"] = source.rawValue }
-        if patch.includeHealthWeight { row["healthWeight"] = patch.healthWeight ?? NSNull() }
-        if let uuid = SyncConflict.normalizedClientUuid(patch.clientUuid) {
-            row["clientUuid"] = uuid
+    }
+
+    private static func diary(_ rows: [Object], patch: Object) -> [Object] {
+        guard let date = patch["date"] as? String else { return rows }
+        var rows = rows
+        let index = diaryIndex(rows, of: patch)
+        var row: Object = index.map { rows[$0] } ?? ["id": patch["id"] ?? 0]
+        var patch = patch
+        let hasAppWeight = row["weight"] is NSNumber && (row["source"] as? String) != "health"
+        if (patch["source"] as? String) == "health", hasAppWeight {
+            // An import never overwrites the weight entered in the app.
+            let imported = patch["healthWeight"] ?? patch["weight"]
+            patch["weight"] = nil
+            patch["source"] = nil
+            patch["healthWeight"] = imported
+        }
+        for (key, value) in patch where key != "id" && key != "clientUuid" { row[key] = value }
+        row["date"] = date
+        if row["clientUuid"] == nil || row["clientUuid"] is NSNull { row["clientUuid"] = patch["clientUuid"] }
+        if patch["weight"] is NSNull, let imported = row["healthWeight"] as? NSNumber {
+            // Without an app weight the day shows the imported one.
+            row["weight"] = imported
+            row["source"] = "health"
         }
         if let index { rows[index] = row } else { rows.append(row) }
-        write(rows, name: "diary", person: person)
+        return rows
     }
 
-    // MARK: Profile
-
-    static func settings(_ body: Data, person: String) {
-        guard let key = cacheKey("settings", person: person) else { return }
-        DiskCache.writeRaw(key, etag: nil, data: body)
-    }
-
-    // MARK: Goal
-
-    /// A removed goal (all values nil) is cached as `null`, like the server answers.
-    static func goal(_ goal: NutritionGoalInput, body: Data, person: String) {
-        guard let key = cacheKey("goals", person: person) else { return }
-        let removed = goal.kcal == nil && goal.protein == nil && goal.fat == nil && goal.carbs == nil
-        DiskCache.writeRaw(key, etag: nil, data: removed ? Data("null".utf8) : body)
+    /// Takes the weight off a day that was never synced; an empty row disappears.
+    static func removingUnsyncedWeight(_ rows: [Object], date: String) -> [Object] {
+        rows.compactMap { row in
+            guard ((row["id"] as? Int) ?? 0) == 0, (row["date"] as? String)?.hasPrefix(date) == true else { return row }
+            var row = row
+            for field in ["weight", "healthWeight", "source"] { row[field] = nil }
+            let hasNutrition = ["kcal", "protein", "fat", "carbs"].contains { row[$0] is NSNumber }
+            return hasNutrition ? row : nil
+        }
     }
 
     // MARK: Exercises (shared library, cached without a person)
 
-    static func upsertExercise(_ object: [String: Any], id: String) {
-        var list = (read("exercises", person: nil) as? [Object]) ?? []
+    /// What the app shows for an exercise the server has not answered with yet.
+    static func newExercise(_ id: String) -> Object {
+        [
+            "id": id, "name": "", "aliases": [String](),
+            "modality": "other", "category": "skill",
+            "muscles": [String](), "musclesPrimary": [String](), "equipment": [String](),
+            "measurement": "reps", "description": "", "variants": [String](), "links": [Object](),
+            "isCustom": true, "archived": false,
+        ]
+    }
+
+    private static func exercises(_ list: [Object], item: OutboxItem, body: Object) -> [Object] {
+        let parts = item.path.split(separator: "/").map(String.init)
+        let pathId = parts.count > 1 ? parts[1].removingPercentEncoding ?? parts[1] : nil
+        guard let id = OutboxRules.tempExerciseId(item) ?? pathId else { return list }
+        if item.method == "DELETE" { return list.filter { ($0["id"] as? String) != id } }
+        var object = list.first { ($0["id"] as? String) == id } ?? newExercise(id)
+        for (key, value) in body where key != "clientId" { object[key] = value }
+        return upserted(list, object, id: id)
+    }
+
+    private static func upserted(_ list: [Object], _ object: Object, id: String) -> [Object] {
+        var list = list
         if let index = list.firstIndex(where: { ($0["id"] as? String) == id }) {
             list[index] = object
         } else {
             list.append(object)
         }
-        write(list, name: "exercises", person: nil)
-    }
-
-    static func removeExercise(_ id: String) {
-        var list = (read("exercises", person: nil) as? [Object]) ?? []
-        list.removeAll { ($0["id"] as? String) == id }
-        write(list, name: "exercises", person: nil)
+        return list
     }
 
     // MARK: Workouts
 
-    static func workout(_ input: WorkoutInput, body: Data, person: String) {
-        if let key = cacheKey("workout-\(input.id)", person: person) {
-            DiskCache.writeRaw(key, etag: nil, data: body)
-        }
-        var list = (read("workouts", person: person) as? [Object]) ?? []
-        let index = list.firstIndex { ($0["id"] as? String) == input.id }
-        var summary: Object = index.map { list[$0] } ?? [
-            "planDayName": NSNull(), "planName": NSNull(), "exerciseNames": [String]()
-        ]
-        summary["id"] = input.id
-        summary["date"] = input.date
-        summary["title"] = input.title
-        summary["categoryId"] = input.categoryId ?? NSNull()
-        summary["calendarEntryId"] = input.calendarEntryId ?? NSNull()
-        summary["planDayId"] = input.planDayId ?? NSNull()
-        summary["durationMin"] = input.durationMin ?? NSNull()
-        summary["rpe"] = input.rpe ?? NSNull()
-        summary["exerciseCount"] = input.exercises.count
-        summary["setCount"] = input.exercises.reduce(0) { $0 + $1.sets.count }
-        if let index { list[index] = summary } else { list.append(summary) }
-        write(list, name: "workouts", person: person)
+    private static func workoutId(_ item: OutboxItem) -> String {
+        String(item.key.dropFirst("workout:".count))
     }
 
-    static func removeWorkout(_ id: String, person: String) {
-        if var list = read("workouts", person: person) as? [Object] {
-            list.removeAll { ($0["id"] as? String) == id }
-            write(list, name: "workouts", person: person)
+    private static func workouts(_ list: [Object], id: String, item: OutboxItem, body: Object) -> [Object] {
+        var list = list
+        let index = list.firstIndex { ($0["id"] as? String) == id }
+        if item.method == "DELETE" {
+            if let index { list.remove(at: index) }
+            return list
         }
-        if let key = cacheKey("workout-\(id)", person: person) { DiskCache.remove(key) }
+        var summary: Object = index.map { list[$0] } ?? [
+            "planDayName": NSNull(), "planName": NSNull(), "exerciseNames": [String](),
+        ]
+        let exercises = (body["exercises"] as? [Object]) ?? []
+        summary["id"] = id
+        summary["date"] = body["date"] ?? summary["date"] ?? ""
+        summary["title"] = body["title"] ?? ""
+        for field in ["categoryId", "calendarEntryId", "planDayId", "durationMin", "rpe"] {
+            summary[field] = body[field] ?? NSNull()
+        }
+        summary["exerciseCount"] = exercises.count
+        var setCount = 0
+        for exercise in exercises { setCount += (exercise["sets"] as? [Any])?.count ?? 0 }
+        summary["setCount"] = setCount
+        if let index { list.remove(at: index) }
+        // Newest day first, like the server.
+        let date = (summary["date"] as? String) ?? ""
+        let position = list.firstIndex { (($0["date"] as? String) ?? "") <= date } ?? list.count
+        list.insert(summary, at: index.map { min($0, list.count) } ?? position)
+        return list
     }
 
     // MARK: Calendar
 
-    static func calendarNote(date: String, note: String, person: String) {
-        var notes = (read("calendar-notes", person: person) as? [String: String]) ?? [:]
-        if note.isEmpty { notes[date] = nil } else { notes[date] = note }
-        write(notes, name: "calendar-notes", person: person)
+    private static func entryId(_ item: OutboxItem) -> String {
+        String(item.key.dropFirst("entry:".count))
     }
 
-    static func createCalendarEntry(_ entry: CalendarEntry, date: String, person: String) {
-        var days = (read("calendar-entries", person: person) as? [String: [String: Object]]) ?? [:]
-        var byId = days[date] ?? [:]
-        let object: Object = [
-            "id": entry.id,
-            "type": entry.type,
-            "activityId": entry.activityId ?? NSNull(),
-            "name": entry.name ?? NSNull(),
-            "icon": entry.icon ?? NSNull(),
-            "color": entry.color ?? NSNull(),
-            "time": entry.time ?? NSNull(),
-            "timeEnd": entry.timeEnd ?? NSNull(),
-            "note": entry.note ?? NSNull(),
-            "clientUuid": entry.clientUuid ?? entry.id,
-        ]
-        byId[entry.id] = object
-        days[date] = byId
-        write(days, name: "calendar-entries", person: person)
+    private static func lastSegment(_ path: String) -> String {
+        let last = path.split(separator: "/").last.map(String.init) ?? ""
+        return last.removingPercentEncoding ?? last
     }
 
-    static func calendarEntry(_ id: String, patch: CalendarEntryPatch, person: String) {
-        guard var days = read("calendar-entries", person: person) as? [String: [String: Object]] else { return }
-        for (date, entries) in days where entries[id] != nil {
-            var entry = entries[id] ?? [:]
-            if patch.note.isEmpty { entry["note"] = nil } else { entry["note"] = patch.note }
-            entry["time"] = patch.time
-            entry["timeEnd"] = patch.timeEnd
+    private static func calendar(
+        _ days: [String: [String: Object]], item: OutboxItem, body: Object
+    ) -> [String: [String: Object]] {
+        var days = days
+        let id = entryId(item)
+        if item.method == "POST" {
+            guard let date = body["date"] as? String, var entry = body["entry"] as? Object else { return days }
+            entry["id"] = id
+            if entry["clientUuid"] == nil { entry["clientUuid"] = id }
+            days[date, default: [:]][id] = entry
+            return days
+        }
+        let patch = item.method == "DELETE" ? nil : body
+        for (date, entries) in days {
+            guard var entry = entries[id] else { continue }
+            guard let patch else {
+                days[date]?[id] = nil
+                if days[date]?.isEmpty == true { days[date] = nil }
+                continue
+            }
+            for (key, value) in patch {
+                let cleared = value is NSNull || (value as? String)?.isEmpty == true
+                if cleared { entry.removeValue(forKey: key) } else { entry[key] = value }
+            }
             days[date]?[id] = entry
         }
-        write(days, name: "calendar-entries", person: person)
-    }
-
-    static func removeCalendarEntry(_ id: String, person: String) {
-        guard var days = read("calendar-entries", person: person) as? [String: [String: Object]] else { return }
-        for date in days.keys {
-            days[date]?[id] = nil
-            if days[date]?.isEmpty == true { days[date] = nil }
-        }
-        write(days, name: "calendar-entries", person: person)
+        return days
     }
 }

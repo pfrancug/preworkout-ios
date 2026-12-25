@@ -200,13 +200,7 @@ struct TimedSetHero: View {
     private var manualEntry: some View {
         VStack(spacing: 16) {
             Text("time").lvCaps()
-            Text(verbatim: DurationText.format(max(1, manualSeconds)))
-                .font(.system(size: timerDisplaySize, weight: .black, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(LV.heroGradient)
-                .lineLimit(1)
-                .minimumScaleFactor(0.45)
-                .contentTransition(.numericText())
+            LVHeroNumber(text: DurationText.format(max(1, manualSeconds)), size: timerDisplaySize)
             CountdownTargetEditor(seconds: manualBinding)
             extraSteppers
         }

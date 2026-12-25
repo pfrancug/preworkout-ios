@@ -24,8 +24,8 @@ final class OutboxCoalesceTests: XCTestCase {
         ) {
         case .merged(let item):
             return item
-        case .cancelBoth:
-            XCTFail("expected a merged item, got cancelBoth")
+        case .cancelBoth, .follow:
+            XCTFail("expected a merged item")
             throw NSError(domain: "OutboxCoalesceTests", code: 1)
         }
     }

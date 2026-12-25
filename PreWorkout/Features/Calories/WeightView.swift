@@ -10,8 +10,11 @@ struct WeightView: View {
     @State private var diaryConflict: SyncConflictResolution.DiaryPair?
     @State private var pendingDelete: DiaryRow?
     @State private var error: String?
+    @State private var loadError: String?
     @State private var health = HealthWeightSync.shared
+    @State private var healthSync = HealthSync.shared
     @State private var loaded = false
+    @State private var loadedPerson: String?
     @State private var visibleEntryCount = 10
 
     private var weighIns: [DiaryRow] {
@@ -22,72 +25,24 @@ struct WeightView: View {
         WeightLogic.visible(in: weighIns, range: range)
     }
 
+    /// Apple Health on this phone belongs to the account owner.
+    private var isHealthOwner: Bool {
+        HealthSync.isAvailable && HealthSync.syncPersonId() == appState.activePersonId
+    }
+
     var body: some View {
         List {
-            Section {
-                Picker("Range", selection: $range) {
-                    ForEach(WeightRange.allCases) { option in
-                        Text(option.title).tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
-                chart
-            }
-
-            if HealthWeightSync.isAvailable {
+            if let loadError {
                 Section {
-                    if health.canShare {
-                        Button {
-                            Task { await syncHealth() }
-                        } label: {
-                            Label("Sync with Apple Health", systemImage: "heart")
-                        }
-                        .disabled(health.busy)
-                        syncProgress
-                    } else {
-                        Button {
-                            Task { await connectHealth() }
-                        } label: {
-                            Label("Connect to Apple Health", systemImage: "heart")
-                        }
-                        .disabled(health.busy)
-                    }
-                } footer: {
-                    Text("Weight, calories, macros, steps and workouts sync with Apple Health both ways, automatically. Data from Apple Health is never shared with anyone and is not used for advertising.")
+                    LoadErrorBanner(message: loadError) { await load() }
                 }
             }
-
-            Section {
-                if weighIns.isEmpty {
-                    Text("No weight entries yet")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(weighIns.reversed().prefix(visibleEntryCount))) { row in
-                        Button {
-                            if row.hasSyncConflict,
-                               let pair = SyncConflictResolution.diaryPair(in: rows, recordId: row.id) {
-                                diaryConflict = pair
-                            } else {
-                                editor = WeightEditor(row: row)
-                            }
-                        } label: {
-                            WeightEntryRow(row: row)
-                        }
-                        .foregroundStyle(.primary)
-                        .swipeActions {
-                            Button("Delete", systemImage: "trash", role: .destructive) {
-                                pendingDelete = row
-                            }
-                        }
-                    }
-                    if weighIns.count > visibleEntryCount {
-                        Button("Show more") {
-                            visibleEntryCount += 20
-                        }
-                    }
+            if rows.isEmpty && !loaded {
+                Section {
+                    ProgressView().frame(maxWidth: .infinity)
                 }
-            } header: {
-                Text("Entries")
+            } else if !rows.isEmpty || loadError == nil {
+                content
             }
         }
         .navigationTitle("weight.bodyWeight")
@@ -100,8 +55,8 @@ struct WeightView: View {
             }
         }
         .sheet(item: $editor) { item in
-            WeightEditorSheet(editor: item) { date, weight, id in
-                await save(date: date, weight: weight, id: id)
+            WeightEditorSheet(editor: item) { date, weight, row in
+                await save(date: date, weight: weight, opened: row)
             }
         }
         .sheet(item: $diaryConflict) { pair in
@@ -146,8 +101,8 @@ struct WeightView: View {
         } message: {
             Text(error ?? "")
         }
-        .task {
-            if !loaded { await load() }
+        .task(id: appState.activePersonId) {
+            if !loaded || loadedPerson != appState.activePersonId { await load() }
         }
         .screenRefresh(
             loadOnAppear: false,
@@ -156,8 +111,77 @@ struct WeightView: View {
             onOutboxFlushed: { await load() },
             onHealthSync: refreshRows
         )
-        .onChange(of: health.lastError) { _, newValue in
-            error = newValue
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        Section {
+            Picker("Range", selection: $range) {
+                ForEach(WeightRange.allCases) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+            chart
+        }
+
+        if isHealthOwner {
+            Section {
+                if healthSync.isConnected {
+                    Button {
+                        Task { await syncHealth() }
+                    } label: {
+                        Label("Sync with Apple Health", systemImage: "heart")
+                    }
+                    .disabled(health.busy)
+                    syncProgress
+                } else {
+                    Button {
+                        Task { await connectHealth() }
+                    } label: {
+                        Label("Connect to Apple Health", systemImage: "heart")
+                    }
+                    .disabled(health.busy)
+                }
+                if let message = health.lastError ?? healthSync.lastError {
+                    ErrorText(message: message)
+                }
+            } footer: {
+                Text("Weight, calories, macros, steps and workouts sync with Apple Health both ways, automatically. Synced data is stored in your PreWorkout account; apps you connect to the account, such as AI assistants, can read it. It is not used for advertising.")
+            }
+        }
+
+        Section {
+            if weighIns.isEmpty {
+                Text("No weight entries yet")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(weighIns.reversed().prefix(visibleEntryCount)), id: \.rowKey) { row in
+                    Button {
+                        if row.hasSyncConflict,
+                           let pair = SyncConflictResolution.diaryPair(in: rows, recordId: row.id) {
+                            diaryConflict = pair
+                        } else {
+                            editor = WeightEditor(row: row)
+                        }
+                    } label: {
+                        WeightEntryRow(row: row)
+                    }
+                    .foregroundStyle(.primary)
+                    .swipeActions {
+                        Button("Delete", systemImage: "trash", role: .destructive) {
+                            pendingDelete = row
+                        }
+                    }
+                }
+                if weighIns.count > visibleEntryCount {
+                    Button("Show more") {
+                        visibleEntryCount += 20
+                    }
+                }
+            }
+        } header: {
+            Text("Entries")
         }
     }
 
@@ -285,43 +309,51 @@ struct WeightView: View {
 
     private func refreshRows() async {
         let person = appState.activePersonId
-        do {
-            rows = try await APIClient.shared.diary(person: person)
-        } catch {
-            guard !Task.isCancelled else { return }
-        }
+        guard let fresh = try? await APIClient.shared.diary(person: person),
+              person == appState.activePersonId else { return }
+        rows = fresh
     }
 
     private func load(sync: Bool = false) async {
         let person = appState.activePersonId
+        if loadedPerson != person {
+            loadedPerson = person
+            loaded = false
+            rows = []
+            loadError = nil
+        }
         if rows.isEmpty, let cached: [DiaryRow] = DiskCache.read("diary", person: person) {
             rows = cached
         }
         do {
-            rows = try await APIClient.shared.diary(person: person)
+            let fresh = try await APIClient.shared.diary(person: person)
+            guard person == appState.activePersonId else { return }
+            rows = fresh
             loaded = true
-            if health.busy { return }
-            if sync, HealthWeightSync.isAvailable, health.canShare {
-                await syncHealth()
-            } else if !sync, health.canShare, loaded {
-                await syncHealth()
-            }
+            loadError = nil
         } catch {
-            guard !Task.isCancelled else { return }
-            self.error = error.localizedDescription
+            guard !Task.isCancelled, person == appState.activePersonId else { return }
+            loaded = true
+            loadError = error.localizedDescription
+            return
         }
+        // Pull to refresh also joins a sync that is already running.
+        if sync || !health.busy { await syncHealth() }
     }
 
     private func connectHealth() async {
         // Asks for every synced type (weight, nutrition, steps, workouts) in one sheet.
-        _ = await HealthSync.shared.requestAccess()
+        guard await healthSync.requestAccess() else { return }
         await syncHealth()
         Task { await HealthSync.shared.sync(reason: "connect") }
     }
 
     private func syncHealth() async {
         let person = appState.activePersonId
-        rows = await health.synchronize(person: person, rows: rows)
+        guard healthSync.syncs(person: person) else { return }
+        let synced = await health.synchronize(person: person, rows: rows)
+        guard person == appState.activePersonId else { return }
+        if health.outcome == .finished { rows = synced }
         guard health.progress?.phase == .done else { return }
         try? await Task.sleep(for: .seconds(2.5))
         if health.progress?.phase == .done {
@@ -346,40 +378,48 @@ struct WeightView: View {
         }
     }
 
-    private func save(date: Date, weight: Double, id: Int?) async {
-        guard Limits.bodyWeightKg.contains(weight) else {
-            error = Limits.bodyWeightKg.message
-            return
-        }
+    /// Returns the message for the sheet, which stays open until the save worked.
+    private func save(date: Date, weight: Double, opened: DiaryRow?) async -> String? {
+        guard Limits.bodyWeightKg.contains(weight) else { return Limits.bodyWeightKg.message }
         let day = DayString.string(from: date)
         let person = appState.activePersonId
+        let plan = WeightLogic.savePlan(rows: rows, day: day, opened: opened)
         do {
-            let saved = try await APIClient.shared.upsertDiaryWeight(date: day, weight: weight, id: id, person: person)
-            if id == nil {
-                Analytics.send("Weight.entryAdded")
-            }
-            rows = try await APIClient.shared.diary(person: person)
+            let saved = try await APIClient.shared.upsertDiaryWeight(
+                date: day, weight: weight, id: plan.targetId, person: person
+            )
             await health.write(saved, person: person)
+            // Saving again after a failure here is safe: both steps give the same result.
+            if plan.clearsOpenedRow, let opened {
+                try await remove(opened, person: person, clearing: .app)
+            }
+        } catch {
+            return error.localizedDescription
+        }
+        if opened == nil { Analytics.send("Weight.entryAdded") }
+        await refreshRows()
+        return nil
+    }
+
+    private func delete(_ row: DiaryRow, clearing: WeightClearing) async {
+        do {
+            try await remove(row, person: appState.activePersonId, clearing: clearing)
+            await refreshRows()
         } catch {
             self.error = error.localizedDescription
         }
     }
 
-    private func delete(_ row: DiaryRow, clearing: WeightClearing) async {
-        let person = appState.activePersonId
+    private func remove(_ row: DiaryRow, person: String, clearing: WeightClearing) async throws {
         let day = String(row.date.prefix(10))
-        do {
-            if row.id > 0 {
-                try await clearWeights(row, day: day, person: person, clearing: clearing)
-                rows = try await APIClient.shared.diary(person: person)
-            } else {
-                rows.removeAll { $0.id == row.id && $0.date == row.date }
-            }
-            if clearing != .health {
-                await health.delete(day: day, person: person)
-            }
-        } catch {
-            self.error = error.localizedDescription
+        if row.id > 0 {
+            try await clearWeights(row, day: day, person: person, clearing: clearing)
+        } else {
+            // Not on the server yet: take the queued write back.
+            await APIClient.shared.cancelQueuedDiaryWrite(date: day, person: person)
+        }
+        if clearing != .health {
+            await health.delete(day: day, person: person)
         }
     }
 
@@ -497,19 +537,20 @@ private struct WeightEditor: Identifiable {
     let id = UUID()
     var date: Date
     var weight: Double?
-    var entryId: Int?
+    /// The entry being edited, nil for a new one.
+    var row: DiaryRow?
     var importedWeight: Double?
 
     init(row: DiaryRow?) {
         if let row, let date = DayString.date(from: String(row.date.prefix(10))) {
             self.date = date
             self.weight = row.appWeight ?? row.importedWeight
-            self.entryId = row.id > 0 ? row.id : nil
+            self.row = row
             self.importedWeight = row.hasBothWeights ? row.importedWeight : nil
         } else {
             self.date = Date()
             self.weight = nil
-            self.entryId = nil
+            self.row = nil
             self.importedWeight = nil
         }
     }
@@ -518,8 +559,10 @@ private struct WeightEditor: Identifiable {
 private struct WeightEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State var editor: WeightEditor
-    var onSave: (Date, Double, Int?) async -> Void
+    /// Returns nil when saved, else the message to show.
+    var onSave: (Date, Double, DiaryRow?) async -> String?
     @State private var saving = false
+    @State private var error: String?
 
     private var canSave: Bool {
         guard let weight = editor.weight else { return false }
@@ -540,8 +583,11 @@ private struct WeightEditorSheet: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                if let error {
+                    ErrorText(message: error)
+                }
             }
-            .navigationTitle(editor.entryId == nil ? String(localized: "Add weight") : String(localized: "Edit weight"))
+            .navigationTitle(editor.row == nil ? String(localized: "Add weight") : String(localized: "Edit weight"))
             .navigationBarTitleDisplayMode(.inline)
             .bottomSaveBar(
                 title: "Save",
@@ -556,15 +602,20 @@ private struct WeightEditorSheet: View {
             }
         }
         .appSheet([.medium])
+        .interactiveDismissDisabled(saving)
     }
 
     private func save() {
         guard let weight = editor.weight, Limits.bodyWeightKg.contains(weight), !saving else { return }
         saving = true
+        error = nil
         Task {
-            await onSave(editor.date, weight, editor.entryId)
-            saving = false
-            dismiss()
+            if let message = await onSave(editor.date, weight, editor.row) {
+                error = message
+                saving = false
+            } else {
+                dismiss()
+            }
         }
     }
 }

@@ -9,24 +9,27 @@ on:
   workflow_dispatch:
     inputs:
       revoke_existing:
-        description: 'Revoke existing distribution certificates (private keys are not stored)'
+        description: 'After the new certificate is stored, revoke all other distribution certificates'
         type: boolean
-        default: true
+        default: false
+
+# Two runs at once could revoke each other's new certificate.
+concurrency:
+  group: create-dist-cert
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   create:
     name: Create and store certificate
     runs-on: macos-15
     timeout-minutes: 15
-    env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-      SECRETS_WRITE_TOKEN: ${{ secrets.SECRETS_WRITE_TOKEN }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
@@ -34,30 +37,56 @@ jobs:
         run: pip install "PyJWT[crypto]==2.10.1"
 
       - name: Check secrets
+        env:
+          HAS_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID != '' }}
+          HAS_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID != '' }}
+          HAS_ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 != '' }}
+          HAS_SECRETS_WRITE_TOKEN: ${{ secrets.SECRETS_WRITE_TOKEN != '' }}
         run: |
           missing=0
           for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 SECRETS_WRITE_TOKEN; do
-            if [ -z "${!name}" ]; then echo "::error::Missing secret for $name"; missing=1; fi
+            flag="HAS_$name"
+            if [ "${!flag}" != "true" ]; then echo "::error::Missing secret $name"; missing=1; fi
           done
           exit $missing
 
-      - name: Create certificate and store secrets
+      - name: Create certificate
         env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           OUT_DIR: ${{ runner.temp }}/distcert
+          REVOKE_EXISTING: ${{ inputs.revoke_existing }}
         run: |
           set -euo pipefail
           mkdir -p "$OUT_DIR"
           chmod 700 "$OUT_DIR"
           extra=()
-          if [ "${{ inputs.revoke_existing }}" = "true" ]; then
+          if [ "$REVOKE_EXISTING" = "true" ]; then
             extra+=(--revoke-existing)
           fi
-          python ci/create_dist_cert.py --create --out-dir "$OUT_DIR" "${extra[@]}"
-          python -c "from pathlib import Path; print(Path('$OUT_DIR/info.json').read_text())"
-          export GH_TOKEN="$SECRETS_WRITE_TOKEN"
+          python ci/create_dist_cert.py --create --out-dir "$OUT_DIR" ${extra[@]+"${extra[@]}"}
+          cat "$OUT_DIR/info.json"
+
+      - name: Store secrets
+        env:
+          GH_TOKEN: ${{ secrets.SECRETS_WRITE_TOKEN }}
+          OUT_DIR: ${{ runner.temp }}/distcert
+        run: |
+          set -euo pipefail
           /usr/bin/base64 -i "$OUT_DIR/dist.p12" | tr -d '\n' | gh secret set DIST_CERT_P12_BASE64 --repo "$GITHUB_REPOSITORY"
           gh secret set DIST_CERT_PASSWORD --repo "$GITHUB_REPOSITORY" < "$OUT_DIR/password.txt"
           echo "Stored DIST_CERT_P12_BASE64 and DIST_CERT_PASSWORD as repository secrets."
+
+      # Only reached once the new certificate is stored.
+      - name: Revoke other certificates
+        if: inputs.revoke_existing
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          OUT_DIR: ${{ runner.temp }}/distcert
+        run: python ci/create_dist_cert.py --revoke-others --out-dir "$OUT_DIR"
 
       - name: Wipe local key files
         if: always()

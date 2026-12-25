@@ -125,6 +125,24 @@ enum WeightLogic {
         return (String(localized: "weight.bodyWeight"), data[data.count - 1].trend)
     }
 
+    /// Where a saved weight goes. A row also holds the nutrition of its day, so changing the
+    /// date never moves the row: the weight is written to the new day and then removed from
+    /// the old one.
+    struct SavePlan: Equatable {
+        /// Existing row of the target day, nil for a day without one.
+        var targetId: Int?
+        /// Remove the app weight from the row that was opened.
+        var clearsOpenedRow: Bool
+    }
+
+    static func savePlan(rows: [DiaryRow], day: String, opened: DiaryRow?) -> SavePlan {
+        if let opened, String(opened.date.prefix(10)) == day {
+            return SavePlan(targetId: opened.id > 0 ? opened.id : nil, clearsOpenedRow: false)
+        }
+        let target = rows.filter { $0.id > 0 && String($0.date.prefix(10)) == day }.map(\.id).max()
+        return SavePlan(targetId: target, clearsOpenedRow: opened?.hasAppWeight ?? false)
+    }
+
     static func hasConflict(app: Double?, health: Double?, showsConflicts: Bool) -> Bool {
         guard showsConflicts, let app, let health else { return false }
         return abs(app - health) >= 0.05

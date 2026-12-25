@@ -7,6 +7,8 @@ name: iOS
 #     upload = true  -> signed archive + TestFlight upload (same follow-up)
 #     upload = false, sign = false -> unsigned compile check only
 #     upload = false, sign = true  -> signed archive and export, no upload
+# Every upload run (tag or upload = true) first runs the localization check and
+# the build job (compile, warning gate, unit tests); the upload needs both.
 # Signing uses the Apple Distribution certificate stored in
 # DIST_CERT_P12_BASE64 / DIST_CERT_PASSWORD, with automatic provisioning
 # profiles. Pushes and pull requests do NOT start any run.
@@ -26,22 +28,40 @@ on:
         type: boolean
         default: false
 
-# A newer run for the same ref cancels the older one.
+# A newer check run for the same ref cancels the older one. Upload runs have
+# their own group and are never cancelled.
 concurrency:
-  group: ios-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ios-${{ github.workflow }}-${{ github.ref }}-${{ (github.event_name == 'push' || inputs.upload) && 'upload' || 'check' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && !inputs.upload }}
+
+permissions:
+  contents: read
 
 env:
   SCHEME: PreWorkout
 
 jobs:
+  localization:
+    name: Localization check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Check translations and catalogs
+        run: python tools/build_xcstrings.py --check
+
   build:
-    name: Compile check
-    if: github.event_name == 'workflow_dispatch' && !inputs.upload && !inputs.sign
+    name: Build and test
+    if: github.event_name == 'push' || inputs.upload || !inputs.sign
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Select Xcode 27
         uses: ./.github/actions/select-xcode
@@ -186,6 +206,8 @@ jobs:
           done
           test -f "$APP/en.lproj/Localizable.strings"
           test -d "$APP/PlugIns/PreWorkoutLiveActivity.appex"
+          test -f "$APP/PrivacyInfo.xcprivacy"
+          test -f "$APP/PlugIns/PreWorkoutLiveActivity.appex/PrivacyInfo.xcprivacy"
           /usr/libexec/PlistBuddy -c 'Print :NSSupportsLiveActivities' "$APP/Info.plist"
           plutil -p "$APP/en.lproj/Localizable.strings" | head -5
           /usr/libexec/PlistBuddy -c 'Print :CFBundleLocalizations' "$APP/Info.plist"
@@ -195,23 +217,25 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && !inputs.upload && inputs.sign
     runs-on: xcode-27
     timeout-minutes: 45
-    env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
-      API_BASE_URL: ${{ secrets.API_BASE_URL }}
-      DIST_CERT_P12_BASE64: ${{ secrets.DIST_CERT_P12_BASE64 }}
-      DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Check secrets
+        # Only presence flags: no secret value reaches this step.
+        env:
+          HAS_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID != '' }}
+          HAS_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID != '' }}
+          HAS_ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 != '' }}
+          HAS_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
+          HAS_BUNDLE_ID: ${{ secrets.BUNDLE_ID != '' }}
+          HAS_API_BASE_URL: ${{ secrets.API_BASE_URL != '' }}
+          HAS_DIST_CERT_P12_BASE64: ${{ secrets.DIST_CERT_P12_BASE64 != '' }}
+          HAS_DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD != '' }}
         run: |
           missing=0
-          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 TEAM_ID BUNDLE_ID API_BASE_URL DIST_CERT_P12_BASE64 DIST_CERT_PASSWORD; do
-            if [ -z "${!name}" ]; then echo "::error::Missing secret for $name"; missing=1; fi
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID BUNDLE_ID API_BASE_URL DIST_CERT_P12_BASE64 DIST_CERT_PASSWORD; do
+            flag="HAS_$name"
+            if [ "${!flag}" != "true" ]; then echo "::error::Missing secret $name"; missing=1; fi
           done
           exit $missing
 
@@ -225,6 +249,9 @@ jobs:
 
       - name: App Store Connect API key
         id: asc-key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
           printf '%s' "$ASC_KEY_P8" > "$KEY_PATH"
@@ -252,14 +279,18 @@ jobs:
           scheme: ${{ env.SCHEME }}
           marketing-version: ${{ steps.versions.outputs.version }}
           build-number: ${{ steps.versions.outputs.build }}
-          team-id: ${{ env.TEAM_ID }}
-          bundle-id: ${{ env.BUNDLE_ID }}
-          api-base-url: ${{ env.API_BASE_URL }}
-          asc-key-id: ${{ env.ASC_KEY_ID }}
-          asc-issuer-id: ${{ env.ASC_ISSUER_ID }}
+          team-id: ${{ secrets.APPLE_TEAM_ID }}
+          bundle-id: ${{ secrets.BUNDLE_ID }}
+          api-base-url: ${{ secrets.API_BASE_URL }}
+          asc-key-id: ${{ secrets.ASC_KEY_ID }}
+          asc-issuer-id: ${{ secrets.ASC_ISSUER_ID }}
           key-path: ${{ steps.asc-key.outputs.key-path }}
 
       - name: Export (no upload)
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           sed "s/TEAM_ID_PLACEHOLDER/$TEAM_ID/; s/<string>upload<\/string>/<string>export<\/string>/" \
             ci/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
@@ -283,32 +314,61 @@ jobs:
 
   testflight:
     name: Archive and upload to TestFlight
+    needs: [localization, build]
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.upload)
     runs-on: xcode-27
     timeout-minutes: 45
     outputs:
       version: ${{ steps.versions.outputs.version }}
       build: ${{ steps.versions.outputs.build }}
-    env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
-      API_BASE_URL: ${{ secrets.API_BASE_URL }}
-      DIST_CERT_P12_BASE64: ${{ secrets.DIST_CERT_P12_BASE64 }}
-      DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Check secrets
+        # Only presence flags: no secret value reaches this step.
+        env:
+          HAS_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID != '' }}
+          HAS_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID != '' }}
+          HAS_ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 != '' }}
+          HAS_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
+          HAS_BUNDLE_ID: ${{ secrets.BUNDLE_ID != '' }}
+          HAS_API_BASE_URL: ${{ secrets.API_BASE_URL != '' }}
+          HAS_SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
+          HAS_DIST_CERT_P12_BASE64: ${{ secrets.DIST_CERT_P12_BASE64 != '' }}
+          HAS_DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD != '' }}
         run: |
           missing=0
-          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 TEAM_ID BUNDLE_ID API_BASE_URL SENTRY_AUTH_TOKEN DIST_CERT_P12_BASE64 DIST_CERT_PASSWORD; do
-            if [ -z "${!name}" ]; then echo "::error::Missing secret for $name"; missing=1; fi
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID BUNDLE_ID API_BASE_URL SENTRY_AUTH_TOKEN DIST_CERT_P12_BASE64 DIST_CERT_PASSWORD; do
+            flag="HAS_$name"
+            if [ "${!flag}" != "true" ]; then echo "::error::Missing secret $name"; missing=1; fi
           done
           exit $missing
+
+      # Pinned release binary (v4 ships it as `sentry`), checked against the
+      # SHA-256 GitHub reports for that release asset. To bump it, change the
+      # version and the digest together:
+      # gh api 'repos/getsentry/toolkit/releases/tags/cli@<version>'
+      - name: Install Sentry CLI
+        env:
+          SENTRY_CLI_VERSION: "4.7.0"
+          SENTRY_CLI_SHA256: 0be6682d365b22609f5624e65c92df572e1001b3f3707c268947d205cdd970ce
+          SENTRY_CLI_NO_TELEMETRY: "1"
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64 || { echo "::error::Sentry CLI is pinned for arm64 runners"; exit 1; }
+          dir="$RUNNER_TEMP/sentry-cli"
+          mkdir -p "$dir"
+          curl -fsSL --retry 3 -o "$dir/sentry.gz" \
+            "https://github.com/getsentry/toolkit/releases/download/cli%40$SENTRY_CLI_VERSION/sentry-darwin-arm64.gz"
+          echo "$SENTRY_CLI_SHA256  $dir/sentry.gz" | shasum -a 256 -c -
+          gunzip "$dir/sentry.gz"
+          chmod +x "$dir/sentry"
+          installed=$("$dir/sentry" --version)
+          echo "sentry CLI: $installed"
+          case "$installed" in
+            *"$SENTRY_CLI_VERSION"*) ;;
+            *) echo "::error::expected sentry CLI $SENTRY_CLI_VERSION, got: $installed"; exit 1 ;;
+          esac
 
       - name: Select Xcode 27
         uses: ./.github/actions/select-xcode
@@ -320,6 +380,9 @@ jobs:
 
       - name: App Store Connect API key
         id: asc-key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
           printf '%s' "$ASC_KEY_P8" > "$KEY_PATH"
@@ -357,42 +420,28 @@ jobs:
           scheme: ${{ env.SCHEME }}
           marketing-version: ${{ steps.versions.outputs.version }}
           build-number: ${{ steps.versions.outputs.build }}
-          team-id: ${{ env.TEAM_ID }}
-          bundle-id: ${{ env.BUNDLE_ID }}
-          api-base-url: ${{ env.API_BASE_URL }}
-          asc-key-id: ${{ env.ASC_KEY_ID }}
-          asc-issuer-id: ${{ env.ASC_ISSUER_ID }}
+          team-id: ${{ secrets.APPLE_TEAM_ID }}
+          bundle-id: ${{ secrets.BUNDLE_ID }}
+          api-base-url: ${{ secrets.API_BASE_URL }}
+          asc-key-id: ${{ secrets.ASC_KEY_ID }}
+          asc-issuer-id: ${{ secrets.ASC_ISSUER_ID }}
           key-path: ${{ steps.asc-key.outputs.key-path }}
 
 
       - name: Upload dSYMs to Sentry
         env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: piotr-francug
           SENTRY_PROJECT: preworkout-ios
-          # Pinned Sentry CLI (v4). SENTRY_VERSION is the installer's
-          # documented pin; never "latest", so rerunning a tag installs the
-          # same CLI. v4 ships the binary as `sentry`; the v3 `sentry-cli`
-          # name is only a shim that exits 1.
-          SENTRY_CLI_VERSION: "4.7.0"
+          SENTRY_CLI_NO_TELEMETRY: "1"
         run: |
-          set -euo pipefail
-          install_dir="$RUNNER_TEMP/sentry-cli"
-          mkdir -p "$install_dir"
-          curl -fsSL https://cli.sentry.dev/install \
-            | SENTRY_VERSION="$SENTRY_CLI_VERSION" SENTRY_INSTALL_DIR="$install_dir" \
-              bash -s -- --no-modify-path --no-completions --no-agent-skills
-          export PATH="$install_dir:$PATH"
-          command -v sentry >/dev/null 2>&1 \
-            || { echo "::error::sentry CLI $SENTRY_CLI_VERSION not found in $install_dir after install"; exit 1; }
-          installed=$(sentry --version)
-          echo "sentry CLI: $installed"
-          case "$installed" in
-            *"$SENTRY_CLI_VERSION"*) ;;
-            *) echo "::error::expected sentry CLI $SENTRY_CLI_VERSION, got: $installed"; exit 1 ;;
-          esac
-          sentry debug-files upload --type dsym --wait "$RUNNER_TEMP/PreWorkout.xcarchive"
+          "$RUNNER_TEMP/sentry-cli/sentry" debug-files upload --type dsym --wait "$RUNNER_TEMP/PreWorkout.xcarchive"
 
       - name: Export and upload to TestFlight
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           sed "s/TEAM_ID_PLACEHOLDER/$TEAM_ID/" ci/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
           xcodebuild -exportArchive \
@@ -419,8 +468,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Install PyJWT

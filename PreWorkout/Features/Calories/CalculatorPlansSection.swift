@@ -8,6 +8,7 @@ struct CalculatorPlansSection: View {
     let activeKcal: Int?
     let saving: Bool
     let savingPlan: Int?
+    let minimumKcal: Int
     let onChoose: (CaloriesLogic.Plan) -> Void
     let onTurnOff: () -> Void
 
@@ -72,6 +73,11 @@ struct CalculatorPlansSection: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    if plan.kcal < minimumKcal {
+                        Label("Below the recommended minimum", systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
                 }
                 Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 2) {
@@ -92,11 +98,13 @@ struct CalculatorPlansSection: View {
                     }
                 }
                 .frame(width: 28)
+                .accessibilityHidden(true)
             }
             .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
-        .disabled(saving)
+        // Turning the active plan off stays possible.
+        .disabled(saving || (!isActive && !Limits.dailyGoalKcal.contains(Double(plan.kcal))))
         .listRowBackground(isActive ? plan.color.opacity(0.12) : Color(.secondarySystemGroupedBackground))
         .accessibilityAddTraits(isActive ? .isSelected : [])
         .accessibilityHint(isActive ? Text("Tap to turn off the plan") : Text("Tap to set as your daily goal"))

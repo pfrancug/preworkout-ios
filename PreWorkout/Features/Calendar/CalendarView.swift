@@ -17,7 +17,10 @@ struct CalendarView: View {
     @State private var notes: [String: String] = [:]
     @State private var categories: [ActivityCategory] = []
     @State private var items: [String: [CalendarItem]] = [:]
-    @State private var loading = false
+    @State private var gate = ReloadGate()
+    @State private var today = DayString.today
+    /// Failure of a period-navigation fetch, cleared by the next good one.
+    @State private var entriesError: String?
     @State private var editor: CalendarEntryTarget?
     @State private var conflictPair: SyncConflictResolution.CalendarPair?
     @State private var pendingWorkoutDetail: WorkoutSummary?
@@ -33,7 +36,8 @@ struct CalendarView: View {
     /// error+retry only replace the calendar when there is nothing cached.
     /// (`error` stays reserved for save/delete alerts.)
     private var showsInitialLoading: Bool { !hasLoaded && items.isEmpty }
-    private var showsInitialError: Bool { hasLoaded && items.isEmpty && loadError != nil }
+    private var showsInitialError: Bool { hasLoaded && items.isEmpty && bannerError != nil }
+    private var bannerError: String? { loadError ?? entriesError }
 
     var body: some View {
         NavigationStack {
@@ -44,14 +48,14 @@ struct CalendarView: View {
                     }
                 } else if showsInitialError {
                     Section {
-                        if let loadError {
-                            LoadErrorBanner(message: loadError, retry: load)
+                        if let bannerError {
+                            LoadErrorBanner(message: bannerError, retry: load)
                         }
                     }
                 } else {
-                if let loadError {
+                if let bannerError {
                     Section {
-                        LoadErrorBanner(message: loadError, retry: load)
+                        LoadErrorBanner(message: bannerError, retry: load)
                     }
                 }
                 Section {
@@ -63,7 +67,7 @@ struct CalendarView: View {
                     CalendarPeriodHeader(title: periodTitle) { shift($0) }
                     if mode == .month {
                         CalendarWeekdayRow(symbols: weekdaySymbols)
-                        CalendarMonthGrid(cells: cells, selected: selected, today: DayString.today, items: items, notes: notes) { selected = $0 }
+                        CalendarMonthGrid(cells: cells, selected: selected, today: today, items: items, notes: notes) { selected = $0 }
                     }
                 }
                 .listRowSeparator(.hidden)
@@ -92,7 +96,9 @@ struct CalendarView: View {
                     }
                 }
             }
-            .screenRefresh(refresh: load, onOutboxFlushed: load, onHealthSync: load)
+            .screenRefresh(
+                refresh: load, onOutboxFlushed: load, onHealthSync: load, reloadOnDayChange: true
+            )
             .onChange(of: mode) { _, _ in
                 anchor = DayString.date(from: selected) ?? Date()
             }
@@ -176,7 +182,7 @@ struct CalendarView: View {
             dayItems: items[day] ?? [],
             note: note,
             showsEmptyHint: mode == .month,
-            isToday: day == DayString.today,
+            isToday: day == today,
             onAdd: {
                 selected = day
                 editor = CalendarEntryTarget(date: day, item: nil)
@@ -251,18 +257,32 @@ struct CalendarView: View {
     private func loadEntriesIfNeeded(person: String) async {
         do {
             try await fetchCalendarEntries(person: person)
+            entriesError = nil
         } catch {
             if !Task.isCancelled {
-                loadError = error.localizedDescription
+                entriesError = UserMessage.text(for: error)
             }
         }
         rebuild()
     }
 
     private func load() async {
-        guard !loading else { return }
-        loading = true
-        defer { loading = false }
+        await gate.run { await performLoad() }
+    }
+
+    /// A new day moves the selection along if it was still on the old "today".
+    private func rollOverDay() {
+        let now = DayString.today
+        guard now != today else { return }
+        if selected == today {
+            selected = now
+            anchor = Date()
+        }
+        today = now
+    }
+
+    private func performLoad() async {
+        rollOverDay()
         let person = appState.activePersonId
         if entriesPerson != person {
             entries = [:]
@@ -289,15 +309,15 @@ struct CalendarView: View {
         rebuild()
 
         var failure: String?
-        do { categories = try await APIClient.shared.categories(person: person) } catch { failure = error.localizedDescription }
-        do { try await fetchCalendarEntries(person: person) } catch { failure = error.localizedDescription }
-        do { notes = try await APIClient.shared.calendarNotes(person: person) } catch { failure = error.localizedDescription }
-        do { workouts = try await APIClient.shared.workouts(person: person) } catch { failure = error.localizedDescription }
+        do { categories = try await APIClient.shared.activityCategories(person: person) } catch { failure = UserMessage.text(for: error) }
+        do { try await fetchCalendarEntries(person: person) } catch { failure = UserMessage.text(for: error) }
+        do { notes = try await APIClient.shared.calendarNotes(person: person) } catch { failure = UserMessage.text(for: error) }
+        do { workouts = try await APIClient.shared.workouts(person: person) } catch { failure = UserMessage.text(for: error) }
         if healthPerson {
             do {
                 healthWorkouts = try await APIClient.shared.healthWorkouts(person: person)
             } catch {
-                if failure == nil { failure = error.localizedDescription }
+                if failure == nil { failure = UserMessage.text(for: error) }
             }
         } else {
             healthWorkouts = []
@@ -305,10 +325,9 @@ struct CalendarView: View {
         rebuild()
         // Keep cached/current data on failure; the inline banner (not the
         // mutation alert) reports a failed load, with retry.
-        if !Task.isCancelled {
-            loadError = failure
-            hasLoaded = true
-        }
+        loadError = failure
+        entriesError = nil
+        hasLoaded = true
     }
 
     /// Tap on a sync-conflict row: open the resolution sheet when the
@@ -333,7 +352,7 @@ struct CalendarView: View {
     private func calendarDisplay(date: String, entry: CalendarEntry) -> SyncConflictRecordDisplay {
         let category = entry.type == "activity" ? categories.first { $0.id == entry.activityId } : nil
         let title = entry.type == "activity"
-            ? (category?.name ?? entry.activityId ?? String(localized: "Activity"))
+            ? (category?.displayName ?? entry.activityId ?? String(localized: "Activity"))
             : (entry.name ?? String(localized: "Activity"))
         return .calendar(date: date, entry: entry, title: title)
     }
@@ -354,61 +373,83 @@ struct CalendarView: View {
             rebuild()
             return nil
         } catch {
-            return error.localizedDescription
+            return UserMessage.text(for: error)
         }
     }
 
-    private func saveEntry(_ target: CalendarEntryTarget, _ draft: CalendarEntryDraft) async {
+    /// Returns the failure message for the sheet, or nil once the change is
+    /// saved or queued offline (both are applied locally at once).
+    private func saveEntry(_ target: CalendarEntryTarget, _ draft: CalendarEntryDraft) async -> String? {
         let person = appState.activePersonId
+        let note = draft.note.isEmpty ? nil : draft.note
+        let savedId: String
         do {
-            if let entry = target.item?.entry {
+            if let entry = target.item?.entry, let date = target.item?.date {
                 try await APIClient.shared.updateCalendarEntry(
                     entry.id,
                     patch: CalendarEntryPatch(note: draft.note, time: draft.time, timeEnd: draft.timeEnd),
                     person: person
                 )
+                var updated = entry
+                updated.note = note
+                updated.time = draft.time
+                updated.timeEnd = draft.timeEnd
+                entries[date, default: [:]][entry.id] = updated
+                savedId = entry.id
             } else {
                 let input: CalendarEntryInput
                 if let categoryId = draft.categoryId {
                     input = CalendarEntryInput(
                         type: "activity", activityId: categoryId,
-                        time: draft.time, timeEnd: draft.timeEnd,
-                        note: draft.note.isEmpty ? nil : draft.note
+                        time: draft.time, timeEnd: draft.timeEnd, note: note
                     )
                 } else {
                     input = CalendarEntryInput(
                         type: "custom", name: draft.name, icon: "other", color: "slate",
-                        time: draft.time, timeEnd: draft.timeEnd,
-                        note: draft.note.isEmpty ? nil : draft.note
+                        time: draft.time, timeEnd: draft.timeEnd, note: note
                     )
                 }
-                _ = try await APIClient.shared.createCalendarEntry(date: draft.date, entry: input, person: person)
+                let created = try await APIClient.shared.createCalendarEntry(
+                    date: draft.date, entry: input, person: person
+                )
                 Analytics.send("Calendar.activityAdded")
+                entries[draft.date, default: [:]][created.id] = created
+                savedId = created.id
             }
-            // The window may not cover a just-created entry's date; refetch it.
-            entriesWindow = nil
-            try await fetchCalendarEntries(person: person)
-            rebuild()
         } catch {
-            self.error = error.localizedDescription
+            return UserMessage.text(for: error)
         }
+        rebuild()
+        Task { await refreshEntriesQuietly(savedId: savedId, person: person) }
+        return nil
+    }
+
+    /// Picks up the server's version of a sent write. A still-queued write keeps
+    /// the local copy, and a failed refetch is not an error: the save worked.
+    @MainActor
+    private func refreshEntriesQuietly(savedId: String, person: String) async {
+        guard !Outbox.shared.hasPending(kind: .calendarEntry, person: person, key: "entry:" + savedId) else { return }
+        let needed = neededEntriesWindow()
+        guard let fetched = try? await APIClient.shared.calendarEntries(person: person, from: needed.from, to: needed.to),
+              entriesPerson == person else { return }
+        applyCalendarEntries(fetched, from: needed.from, to: needed.to)
+        rebuild()
     }
 
     private func deleteEntry(_ entry: CalendarEntry) async {
         let person = appState.activePersonId
         do {
             try await APIClient.shared.deleteCalendarEntry(entry.id, person: person)
-            entriesWindow = nil
             for (date, byId) in entries where byId[entry.id] != nil {
                 entries[date]?[entry.id] = nil
             }
             rebuild()
         } catch {
-            self.error = error.localizedDescription
+            self.error = UserMessage.text(for: error)
         }
     }
 
-    private func saveNote(day: String, text: String) async {
+    private func saveNote(day: String, text: String) async -> String? {
         let person = appState.activePersonId
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
@@ -417,8 +458,9 @@ struct CalendarView: View {
             if !trimmed.isEmpty {
                 Analytics.send("Calendar.noteAdded")
             }
+            return nil
         } catch {
-            self.error = error.localizedDescription
+            return UserMessage.text(for: error)
         }
     }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Lime check + "1 · 8 × +10 kg": a set that is done.
+/// Lime check + "1 · 8 × 10 kg": a set that is done.
 struct DoneChip: View {
     let number: Int
     let text: String
@@ -107,20 +107,27 @@ struct LiveExerciseNav: View {
         return HStack(spacing: 12) {
             LVPill(action: onPrevious) {
                 Image(systemName: "chevron.left")
-                Text("Previous")
+                Text("Previous").lineLimit(1).minimumScaleFactor(0.8)
             }
+            .layoutPriority(1)
             .opacity(isFirst ? 0.35 : 1)
             .disabled(isFirst)
             Spacer(minLength: 8)
-            Text("Exercise \(current + 1) of \(total)")
-                .lvCaps()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            // The buttons get their full labels first; the counter shortens.
+            ViewThatFits(in: .horizontal) {
+                Text("Exercise \(current + 1) of \(total)").lvCaps()
+                Text(verbatim: "\(current + 1) / \(total)").lvCaps()
+            }
+            .lineLimit(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Exercise \(current + 1) of \(total)"))
             Spacer(minLength: 8)
             LVPill(action: onNext) {
-                Text("Next exercise")
+                Text("Next").lineLimit(1).minimumScaleFactor(0.8)
                 Image(systemName: "chevron.right")
             }
+            .accessibilityLabel(Text("Next exercise"))
+            .layoutPriority(1)
             .opacity(isLast ? 0.35 : 1)
             .disabled(isLast)
         }

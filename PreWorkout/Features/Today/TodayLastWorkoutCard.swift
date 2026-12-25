@@ -24,16 +24,10 @@ struct TodayLastWorkoutCard: View {
                                     .font(.system(.footnote))
                                     .foregroundStyle(LV.muted)
                             }
-                            HStack(spacing: 14) {
-                                if let minutes = workout.durationMin {
-                                    Label("\(minutes) min", systemImage: "clock")
-                                }
-                                if workout.exerciseCount > 0 {
-                                    Label("\(workout.exerciseCount) exercises", systemImage: "figure.strengthtraining.traditional")
-                                }
-                                if workout.setCount > 0 {
-                                    Label("\(workout.setCount) sets", systemImage: "number")
-                                }
+                            // Stacks when large text does not fit in one row.
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 14) { stats(workout) }
+                                VStack(alignment: .leading, spacing: 4) { stats(workout) }
                             }
                             .font(.system(.footnote))
                             .foregroundStyle(LV.muted)
@@ -59,6 +53,19 @@ struct TodayLastWorkoutCard: View {
             TodayCard("Last workout", chevron: false) {
                 TodayMutedText("No workouts yet. Start your first one below.")
             }
+        }
+    }
+
+    @ViewBuilder
+    private func stats(_ workout: WorkoutSummary) -> some View {
+        if let minutes = workout.durationMin {
+            Label("\(minutes) min", systemImage: "clock")
+        }
+        if workout.exerciseCount > 0 {
+            Label("\(workout.exerciseCount) exercises", systemImage: "figure.strengthtraining.traditional")
+        }
+        if workout.setCount > 0 {
+            Label("\(workout.setCount) sets", systemImage: "number")
         }
     }
 

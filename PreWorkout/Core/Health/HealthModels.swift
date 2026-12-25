@@ -52,6 +52,22 @@ struct NutritionValues: Equatable, Codable {
             && close(fat, other.fat, 0.5) && close(carbs, other.carbs, 0.5)
     }
 
+    /// Every value Health has equals this one; values Health lacks are not a difference.
+    func agrees(with health: NutritionValues) -> Bool {
+        HealthNutrient.allCases.allSatisfy { kind in
+            guard let theirs = health[kind] else { return true }
+            return abs((self[kind] ?? 0) - theirs) < (kind == .kcal ? 1 : 0.5)
+        }
+    }
+
+    /// False when the server would refuse these day totals.
+    var isWithinLimits: Bool {
+        HealthNutrient.allCases.allSatisfy { kind in
+            guard let value = self[kind] else { return true }
+            return (kind == .kcal ? Limits.goalKcal : Limits.goalMacroGrams).contains(value)
+        }
+    }
+
     init(kcal: Double? = nil, protein: Double? = nil, fat: Double? = nil, carbs: Double? = nil) {
         self.kcal = kcal
         self.protein = protein
@@ -213,6 +229,7 @@ struct HealthExportWorkout: Decodable {
 }
 
 /// Body of `PUT /diary/entries/batch` when Health nutrition fills or replaces a day.
+/// A nil value is left out, so the diary keeps its own; only `clears` are sent as null.
 struct DiaryNutritionPatch: Encodable {
     var id: Int?
     var date: String
@@ -220,6 +237,7 @@ struct DiaryNutritionPatch: Encodable {
     var protein: Double?
     var fat: Double?
     var carbs: Double?
+    var clears: Set<HealthNutrient> = []
 
     private enum CodingKeys: String, CodingKey { case id, date, kcal, protein, fat, carbs }
 
@@ -227,10 +245,17 @@ struct DiaryNutritionPatch: Encodable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodeIfPresent(id, forKey: .id)
         try c.encode(date, forKey: .date)
-        try c.encode(kcal, forKey: .kcal)
-        try c.encode(protein, forKey: .protein)
-        try c.encode(fat, forKey: .fat)
-        try c.encode(carbs, forKey: .carbs)
+        func put(_ value: Double?, _ key: CodingKeys, _ kind: HealthNutrient) throws {
+            if clears.contains(kind) {
+                try c.encodeNil(forKey: key)
+            } else {
+                try c.encodeIfPresent(value, forKey: key)
+            }
+        }
+        try put(kcal, .kcal, .kcal)
+        try put(protein, .protein, .protein)
+        try put(fat, .fat, .fat)
+        try put(carbs, .carbs, .carbs)
     }
 }
 
@@ -285,6 +310,22 @@ extension APIClient {
         try await get(healthPath(person, "days?from=\(from)&to=\(to)"), cache: healthCache("health-days", person: person))
     }
 
+    /// What the server holds now, never an unconfirmed offline copy: reconciling against
+    /// old data could delete newer values. This one is not cached at all, because the ETag
+    /// does not cover the range of days.
+    func freshHealthDays(person: String, from: String, to: String) async throws -> [HealthDay] {
+        try await get(healthPath(person, "days?from=\(from)&to=\(to)"))
+    }
+
+    func freshDiary(person: String) async throws -> [DiaryRow] {
+        let rows: [DiaryRow] = try await get(personPath(person) + "/diary", cache: healthCache("diary", person: person), fresh: true)
+        return SyncConflict.dedupeDiaryRows(rows)
+    }
+
+    func freshHealthWorkouts(person: String) async throws -> [HealthWorkout] {
+        try await get(healthPath(person, "workouts"), cache: healthCache("health-workouts", person: person), fresh: true)
+    }
+
     func healthSteps(person: String, from: String, to: String) async throws -> [HealthStepsHour] {
         try await get(healthPath(person, "steps?from=\(from)&to=\(to)"), cache: healthCache("health-steps", person: person))
     }
@@ -301,7 +342,7 @@ extension APIClient {
         struct Body: Encodable { let entries: [DiaryNutritionPatch] }
         let _: [DiaryRow] = try await send("PUT", personPath(person) + "/diary/entries/batch", body: Body(entries: patches))
         if let key = healthCache("diary", person: person) {
-            DiskCache.remove(key)
+            DiskCache.markStale(key)
         }
     }
 }

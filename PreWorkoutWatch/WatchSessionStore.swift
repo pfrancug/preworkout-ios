@@ -1,75 +1,95 @@
+import Combine
 import Foundation
+import UserNotifications
 import WatchConnectivity
 import WatchKit
-
-/// A sent watch command awaiting phone confirmation (milestones 4-5):
-/// the command kind plus, for `completeSet`, the snapshot `currentSet`
-/// (1-based) tapped and the tapped exercise identity (`exerciseId`,
-/// falling back to `exerciseName` when no id is present — B-W5-2).
-/// Confirmation is a snapshot flip past this target
-/// (`isPaused` for pause/resume; for complete-set, the exercise
-/// identity changed OR `currentSet` advanced past the tapped set);
-/// it is also retained after a timeout/send failure so
-/// a late confirming snapshot clears the failure indication (N-W4-D1,
-/// extended to the B-W5-2 transition class by the same predicate).
-struct PendingWatchCommand: Equatable, Sendable {
-    var command: WatchCommand
-    var setIndex: Int?
-    /// Tapped exercise identity when the tapped snapshot carried one
-    /// (nil on old payloads without `exerciseId`); confirmation then
-    /// falls back to `exerciseName`.
-    var exerciseId: String? = nil
-    /// Tapped exercise name, retained for the id-less fallback.
-    var exerciseName: String? = nil
-}
 
 /// WCSession store for the phone-mirrored live session (watchOS plan,
 /// option A): activates the session, keeps the last snapshot received
 /// via `updateApplicationContext` (reachability included), sends
-/// pause/resume (milestone 4) and complete-set (milestone 5) commands
-/// to the phone, and plays the
-/// rest-end haptic exactly once per running rest. The phone remains
+/// pause/resume, complete-set and skip-rest commands to the phone, and
+/// signals the end of a running rest once (haptic, or a local
+/// notification when the app is not on screen). The phone remains
 /// the only owner of session state: commands are intents, never
 /// queued or fabricated locally, and the watch never starts a workout
 /// on its own.
+///
+/// Sync-completeness pass: incoming contexts are ordered by the
+/// phone's `sentAt` freshness stamp, so a stale replay can never
+/// overwrite newer state (latest-wins) while the accepted snapshot is
+/// still recent; a longer silence rebases that ordering baseline so a
+/// backwards phone clock cannot wedge sync; a terminal snapshot
+/// (`isEnded == true`) drops any outstanding command intent, since no
+/// later snapshot will confirm it; and an activation failure is
+/// surfaced through `activationFailed` instead of being swallowed.
 @MainActor
 final class WatchSessionStore: NSObject, ObservableObject {
     @Published private(set) var snapshot: WatchSessionSnapshot?
     @Published private(set) var isActivated = false
     @Published private(set) var isReachable = false
-    /// Last `restEnd` instant already hapticked (once-only guard:
+    /// The session activation ended with an error or reached
+    /// `notActivated`: the view can show a connection problem instead
+    /// of a live-looking (but frozen) snapshot. A merely `.inactive`
+    /// session (e.g. the transient state while activating) is not a
+    /// failure — the view keeps "Connecting to iPhone…". Cleared on a
+    /// successful activation.
+    @Published private(set) var activationFailed = false
+    /// When the watch accepted the current snapshot (watch-local receipt
+    /// time, independent of the phone clock). `nil` until a snapshot
+    /// arrives; the view combines it with `snapshot.sentAt` for the
+    /// fresh/stale treatment.
+    @Published private(set) var lastSnapshotReceivedAt: Date?
+    /// `sentAt` of the accepted snapshot — the ordering key for
+    /// latest-wins (nil on legacy payloads without the stamp).
+    private var acceptedSentAt: Date?
+    /// Watch-local silence after which an older-stamped snapshot stops
+    /// counting as a stale replay. The phone re-stamps `sentAt` on every
+    /// delivery attempt, so a stamp inversion while nothing has been
+    /// accepted for this long means the phone clock jumped backwards;
+    /// rebasing `acceptedSentAt` there keeps a clock change from
+    /// wedging sync forever. Within the window latest-wins still drops
+    /// out-of-order replays (those arrive within seconds).
+    private static let reorderingGrace: TimeInterval = 30
+    /// Last `restEnd` instant already seen as over (once-only guard:
     /// remote snapshot updates, polls and re-renders compare against
     /// this and do not retrigger for the same instant).
-    @Published private(set) var lastHaptickedRestEnd: Date?
+    @Published private(set) var endedRestEnd: Date?
     /// Running rest end last observed in the future. Only a rest that
     /// was seen running fires when it ends — a snapshot first read
     /// after its end (opened late, stale context) never buzzes.
     private var observedRunningRestEnd: Date?
+    /// Rest end the pending local notification is set for.
+    private var scheduledRestEnd: Date?
+    private let notificationSilencer = WatchNotificationSilencer()
     /// Command sent and not yet confirmed by a flipped snapshot
-    /// (milestone 4 feedback, designer B-W4-3; kind + setIndex since
-    /// milestone 5): while set, repeat taps are suppressed and the
+    /// (designer B-W4-3): while set, repeat taps are suppressed and the
     /// buttons are disabled.
-    @Published private(set) var pendingCommand: PendingWatchCommand?
+    @Published private(set) var pendingCommand: WatchCommandRequest?
+    /// The pending command is about the set, not pause/resume (B-W5-1).
+    var isSetCommandPending: Bool {
+        pendingCommand?.command == .completeSet || pendingCommand?.command == .skipRest
+    }
     private var pendingSince: Date?
     /// Last command failed/timed out without phone confirmation; the
     /// view shows an inline indication instead of silent nothing.
     @Published private(set) var commandFailed = false
     /// The failed command's target, retained so a snapshot arriving
-    /// after the 5 s timeout (or a send error) can still confirm it
+    /// after the timeout (or a send error) can still confirm it
     /// and clear `commandFailed` (N-W4-D1 late-confirmation fix).
-    private var failedCommand: PendingWatchCommand?
-    /// A previously running rest has fired its end haptic and the
+    private var failedCommand: WatchCommandRequest?
+    /// The rest has ended and the
     /// current snapshot still carries that same `restEnd` — the view's
     /// rest-over takeover state (B-W4-1). False again as soon as a new
     /// snapshot carries a different (or no) rest end.
     var isRestOver: Bool {
         guard let snapshot, !snapshot.isPaused,
-              let lastHaptickedRestEnd, snapshot.restEnd == lastHaptickedRestEnd else { return false }
+              let endedRestEnd, snapshot.restEnd == endedRestEnd else { return false }
         return true
     }
 
     override init() {
         super.init()
+        UNUserNotificationCenter.current().delegate = notificationSilencer
         let session = WCSession.default
         session.delegate = self
         session.activate()
@@ -81,7 +101,7 @@ final class WatchSessionStore: NSObject, ObservableObject {
     /// the phone is not activated/reachable, or a previous pause/resume
     /// is still unconfirmed, this is a no-op — the button is disabled in
     /// those states, and nothing is queued or applied locally in its
-    /// place. (Exception, B-W5-1: a pending complete-set is cancelled
+    /// place. (Exception, B-W5-1: a pending set command is cancelled
     /// here instead of blocking Pause.) A sent command stays `pendingCommand` until a snapshot
     /// flips `isPaused` to the commanded state (confirmation, cleared
     /// in the application-context callback), the send errors, or
@@ -89,64 +109,44 @@ final class WatchSessionStore: NSObject, ObservableObject {
     /// three instead of letting silence read as success (B-W4-3).
     func sendPauseResumeCommand() {
         guard let snapshot, isActivated, isReachable else { return }
-        // B-W5-1: a pending complete-set must not block Pause — tapping
+        // B-W5-1: a pending set command must not block Pause — tapping
         // Pause while one is pending cancels that pending state and
         // sends the pause/resume command normally. A pending
         // pause/resume still suppresses repeat taps.
-        if pendingCommand?.command == .completeSet {
+        if isSetCommandPending {
             pendingCommand = nil
             pendingSince = nil
         } else if pendingCommand != nil {
             return
         }
         let command: WatchCommand = snapshot.isPaused ? .resume : .pause
-        sendCommand(
-            PendingWatchCommand(
-                command: command, setIndex: nil,
-                exerciseId: nil, exerciseName: nil
-            ),
-            payload: command.payload
-        )
+        sendCommand(WatchCommandRequest(command: command, id: UUID().uuidString))
     }
 
-    /// Sends the milestone 5 complete-set command for the current
-    /// snapshot. Fire-and-forget only, under the same lifecycle as
-    /// pause/resume: no snapshot, not activated/reachable, a command
-    /// already pending, a paused session, no known target
-    /// (`hasKnownTarget` — reps/weight/durationSeconds), a
-    /// session-type exercise (`snapshot.isSession != true`, B-W5-4 —
-    /// the phone routes those away from Finish-set; the receiver
-    /// guard stays the apply-side belt), or any rest in
-    /// the snapshot (`restEnd != nil || restPausedRemaining != nil`,
-    /// B-W5-1 — the phone stage is `.rest` then and ignores the command)
-    /// is a no-op, mirroring the root view's button visibility/disabled
-    /// state. The payload carries the snapshot `currentSet` at tap time
-    /// as `setIndex` and the pending target retains the tapped exercise
-    /// identity (`exerciseId`, `exerciseName` fallback — B-W5-2); the
-    /// phone logs its pending set only if that is still the shown set.
-    /// No numeric values are ever sent.
-    func sendCompleteSetCommand() {
+    /// Sends a command about the shown set: complete it, or skip the rest.
+    /// Same lifecycle as pause/resume, and a no-op unless the snapshot allows
+    /// it (`canCompleteSet` / `canSkipRest`, the rules the buttons use). The
+    /// payload names the workout exercise and set shown at tap time; the phone
+    /// applies it only while they are still the shown ones. No numeric values
+    /// are ever sent.
+    func sendSetCommand(_ command: WatchCommand) {
         guard let snapshot, isActivated, isReachable, pendingCommand == nil,
-              !snapshot.isPaused, snapshot.hasKnownTarget, snapshot.isSession != true,
-              snapshot.restEnd == nil, snapshot.restPausedRemaining == nil else { return }
-        let target = PendingWatchCommand(
-            command: .completeSet,
-            setIndex: snapshot.currentSet,
-            exerciseId: snapshot.exerciseId,
-            exerciseName: snapshot.exerciseName
-        )
-        sendCommand(target, payload: WatchCommand.completeSet.payload(setIndex: snapshot.currentSet))
+              command == .completeSet ? snapshot.canCompleteSet : snapshot.canSkipRest else { return }
+        sendCommand(WatchCommandRequest(
+            command: command, id: UUID().uuidString,
+            itemId: snapshot.itemId, setIndex: snapshot.currentSet
+        ))
     }
 
     /// Shared send path: marks the target pending (clearing any prior
     /// failure) before `sendMessage`; a send error fails it (retained
     /// in `failedCommand` for the N-W4-D1 late-confirmation clear).
-    private func sendCommand(_ target: PendingWatchCommand, payload: [String: Any]) {
+    private func sendCommand(_ target: WatchCommandRequest) {
         pendingCommand = target
         pendingSince = Date()
         commandFailed = false
         failedCommand = nil
-        WCSession.default.sendMessage(payload, replyHandler: nil, errorHandler: { [weak self] _ in
+        WCSession.default.sendMessage(target.payload, replyHandler: nil, errorHandler: { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.pendingCommand == target else { return }
                 self.pendingCommand = nil
@@ -158,61 +158,34 @@ final class WatchSessionStore: NSObject, ObservableObject {
     }
 
     /// Timeout for an unconfirmed command (polled with the rest tick):
-    /// after 5 s without a confirming snapshot the pending state is
+    /// after 10 s (the phone app may have to launch first) without a
+    /// confirming snapshot the pending state is
     /// dropped and `commandFailed` is set for the inline indication.
     /// The target is retained in `failedCommand` so a late confirming
     /// snapshot still clears the failure (N-W4-D1).
     func evaluatePendingTimeout(now: Date = Date()) {
         guard let pendingCommand, let pendingSince,
-              now.timeIntervalSince(pendingSince) >= 5 else { return }
+              now.timeIntervalSince(pendingSince) >= 10 else { return }
         self.pendingCommand = nil
         self.pendingSince = nil
         failedCommand = pendingCommand
         commandFailed = true
     }
 
-    /// Whether a snapshot confirms a command target: `pause` by
-    /// `isPaused`, `resume` by its absence, `completeSet` when the
-    /// exercise identity changed (id differs when both present, else
-    /// name differs — B-W5-2: a superset member move or last-set ->
-    /// next-exercise transition) OR the same exercise's `currentSet`
-    /// advanced past the tapped set number (covers same-exercise rest
-    /// onset). The same predicate confirms a retained `failedCommand`
-    /// after the 5 s timeout, so a late transition confirmation also
-    /// clears `commandFailed` (N-W4-D1 extended to B-W5-2).
-    private func isConfirmed(_ target: PendingWatchCommand, by snapshot: WatchSessionSnapshot) -> Bool {
-        switch target.command {
-        case .pause: return snapshot.isPaused
-        case .resume: return !snapshot.isPaused
-        case .completeSet:
-            let exerciseChanged: Bool
-            if let tappedExerciseId = target.exerciseId,
-               let currentExerciseId = snapshot.exerciseId {
-                exerciseChanged = tappedExerciseId != currentExerciseId
-            } else if let tappedExerciseName = target.exerciseName {
-                exerciseChanged = tappedExerciseName != snapshot.exerciseName
-            } else {
-                exerciseChanged = false
-            }
-            let setAdvanced = snapshot.currentSet > (target.setIndex ?? snapshot.currentSet)
-            return exerciseChanged || setAdvanced
-        }
-    }
-
     /// Clears a pending command once a received snapshot confirms it,
     /// and — the N-W4-D1 fix — clears a stuck `commandFailed` when a
-    /// snapshot confirms the retained failed target after the 5 s
+    /// snapshot confirms the retained failed target after the
     /// timeout (or a send error) already fired. Called for every
     /// received snapshot.
     private func clearPendingIfConfirmed(by snapshot: WatchSessionSnapshot) {
-        if let pendingCommand, isConfirmed(pendingCommand, by: snapshot) {
+        if let pendingCommand, pendingCommand.isConfirmed(by: snapshot) {
             self.pendingCommand = nil
             pendingSince = nil
             failedCommand = nil
             commandFailed = false
             return
         }
-        if let failedCommand, isConfirmed(failedCommand, by: snapshot) {
+        if let failedCommand, failedCommand.isConfirmed(by: snapshot) {
             self.failedCommand = nil
             commandFailed = false
         }
@@ -220,21 +193,74 @@ final class WatchSessionStore: NSObject, ObservableObject {
 
     /// Rest-end haptic check, polled by the root view while visible.
     /// Plays `WKInterfaceDevice.play(.notification)` (WatchKit, the
-    /// watchOS haptic API on the watchOS 10 deployment target) exactly
+    /// watchOS haptic API on the watchOS 10 deployment target) at most
     /// once when a running rest reaches its `restEnd`: the rest must
-    /// have been observed running (`observedRunningRestEnd`), must not
-    /// already be in `lastHaptickedRestEnd`, and paused rests never
-    /// fire. New polls/re-renders/snapshots with the same `restEnd`
-    /// return at the guards without replaying.
+    /// have been observed running (`observedRunningRestEnd`) and must have
+    /// ended just now. Seen later (wrist raised after the end), the local
+    /// notification has already alerted, so only the rest-over state is set.
     func evaluateRestHaptic(now: Date = Date()) {
         guard let snapshot, !snapshot.isPaused, let restEnd = snapshot.restEnd else { return }
         if restEnd > now {
             observedRunningRestEnd = restEnd
             return
         }
-        guard observedRunningRestEnd == restEnd, lastHaptickedRestEnd != restEnd else { return }
-        lastHaptickedRestEnd = restEnd
-        WKInterfaceDevice.current().play(.notification)
+        guard endedRestEnd != restEnd else { return }
+        endedRestEnd = restEnd
+        if observedRunningRestEnd == restEnd, now.timeIntervalSince(restEnd) < 2 {
+            WKInterfaceDevice.current().play(.notification)
+        }
+    }
+
+    // MARK: Rest-end notification
+
+    /// Keeps one local notification at the end of the running rest: the haptic
+    /// above needs the app on screen, this works with the wrist down. The id
+    /// matches the phone's, so the system doesn't alert twice.
+    private func syncRestNotification(now: Date = Date()) {
+        let running = snapshot.flatMap { $0.isEnded != true && !$0.isPaused ? $0.restEnd : nil }
+        guard let restEnd = running, restEnd.timeIntervalSince(now) > 1 else {
+            scheduledRestEnd = nil
+            let center = UNUserNotificationCenter.current()
+            center.removePendingNotificationRequests(withIdentifiers: [WatchContract.restNotificationId])
+            // Keep the alert of a rest that is over but not closed yet.
+            if running == nil {
+                center.removeDeliveredNotifications(withIdentifiers: [WatchContract.restNotificationId])
+            }
+            return
+        }
+        guard scheduledRestEnd != restEnd else { return }
+        scheduledRestEnd = restEnd
+        // Prompts only the first time, at the first rest.
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] granted, _ in
+            guard granted else { return }
+            Task { @MainActor [weak self] in self?.addRestNotification(at: restEnd) }
+        }
+    }
+
+    private func addRestNotification(at restEnd: Date) {
+        let left = restEnd.timeIntervalSinceNow
+        guard scheduledRestEnd == restEnd, left > 1, let snapshot else { return }
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Rest is over")
+        if snapshot.isExerciseDone != true {
+            content.body = String(localized: "Time for your set: \(snapshot.exerciseName)")
+        }
+        content.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(
+            identifier: WatchContract.restNotificationId,
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)
+        ))
+    }
+}
+
+/// No banner while the app is on screen: the store plays the haptic there.
+final class WatchNotificationSilencer: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        []
     }
 }
 
@@ -249,9 +275,21 @@ extension WatchSessionStore: WCSessionDelegate {
         error: Error?
     ) {
         let reachable = session.isReachable
+        let activated = activationState == .activated
+        // Surface a failed activation instead of leaving the store
+        // looking freshly connected: an error is the failure signal,
+        // and `notActivated` without one still means the session is
+        // not usable and commands will be no-ops. `.inactive` alone
+        // (transient while activating) is not a failure, so it keeps
+        // rendering as "Connecting to iPhone…" (design §c).
+        let failed = error != nil || activationState == .notActivated
+        // The last state the phone sent, also while this app wasn't running.
+        let stored = WatchSessionSnapshot.decode(applicationContext: session.receivedApplicationContext)
         Task { @MainActor [weak self] in
-            self?.isActivated = activationState == .activated
+            self?.isActivated = activated
             self?.isReachable = reachable
+            self?.activationFailed = failed
+            if let stored { self?.restore(stored) }
         }
     }
 
@@ -268,8 +306,51 @@ extension WatchSessionStore: WCSessionDelegate {
     ) {
         guard let snapshot = WatchSessionSnapshot.decode(applicationContext: applicationContext) else { return }
         Task { @MainActor [weak self] in
-            self?.snapshot = snapshot
-            self?.clearPendingIfConfirmed(by: snapshot)
+            self?.apply(snapshot)
         }
+    }
+
+    /// Shows the stored context after a launch, unless a newer one is already
+    /// in. Its age counts from when the phone sent it; an ended session from
+    /// earlier is just "no session".
+    private func restore(_ stored: WatchSessionSnapshot) {
+        guard snapshot == nil, stored.isEnded != true else { return }
+        apply(stored)
+        lastSnapshotReceivedAt = min(Date(), stored.sentAt ?? stored.updatedAt)
+    }
+
+    /// Applies a received snapshot under latest-wins semantics: a
+    /// payload whose `sentAt` is older than the accepted one is a stale
+    /// replay (e.g. a context delivered late around a reachability gap)
+    /// and is dropped without touching snapshot, pending command or
+    /// haptic state — but only while the accepted snapshot is still
+    /// watch-locally recent (`reorderingGrace`). After that much silence
+    /// the stamp inversion can only be a backwards phone-clock jump, so
+    /// the ordering baseline is rebased to the incoming stamp and the
+    /// snapshot is accepted (a persistent rejection must never wedge
+    /// sync). Payloads without the stamp (legacy) cannot be ordered and
+    /// are accepted. A terminal snapshot also clears any outstanding
+    /// command/failure state — the phone ended the session, so nothing
+    /// will ever confirm that intent.
+    private func apply(_ received: WatchSessionSnapshot) {
+        if let incoming = received.sentAt {
+            if let accepted = acceptedSentAt, incoming < accepted,
+               let lastAcceptedAt = lastSnapshotReceivedAt,
+               Date().timeIntervalSince(lastAcceptedAt) < Self.reorderingGrace {
+                return
+            }
+            acceptedSentAt = incoming
+        }
+        snapshot = received
+        lastSnapshotReceivedAt = Date()
+        clearPendingIfConfirmed(by: received)
+        if received.isEnded == true {
+            pendingCommand = nil
+            pendingSince = nil
+            failedCommand = nil
+            commandFailed = false
+            observedRunningRestEnd = nil
+        }
+        syncRestNotification()
     }
 }

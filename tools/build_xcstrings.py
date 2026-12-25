@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Builds PreWorkout/Resources/Localizable.xcstrings (en source + pl) from
 tools/strings_pl.py and checks that every localizable literal in the Swift
-code has a Polish translation. S20 step 2: English is the source language;
-tools/strings_en.py (Polish-literal keys) is retired.
+code has a Polish translation. English is the source language.
+
+`--check` (run in CI) writes nothing: it also fails when the committed catalog
+differs from the generated one. Both modes check that every literal in the
+watch app has en and pl entries in its hand-maintained catalog.
 
 Data shape (tools/strings_pl.py): PL (EN/symbolic key -> Polish text),
 PLURALS (EN key -> (Polish forms, English forms)), EN_EXCEPTIONS (symbolic
@@ -16,8 +19,7 @@ whose string-returning helpers feed localized fields, and title/detail/label
 fields. DispatchQueue(label:) literals are excluded (queue identifiers, not
 UI text). HealthSync.swift is excluded from the scan: S20 step 2 was
 instructed not to touch it, so its one remaining Polish literal stays
-unmigrated until a follow-up (see migrate_strings_to_en.py step 2 report,
-skipped_excluded count).
+unmigrated until a follow-up.
 """
 import glob, json, os, re, sys
 
@@ -30,10 +32,15 @@ CALLS = r'(?:Text|Label|Button|Section|navigationTitle|TextField|SecureField|Tog
 LIT = r'"((?:[^"\\]|\\.|\\\([^)]*(?:\([^)]*\))?[^)]*\))*)"'
 PH_RE = re.compile(r"%\d+\$lld|%\d+\$@|%lld|%@|%d|%f")
 # Interpolations whose last identifier is one of these are integers (%lld).
-INT_NAMES = {"count", "number", "minutes", "reps", "deficit", "age", "exercisecount", "setcount", "statuscode", "n", "total", "setnumber", "done", "planned", "index", "setindex", "setno", "plannedsets", "pending"}
+INT_NAMES = {"count", "number", "minutes", "reps", "deficit", "age", "exercisecount", "setcount", "statuscode", "n", "total", "setnumber", "done", "planned", "index", "setindex", "setno", "currentset", "plannedsets", "pending", "minimumkcal", "unfinishedcount", "inweek", "targetrepsmin", "targetrepsmax"}
+# Whole interpolated expressions that are integers although their last
+# identifier is not in INT_NAMES (e.g. `\(low.kcal)` on a struct with `Int kcal`).
+INT_EXPRS = {"low.kcal"}
 SCAN_GLOBS = ("PreWorkout/**/*.swift", "Shared/**/*.swift", "PreWorkoutLiveActivity/**/*.swift")
 RETURN_LITERAL_FILES = ("Labels.swift", "SetEntry.swift", "StepsView.swift")
 EXCLUDED_BASENAMES = {"HealthSync.swift"}
+WATCH_GLOBS = ("PreWorkoutWatch/**/*.swift", "SharedWatch/**/*.swift")
+WATCH_CATALOG = os.path.join(ROOT, "PreWorkoutWatch", "Resources", "Localizable.xcstrings")
 
 
 def to_key(literal: str) -> str:
@@ -48,7 +55,7 @@ def to_key(literal: str) -> str:
             expr = literal[i + 2:j - 1].lower().strip()
             names = re.findall(r"[a-z_][a-z0-9_]*", expr)
             last = names[-1] if names else ""
-            out.append("%lld" if last in INT_NAMES else "%@")
+            out.append("%lld" if last in INT_NAMES or expr in INT_EXPRS else "%@")
             i = j
         else:
             out.append(literal[i])
@@ -86,6 +93,53 @@ def code_keys():
     return keys
 
 
+def watch_keys():
+    keys = set()
+    files = sorted({p for pat in WATCH_GLOBS
+                    for p in glob.glob(os.path.join(ROOT, pat), recursive=True)})
+    for f in files:
+        src = open(f, encoding="utf-8").read()
+        # Comments may quote UI text; previews carry sample data only.
+        src = re.sub(r'(?m)^\s*//.*$', '', src)
+        literals = [m.group(1) for m in re.finditer(CALLS + r'\s*\(?\s*' + LIT, src)]
+        literals += [m.group(1) for m in re.finditer(r'return ' + LIT, src)]
+        for m in re.finditer(r'\? ' + LIT + r' : ' + LIT, src):
+            literals += [m.group(1), m.group(2)]
+        for literal in literals:
+            key = to_key(literal)
+            # SF Symbol names and identifiers are not UI text.
+            if re.fullmatch(r'[a-z0-9._]*', key):
+                continue
+            # A bare value ("%@") has nothing to translate.
+            if not re.search(r'[^\W\d_]', PH_RE.sub('', key)):
+                continue
+            keys.add(key)
+    return keys
+
+
+def watch_problems():
+    with open(WATCH_CATALOG, encoding="utf-8") as fh:
+        strings = json.load(fh)["strings"]
+    problems = []
+    for key in sorted(watch_keys()):
+        entry = strings.get(key)
+        if entry is None:
+            problems.append(f"watch: missing catalog entry {key!r}")
+            continue
+        if entry.get("shouldTranslate") is False:
+            continue
+        for lang in ("en", "pl"):
+            loc = entry.get("localizations", {}).get(lang)
+            if not loc:
+                problems.append(f"watch: {key!r} has no {lang} translation")
+    for key, entry in strings.items():
+        for lang, loc in entry.get("localizations", {}).items():
+            value = loc.get("stringUnit", {}).get("value")
+            if value is not None and sorted(placeholders(value)) != sorted(placeholders(key)):
+                problems.append(f"watch: {key!r} {lang} placeholders differ: {value!r}")
+    return problems
+
+
 def unit(value):
     return {"stringUnit": {"state": "translated", "value": value}}
 
@@ -111,7 +165,8 @@ def validate_placeholders():
 
 
 def main():
-    problems = validate_placeholders()
+    check = "--check" in sys.argv[1:]
+    problems = validate_placeholders() + watch_problems()
     if problems:
         print("Placeholder/overlap problems:", *problems, sep="\n  ")
         sys.exit(1)
@@ -135,7 +190,15 @@ def main():
 
     catalog = {"sourceLanguage": "en", "strings": dict(sorted(strings.items())), "version": "1.0"}
     out = os.path.join(ROOT, "PreWorkout", "Resources", "Localizable.xcstrings")
-    with open(out, "w", encoding="utf-8") as fh:
+    if check:
+        with open(out, encoding="utf-8") as fh:
+            committed = json.load(fh)
+        if committed != catalog:
+            print("Localizable.xcstrings is out of date: run tools/build_xcstrings.py and commit it.")
+            sys.exit(1)
+        print(f"Localizations are complete and up to date ({len(strings)} app strings).")
+        return
+    with open(out, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(catalog, fh, ensure_ascii=False, indent=2)
         fh.write("\n")
     print(f"Wrote {len(strings)} strings to {os.path.relpath(out, ROOT)} "

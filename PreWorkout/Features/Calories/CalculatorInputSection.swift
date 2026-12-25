@@ -12,6 +12,8 @@ struct CalculatorInputSection: View {
     let birthDate: String?
     let weightDate: String?
     let serverWeight: Double?
+    /// Failure of saving these fields to the profile.
+    let error: String?
 
     var body: some View {
         Section {
@@ -41,6 +43,7 @@ struct CalculatorInputSection: View {
                 }
             }
             .pickerStyle(.navigationLink)
+            if let error { ErrorText(message: error) }
         } header: {
             Text("Your details")
         } footer: {

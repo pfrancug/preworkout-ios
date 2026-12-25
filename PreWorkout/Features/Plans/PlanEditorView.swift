@@ -8,6 +8,7 @@ struct PlanEditorView: View {
     let onCreated: () -> Void
 
     @Environment(AppState.self) private var appState
+    @Environment(ExerciseStore.self) private var library
     @Environment(\.dismiss) private var dismiss
     @State private var mode: Mode = .scratch
     @State private var name = ""
@@ -79,10 +80,8 @@ struct PlanEditorView: View {
                 isEnabled: canSave && !saving,
                 isSaving: saving
             ) { Task { await save() } }
-            .alert("Discard changes?", isPresented: $confirmDiscard) {
-                Button("Discard changes", role: .destructive) { dismiss() }
-                Button("Cancel", role: .cancel) {}
-            }
+            .discardChangesAlert(isPresented: $confirmDiscard) { dismiss() }
+            .interactiveDismissDisabled(isDirty || saving)
             .sheet(isPresented: $pickingExercise) {
                 ExercisePickerView { exercise in
                     addExercise(exercise)
@@ -103,6 +102,7 @@ struct PlanEditorView: View {
                 Button("Add day", systemImage: "plus.circle.fill") {
                     days.append(PlanDraftDay())
                 }
+                .disabled(days.count >= PlanLimits.days)
             }
         }
     }
@@ -136,6 +136,7 @@ struct PlanEditorView: View {
                 pickingDayId = value.id
                 pickingExercise = true
             }
+            .disabled(value.exercises.count >= PlanLimits.exercisesPerDay)
             if days.count > 1 {
                 Button("Delete day", role: .destructive) {
                     days.removeAll { $0.id == value.id }
@@ -219,7 +220,8 @@ struct PlanEditorView: View {
 
     private var isDirty: Bool {
         !name.isEmpty || !goal.isEmpty || selectedWorkout != nil
-            || days.contains { !$0.exercises.isEmpty }
+            || days.count > 1
+            || days.contains { !$0.name.isEmpty || !$0.exercises.isEmpty }
     }
 
     private func save() async {
@@ -241,12 +243,14 @@ struct PlanEditorView: View {
                 let workout = try await APIClient.shared.workout(
                     selectedWorkout.id, person: appState.activePersonId
                 )
+                // Combo movement names go into the plan notes.
+                await library.loadIfNeeded()
                 input = TrainingPlanInput(
                     id: createId,
                     name: trimmedName,
                     goal: goal.trimmingCharacters(in: .whitespaces),
                     isActive: false,
-                    days: [workout.asPlanDay()]
+                    days: workout.asPlanDays(nameOf: { library.name($0) })
                 )
             }
             _ = try await APIClient.shared.createPlan(input, person: appState.activePersonId)

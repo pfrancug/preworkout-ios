@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.1.20" src="https://img.shields.io/badge/Version-0.1.20-blue?style=flat-square&labelColor=0b0b12&logo=github&logoColor=white" />
+  <img alt="Version 0.2.0" src="https://img.shields.io/badge/Version-0.2.0-blue?style=flat-square&labelColor=0b0b12&logo=github&logoColor=white" />
   &nbsp;
   <img alt="Platform: iOS 17+" src="https://img.shields.io/badge/iOS-17%2B-black?style=flat-square&labelColor=0b0b12&logo=apple&logoColor=white" />
   &nbsp;
@@ -36,8 +36,11 @@ Capture sets, reps and weight as you go — or repeat your last workout and get 
 **Find the right movement**
 Search a rich exercise library, narrow it with filters, add your own exercises and follow how to progress.
 
+**Follow a plan**
+Build training plans with days and exercises, activate one and start a live workout from a plan day.
+
 **Know your numbers**
-Get a daily calorie target and a macro split tailored to your body and goals, then check calories and macros against that goal on the Today screen.
+Get a daily calorie target and a macro split tailored to your body and goals, then check calories and macros against that goal on the Today screen, and edit a day's totals by hand when you need to.
 
 **Health, in sync**
 Apple Health sync keeps weight, nutrition, steps and workouts in step in both directions — and Live Activities keep the live workout and rest timer in front of you, even with the phone locked.

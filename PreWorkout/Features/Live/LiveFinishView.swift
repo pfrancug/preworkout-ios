@@ -10,6 +10,8 @@ struct LiveFinishView: View {
     /// Set once the server has the workout: the screen is on its way out.
     @State private var done = false
     @State private var error: String?
+    /// Workout time in minutes, prefilled with the measured one.
+    @State private var minutes: Int?
     @AppStorage(AppSettings.batterySaverKey) private var batterySaver = true
     @ScaledMetric(relativeTo: .largeTitle) private var finishIconSize: CGFloat = 40
 
@@ -23,7 +25,7 @@ struct LiveFinishView: View {
 
     private func form(_ session: LiveSession) -> some View {
         let stats = Stats(session)
-        return Form {
+        let summary = Form {
             Section {
                 VStack(spacing: 6) {
                     Image(systemName: "flag.checkered")
@@ -52,7 +54,7 @@ struct LiveFinishView: View {
             Section {
                 Grid(horizontalSpacing: 12, verticalSpacing: 12) {
                     GridRow {
-                        StatTile(value: Clock.elapsed(session.elapsedMs(LiveSession.nowMs))) { Text("common.time") }
+                        StatTile(value: Clock.elapsed(shownMs(session))) { Text("common.time") }
                         StatTile(value: "\(stats.exercises)") { Text("Exercises") }
                     }
                     GridRow {
@@ -92,6 +94,18 @@ struct LiveFinishView: View {
             }
 
             Section {
+                IntField("Duration", value: $minutes, unit: "min", limit: Limits.sessionMinutes)
+                    .onChange(of: minutes) { _, value in
+                        guard live.session != nil, !done else { return }
+                        live.update { s, _ in s.durationMin = value.map { max(1, $0) } }
+                    }
+            } footer: {
+                if session.trainedMs(LiveSession.nowMs) < session.elapsedMs(LiveSession.nowMs) {
+                    Text("Nothing was logged for a long time, so the duration ends at your last set.")
+                }
+            }
+
+            Section {
                 TextField("Add a title", text: binding(\.title, ""))
                     .maxLength(binding(\.title, ""), 120)
                 Picker(selection: binding(\.rpe, nil)) {
@@ -116,38 +130,47 @@ struct LiveFinishView: View {
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .contentMargins(.bottom, 28, for: .scrollContent)
-        .background { LiveAmbient(mood: .done, lightsOff: batterySaver) }
-        .safeAreaInset(edge: .top, spacing: 0) {
+
+        // Stacked, not overlaid with `safeAreaInset`: on a form pushed inside
+        // the tab view the inset button ended up under the tab bar.
+        return VStack(spacing: 0) {
             keepTrainingBar
+            summary
+            saveBar
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            LVCta(mood: .done) {
-                Task { await save() }
-            } content: {
-                if saving {
-                    ProgressView().tint(.white)
-                } else {
-                    Image(systemName: "checkmark")
-                    Text("Save workout")
-                }
-            }
-            .disabled(saving || done)
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
-            .background(
-                LinearGradient(colors: [LV.bg.opacity(0), LV.bg.opacity(0.92), LV.bg], startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea(edges: .bottom)
-            )
-        }
+        .background { LiveAmbient(mood: .done, lightsOff: batterySaver) }
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.visible, for: .tabBar)
         .preferredColorScheme(.dark)
         .navigationBarBackButtonHidden(true)
         .keepsTabBarVisible("liveFinish")
+        .onAppear {
+            if minutes == nil { minutes = session.durationMin ?? session.trainedMinutes(LiveSession.nowMs) }
+        }
     }
 
-    /// Leading action in the safe area, not the system toolbar: the live
+    private var saveBar: some View {
+        LVCta(mood: .done) {
+            Task { await save() }
+        } content: {
+            if saving {
+                ProgressView().tint(.white)
+            } else {
+                Image(systemName: "checkmark")
+                Text("Save workout")
+            }
+        }
+        .disabled(saving || done)
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+    }
+
+    private func shownMs(_ session: LiveSession) -> Double {
+        session.durationMin.map { Double($0) * 60_000 } ?? session.trainedMs(LiveSession.nowMs)
+    }
+
+    /// Leading action above the form, not the system toolbar: the live
     /// workout hides the nav bar, and showing it only on this screen left
     /// "Keep training" misaligned under the status bar.
     private var keepTrainingBar: some View {
@@ -199,7 +222,7 @@ struct LiveFinishView: View {
             _ = try await APIClient.shared.createWorkout(input, person: appState.activePersonId)
             Analytics.send("Workout.liveFinished", [
                 "exerciseCount": Analytics.exerciseCountBucket(input.exercises.count),
-                "duration": Analytics.durationBucket(seconds: session.elapsedMs(now) / 1000),
+                "duration": Analytics.durationBucket(seconds: Double(input.durationMin ?? 0) * 60),
                 "hasSessionType": session.exercises.contains { $0.item.isSession } ? "true" : "false",
             ])
             done = true

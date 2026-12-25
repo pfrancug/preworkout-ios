@@ -28,8 +28,6 @@ final class HealthSync {
         (Bundle.main.bundleIdentifier ?? "preworkout") + ".health-refresh"
     }
 
-    private static let connectedKey = "preworkout.health.connected"
-    private static let lastSyncKey = "preworkout.health.lastSync"
     private static let nutritionWindowDays = 120
     private static let workoutWindowDays = 365
     private static let stepsBackfillDays = 365
@@ -57,66 +55,119 @@ final class HealthSync {
 
     let store = HKHealthStore()
     private(set) var busy = false
-    private(set) var lastSync: Date? = UserDefaults.standard.object(forKey: HealthSync.lastSyncKey) as? Date
+    private(set) var lastSync: Date?
+    /// Last failure of any Health sync, weight included.
     var lastError: String?
 
+    /// Signed-in account the sync works for (see `bind`).
+    private var accountId: String?
+    /// The account connected Health (`HealthConsent`).
+    private var consented = false
+
     private var running: Task<Void, Never>?
-    private var rerun = false
-    private var observersStarted = false
+    /// A sync asked for while one was running; it runs right after.
+    private var nextReason: String?
+    /// The diary part waited for queued offline edits; it runs when they are sent.
+    private var waitsForOutbox = false
+    private var observers: [HKObserverQuery] = []
+    private var observersStartedAt = Date.distantPast
+    /// Types whose observer has reported at least once.
+    private var reportedTypes: Set<String> = []
+    /// Latest change an observer reported that no sync was asked for yet.
+    private var changedAt: Date?
+    private var observerTask: Task<Void, Never>?
+    private var passStartedAt: Date?
+    private var lastPassSucceeded = false
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     private var expired = false
+    /// Account of the current run; it stops when another one signs in.
+    private var runAccount: String?
 
-    /// The user connected Health (new permission flow, or the older weight-only one).
-    /// Body mass is the anchor share type: an explicit denial (e.g. revoked in iOS
-    /// Settings) overrides the persisted flag, so a revoked connection is not
-    /// reported as connected. `notDetermined` keeps the persisted flag, for users
-    /// connected by the older weight-only flow. No write happens in this getter.
+    private init() {
+        let user = DiskCache.currentUserId()
+        HealthConsent.migrateLegacy(
+            signedInUser: user,
+            weightAuthorized: Self.isAvailable
+                && HKHealthStore().authorizationStatus(for: Self.bodyMass) == .sharingAuthorized
+        )
+        accountId = user
+        consented = HealthConsent.isGranted(userId: user)
+        lastSync = HealthConsent.lastSync(userId: user)
+    }
+
+    /// This account connected Health and at least one type may still be written. Denying a
+    /// single type (for example weight) only turns off writing that type; read permission
+    /// is not visible to apps.
     var isConnected: Bool {
-        guard Self.isAvailable else { return false }
-        let status = store.authorizationStatus(for: Self.bodyMass)
-        guard status != .sharingDenied else { return false }
-        return UserDefaults.standard.bool(forKey: Self.connectedKey)
-            || status == .sharingAuthorized
+        guard Self.isAvailable, consented else { return false }
+        return Self.shareTypes.contains { store.authorizationStatus(for: $0) != .sharingDenied }
+    }
+
+    /// Health on this phone belongs to the account owner only, never to other people of the account.
+    func syncs(person: String) -> Bool {
+        isConnected && accountId == DiskCache.currentUserId() && Self.syncPersonId() == person
+    }
+
+    // MARK: Account
+
+    /// Tells the sync which account is signed in (nil: signed out). Consent, last sync and
+    /// anchors are per account; a running sync of the previous account is stopped.
+    func bind(userId: String?) {
+        HealthConsent.closeMigration()
+        if userId != accountId {
+            nextReason = nil
+            waitsForOutbox = false
+            passStartedAt = nil
+            cancelRunning()
+            HealthWeightSync.shared.reset()
+            lastError = nil
+        }
+        accountId = userId
+        consented = HealthConsent.isGranted(userId: userId)
+        lastSync = HealthConsent.lastSync(userId: userId)
+        if userId == nil { HealthSyncCheckpointStore.removeAll() }
+        if isConnected { startObservers() } else { stopObservers() }
     }
 
     // MARK: Permissions
 
     func requestAccess() async -> Bool {
-        guard Self.isAvailable else { return false }
+        guard Self.isAvailable, let account = accountId else { return false }
         do {
             try await store.requestAuthorization(toShare: Self.shareTypes, read: Self.readTypes)
         } catch {
             lastError = error.localizedDescription
             return false
         }
+        guard account == accountId else { return false }
         // Denying the permission sheet does not throw, so the outcome has to be
-        // read back from the authorization status (body mass is the anchor share
-        // type `isConnected` is based on): a denial must not persist a connected
-        // state or start observers. A previously persisted flag is cleared too.
-        guard store.authorizationStatus(for: Self.bodyMass) == .sharingAuthorized else {
-            UserDefaults.standard.removeObject(forKey: Self.connectedKey)
+        // read back: with nothing allowed the account must not count as connected.
+        let granted = Self.shareTypes.contains { store.authorizationStatus(for: $0) == .sharingAuthorized }
+        HealthConsent.set(granted, userId: account)
+        consented = granted
+        guard granted else {
+            lastError = String(localized: "Access to Apple Health is off. Allow it in the Health app: profile picture › Apps › PreWorkout.")
             return false
         }
-        UserDefaults.standard.set(true, forKey: Self.connectedKey)
+        lastError = nil
         startObservers()
         return true
     }
 
-    /// After an update the system sheet asks once for the newly added types.
-    func requestNewTypesIfNeeded() async {
-        guard isConnected, UIApplication.shared.applicationState == .active else { return }
+    /// After an update the system sheet asks once for the newly added types. True when it asked.
+    func requestNewTypesIfNeeded() async -> Bool {
+        guard isConnected, UIApplication.shared.applicationState == .active else { return false }
         let status = try? await store.statusForAuthorizationRequest(toShare: Self.shareTypes, read: Self.readTypes)
-        if status == .shouldRequest {
-            _ = await requestAccess()
-        }
+        guard status == .shouldRequest else { return false }
+        _ = await requestAccess()
+        return true
     }
 
     // MARK: Background delivery
 
     /// Observer queries must be registered at launch so Health can wake the app.
     func startObservers() {
-        guard Self.isAvailable, isConnected, !observersStarted else { return }
-        observersStarted = true
+        guard isConnected, observers.isEmpty else { return }
         var types: [(HKSampleType, HKUpdateFrequency)] = [
             (Self.bodyMass, .immediate),
             (Self.workoutType, .immediate),
@@ -125,19 +176,58 @@ final class HealthSync {
         for nutrient in HealthNutrient.allCases {
             types.append((nutrient.type, .hourly))
         }
+        observersStartedAt = Date()
+        reportedTypes = []
         for (type, frequency) in types {
+            let identifier = type.identifier
             let query = HKObserverQuery(sampleType: type, predicate: nil) { _, completion, error in
                 // S8 promptness (completion before the sync starts) lives in
                 // the shared core (`HealthSyncEngine.handleObserverWakeup`).
                 HealthSyncEngine.handleObserverWakeup(error: error, completion: { completion() }) {
                     Task { @MainActor in
-                        await HealthSync.shared.sync(reason: "observer")
+                        await HealthSync.shared.observerReported(identifier)
                     }
                 }
             }
+            observers.append(query)
             store.execute(query)
             store.enableBackgroundDelivery(for: type, frequency: frequency) { _, _ in }
         }
+    }
+
+    /// One sync for changes reported close together, and none for a change that a sync
+    /// started later has read anyway.
+    private func observerReported(_ type: String) async {
+        let change = HealthSyncTrigger.changeDate(
+            reportedAt: Date(), observingSince: observersStartedAt,
+            isFirstReport: reportedTypes.insert(type).inserted
+        )
+        if isInBackground {
+            // Little time before the app is suspended: no waiting.
+            await sync(reason: "observer")
+            return
+        }
+        changedAt = max(changedAt ?? change, change)
+        guard observerTask == nil else { return }
+        observerTask = Task {
+            try? await Task.sleep(for: HealthSyncTrigger.observerDelay)
+            guard !Task.isCancelled else { return }
+            observerTask = nil
+            guard let change = changedAt else { return }
+            changedAt = nil
+            guard !HealthSyncTrigger.isCovered(change, byPassStartedAt: passStartedAt) else { return }
+            await sync(reason: "observer")
+        }
+    }
+
+    private func stopObservers() {
+        observerTask?.cancel()
+        observerTask = nil
+        changedAt = nil
+        guard !observers.isEmpty else { return }
+        for query in observers { store.stop(query) }
+        observers = []
+        store.disableAllBackgroundDelivery { _, _ in }
     }
 
     /// Ask iOS for a background app refresh in about an hour (server push / pull).
@@ -147,60 +237,109 @@ final class HealthSync {
         try? BGTaskScheduler.shared.submit(request)
     }
 
+    /// iOS cancels the refresh when its time is up; the anchors let the next sync resume.
     func backgroundRefresh() async {
         Self.scheduleRefresh()
-        await sync(reason: "refresh")
+        await withTaskCancellationHandler {
+            await sync(reason: "refresh")
+        } onCancel: {
+            Task { @MainActor in
+                // A sync the user came back to in the meantime goes on.
+                guard UIApplication.shared.applicationState == .background else { return }
+                HealthSync.shared.cancelRunning()
+            }
+        }
+    }
+
+    private func cancelRunning() {
+        running?.cancel()
+        HealthWeightSync.shared.cancelRunning()
     }
 
     // MARK: Sync
 
-    /// Person whose data Health belongs to: the account owner (falls back to the active person).
+    /// Person whose data Health belongs to: the account owner. Nil until the people of the
+    /// account are known; the active person is no substitute, it can be somebody else.
     static func syncPersonId() -> String? {
-        if let user = DiskCache.currentUserId(),
-           let people: [Person] = DiskCache.read(.init(userId: user, personId: nil, name: "people")),
-           let owner = people.first(where: \.isOwner) ?? people.first {
-            return owner.id
-        }
-        let active = UserDefaults.standard.string(forKey: "preworkout.activePersonId") ?? ""
-        return active.isEmpty ? nil : active
+        guard let user = DiskCache.currentUserId(),
+              let people: [Person] = DiskCache.read(.init(userId: user, personId: nil, name: "people"))
+        else { return nil }
+        return people.first(where: \.isOwner)?.id ?? (people.count == 1 ? people[0].id : nil)
+    }
+
+    /// Owner of the bound account when a sync may run now.
+    private var readyPerson: String? {
+        guard isConnected, KeychainToken.get() != nil, ServerConfig.baseURL != nil,
+              let person = Self.syncPersonId(), syncs(person: person) else { return nil }
+        return person
     }
 
     /// Runs one full two-way sync; a call during a running sync makes it run once more.
+    /// Opening the app calls this twice (launch and foreground): those share one sync.
     func sync(reason: String) async {
-        guard Self.isAvailable, isConnected, KeychainToken.get() != nil, ServerConfig.baseURL != nil,
-              let person = Self.syncPersonId() else { return }
+        guard readyPerson != nil else { return }
+        let sharesPass = HealthSyncTrigger.sharesPass(reason: reason, passStartedAt: passStartedAt, now: Date())
         if let running {
-            rerun = true
+            if !sharesPass || expired || running.isCancelled { nextReason = reason }
             await running.value
             return
         }
-        let task = Task {
-            repeat {
-                rerun = false
-                await perform(person: person, reason: reason)
-            } while rerun && !stopped
-        }
+        if sharesPass, lastPassSucceeded { return }
+        let task = Task { await run(reason: reason) }
         running = task
         await task.value
-        running = nil
     }
+
+    /// Queued offline diary edits reached the server: do the part that waited for them.
+    func syncAfterOutbox() async {
+        guard waitsForOutbox else { return }
+        await sync(reason: "outbox")
+    }
+
+    private func run(reason first: String) async {
+        var reason: String? = first
+        while let current = reason, let person = readyPerson {
+            nextReason = nil
+            await perform(person: person, reason: current)
+            // Out of background time: the next foreground sync continues.
+            if Task.isCancelled || (expired && isInBackground) { break }
+            reason = nextReason
+        }
+        // No suspension between the last check of `nextReason` and here, so a request can
+        // not get lost in between.
+        let missed = nextReason
+        nextReason = nil
+        running = nil
+        if let missed, !isInBackground {
+            Task { await sync(reason: missed) }
+        }
+    }
+
+    private var isInBackground: Bool { UIApplication.shared.applicationState == .background }
 
     private enum Step: String, CaseIterable {
         case samples, workouts, steps, weight, nutrition, exportWorkouts
     }
 
-    private var stopped: Bool { expired || Task.isCancelled }
+    private var stopped: Bool {
+        expired || Task.isCancelled || runAccount != DiskCache.currentUserId() || runAccount != accountId
+    }
 
     private func perform(person: String, reason: String) async {
         busy = true
         lastError = nil
         expired = false
+        waitsForOutbox = false
+        passStartedAt = Date()
+        lastPassSucceeded = false
+        runAccount = accountId
         beginBackgroundTask()
         defer {
             busy = false
             endBackgroundTask()
         }
         var failures: [String] = []
+        var incomplete = false
         for step in Step.allCases {
             if stopped { break }
             do {
@@ -212,16 +351,22 @@ final class HealthSync {
                 case .nutrition: try await reconcileNutrition(person: person)
                 case .exportWorkouts: try await exportWorkouts(person: person)
                 }
-            } catch is CancellationError {
-                break
+            } catch is HealthSyncPausedError {
+                incomplete = true
             } catch {
+                if stopped || HealthRetry.isCancellation(error) { break }
+                // The weight sync reports its own failures, with the original error.
+                if !(error is WeightSyncError) { ErrorReporter.healthSyncFailed(error, step: step.rawValue) }
                 failures.append(error.localizedDescription)
             }
         }
-        if failures.isEmpty && !stopped {
+        // Another account signed in meanwhile: nothing of this run belongs to it.
+        guard runAccount == accountId else { return }
+        if failures.isEmpty, !incomplete, !stopped, let account = runAccount {
             let now = Date()
+            lastPassSucceeded = true
             lastSync = now
-            UserDefaults.standard.set(now, forKey: Self.lastSyncKey)
+            HealthConsent.setLastSync(now, userId: account)
         }
         lastError = failures.first
         NotificationCenter.default.post(name: .healthSyncDidUpdate, object: nil)
@@ -258,13 +403,19 @@ final class HealthSync {
                         start: ISOTime.string(sample.startDate),
                         end: ISOTime.string(sample.endDate),
                         value: value,
-                        sourceName: String(sample.sourceRevision.source.name.prefix(120)),
-                        sourceBundle: String(sample.sourceRevision.source.bundleIdentifier.prefix(200))
+                        sourceName: Self.capped(sample.sourceRevision.source.name, 120),
+                        sourceBundle: Self.capped(sample.sourceRevision.source.bundleIdentifier, 200)
                     )
                 }
                 guard !samples.isEmpty || !deleted.isEmpty else { return }
-                try await self.retrying {
-                    try await APIClient.shared.putHealthSamples(samples, deleted: deleted, person: person)
+                try await HealthSyncEngine.sendIsolatingRejects(samples) { batch in
+                    try await self.retrying {
+                        try await APIClient.shared.putHealthSamples(batch, deleted: deleted, person: person)
+                    }
+                }
+                try self.checkStop()
+                if kind.name != "weight", !deleted.isEmpty {
+                    HealthNutritionDeletions.set(true, person: person)
                 }
             }
         }
@@ -283,8 +434,10 @@ final class HealthSync {
             } else {
                 // Deletions ride only the first batch, as before.
                 try await HealthSyncEngine.forEachChunk(of: workouts, size: 200, checkStop: { try self.checkStop() }) { index, chunk in
-                    try await self.retrying {
-                        try await APIClient.shared.putHealthWorkouts(chunk, deleted: index == 0 ? deleted : [], person: person)
+                    try await HealthSyncEngine.sendIsolatingRejects(chunk) { batch in
+                        try await self.retrying {
+                            try await APIClient.shared.putHealthWorkouts(batch, deleted: index == 0 ? deleted : [], person: person)
+                        }
                     }
                 }
             }
@@ -309,22 +462,19 @@ final class HealthSync {
         )
     }
 
-    private enum StepsImportError: LocalizedError {
-        case noReadableSamples
-
-        var errorDescription: String? {
-            String(localized: "No available step data from Apple Health.")
-        }
-    }
-
     /// Hourly steps (de-duplicated across iPhone and Watch by HealthKit statistics).
     /// The last 7 days are re-sent every time (the Watch syncs late); older days are
     /// back-filled once, 30 days per batch, resuming from the saved cursor.
+    ///
+    /// HealthKit does not expose read permission: a denied step read looks exactly like no
+    /// samples. So nothing is sent and the cursor stays while Health returns no steps at
+    /// all. Once any are readable, an empty window is really empty and the backfill passes it.
     private func importSteps(person: String) async throws {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
         guard let recent = calendar.date(byAdding: .day, value: -6, to: today),
               let oldest = calendar.date(byAdding: .day, value: -Self.stepsBackfillDays, to: today) else { return }
+        guard try await hasReadableSteps(since: oldest) else { return }
         try await sendSteps(from: recent, to: today, person: person)
 
         let cursorKey = HealthAnchorStore.key("steps-backfill", person: person)
@@ -349,6 +499,21 @@ final class HealthSync {
         )
     }
 
+    private func hasReadableSteps(since: Date) async throws -> Bool {
+        let descriptor = HKSampleQueryDescriptor(
+            predicates: [.quantitySample(
+                type: Self.steps,
+                predicate: HKQuery.predicateForSamples(withStart: since, end: nil)
+            )],
+            sortDescriptors: [],
+            limit: 1
+        )
+        let samples = try await descriptor.result(for: store)
+        return !samples.isEmpty
+    }
+
+    /// Sends the days of the window that have steps. Days without any are left out, because
+    /// a sent day replaces the server's day.
     private func sendSteps(from: Date, to: Date, person: String) async throws {
         let calendar = Calendar.current
         guard let endExclusive = calendar.date(byAdding: .day, value: 1, to: to) else { return }
@@ -362,29 +527,17 @@ final class HealthSync {
             intervalComponents: DateComponents(hour: 1)
         )
         let collection = try await descriptor.result(for: store)
-        let statistics = collection.statistics()
-        // HealthKit does not expose read permission: a denied step read looks
-        // exactly like no samples in the range. An empty result therefore means
-        // "unavailable", not "genuinely zero steps" — sending 24 zeros per day
-        // would overwrite server history, and the backfill cursor advancing past
-        // the range would lose the real data once access is granted again.
-        // Throwing leaves server data and the cursor untouched; ranges that do
-        // return statistics still zero-fill their empty hours/days as genuine.
-        guard !statistics.isEmpty else { throw StepsImportError.noReadableSamples }
         var days: [String: [Int]] = [:]
-        var day = from
-        while day <= to {
-            days[DayString.string(from: day)] = Array(repeating: 0, count: 24)
-            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
-            day = next
-        }
-        for stats in statistics {
-            let key = DayString.string(from: stats.startDate)
+        for stats in collection.statistics() {
             let hour = calendar.component(.hour, from: stats.startDate)
             let value = stats.sumQuantity()?.doubleValue(for: .count()) ?? 0
             guard value.isFinite, value > 0, hour >= 0, hour < 24 else { continue }
-            days[key]?[hour] += Int(value.rounded())
+            let key = DayString.string(from: stats.startDate)
+            var hours = days[key] ?? Array(repeating: 0, count: 24)
+            hours[hour] = min(200_000, hours[hour] + Int(min(value, 200_000).rounded()))
+            days[key] = hours
         }
+        guard !days.isEmpty else { return }
         let payload = days.keys.sorted().map { HealthStepsDayPayload(date: $0, hours: days[$0] ?? []) }
         try await retrying {
             try await APIClient.shared.putHealthSteps(payload, person: person)
@@ -394,8 +547,32 @@ final class HealthSync {
     // MARK: Weight (diary merge, existing flow)
 
     private func mergeWeight(person: String) async throws {
-        let rows = try await retrying { try await APIClient.shared.diary(person: person) }
-        _ = await HealthWeightSync.shared.synchronize(person: person, rows: rows)
+        let weight = HealthWeightSync.shared
+        _ = await weight.synchronize(person: person, rows: [])
+        switch weight.outcome {
+        case .finished: break
+        case .waitsForOutbox:
+            waitsForOutbox = true
+            throw HealthSyncPausedError()
+        case .paused: throw HealthSyncPausedError()
+        case .failed(let message): throw WeightSyncError(message: message)
+        }
+    }
+
+    private struct WeightSyncError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    /// Sends queued offline edits first. True when diary edits still wait: the server's diary
+    /// is then older than the one on the phone and must not be reconciled with Health.
+    static func diaryWaitsForOutbox(person: String) async -> Bool {
+        let outbox = Outbox.shared
+        outbox.flush()
+        for _ in 0..<10 where outbox.flushing {
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        return outbox.flushing || outbox.items.contains { $0.kind == .diary && $0.personId == person }
     }
 
     // MARK: Nutrition (diary <-> Health)
@@ -404,15 +581,20 @@ final class HealthSync {
     /// mirrored to Health as PreWorkout samples; when both have different values the
     /// priority decides (Health replaces the diary, PreWorkout keeps it, Keep both flags it).
     /// PreWorkout samples are never written on a day that has entries from other apps,
-    /// because Health would add both up.
+    /// because Health would add both up. The decisions are in `HealthNutritionPlan`.
     private func reconcileNutrition(person: String) async throws {
         let calendar = Calendar.current
         guard let fromDate = calendar.date(byAdding: .day, value: -Self.nutritionWindowDays, to: calendar.startOfDay(for: Date())) else { return }
+        if await Self.diaryWaitsForOutbox(person: person) {
+            waitsForOutbox = true
+            throw HealthSyncPausedError()
+        }
+        try checkStop()
         let from = DayString.string(from: fromDate)
-        let priority = HealthPriority.current
-        let rows = try await retrying { try await APIClient.shared.diary(person: person) }
+        let deletionsSeen = HealthNutritionDeletions.seen(person: person)
+        let rows = try await retrying { try await APIClient.shared.freshDiary(person: person) }
         let healthDays = try await retrying {
-            try await APIClient.shared.healthDays(person: person, from: from, to: DayString.today)
+            try await APIClient.shared.freshHealthDays(person: person, from: from, to: DayString.today)
         }
         var rowsByDay: [String: [DiaryRow]] = [:]
         for row in rows {
@@ -423,46 +605,39 @@ final class HealthSync {
         for day in healthDays {
             if let values = NutritionValues(day: day) { healthByDay[day.date] = values }
         }
-        var imported = HealthImportLedger.load(person: person)
-
-        var patches: [DiaryNutritionPatch] = []
-        var mirror: [String: NutritionValues] = [:]
-        for day in Set(rowsByDay.keys).union(healthByDay.keys) {
-            let dayRows = rowsByDay[day] ?? []
-            let app = NutritionValues.diary(dayRows)
-            let health = healthByDay[day]
-            let latestId = dayRows.filter { $0.id > 0 }.max { $0.id < $1.id }?.id
-            switch (app, health) {
-            case (nil, let health?):
-                patches.append(DiaryNutritionPatch(id: latestId, date: day, kcal: health.kcal, protein: health.protein, fat: health.fat, carbs: health.carbs))
-                imported[day] = health
-            case (let app?, nil):
-                if imported[day] == nil { mirror[day] = app }
-            case (let app?, let health?):
-                guard !app.matches(health) else {
-                    imported[day] = health
-                    continue
-                }
-                // A day filled from Health earlier keeps following Health.
-                let fromHealth = imported[day].map { $0.matches(app) } ?? false
-                if (fromHealth || priority == .health), dayRows.filter(\.hasNutrition).count <= 1 {
-                    patches.append(DiaryNutritionPatch(id: latestId, date: day, kcal: health.kcal, protein: health.protein, fat: health.fat, carbs: health.carbs))
-                    imported[day] = health
-                }
-            case (nil, nil):
-                break
-            }
-        }
-        try await HealthSyncEngine.forEachChunk(of: patches, size: 200, checkStop: { try self.checkStop() }) { _, chunk in
+        try checkStop()
+        let cleared = HealthClearedDays.load(person: person)
+        let plan = HealthNutritionPlan.make(.init(
+            from: from,
+            rowsByDay: rowsByDay,
+            healthByDay: healthByDay,
+            imported: HealthImportLedger.load(person: person),
+            cleared: cleared,
+            priority: HealthPriority.current,
+            deletionsSeen: deletionsSeen
+        ))
+        try await HealthSyncEngine.forEachChunk(of: plan.patches, size: 200, checkStop: { try self.checkStop() }) { _, chunk in
             try await self.retrying { try await APIClient.shared.upsertDiaryNutrition(chunk, person: person) }
         }
-        imported = imported.filter { $0.key >= from }
-        HealthImportLedger.save(imported, person: person)
-        try await mirrorNutrition(mirror, person: person, since: fromDate)
+        try checkStop()
+        HealthImportLedger.save(plan.imported, person: person)
+        // Keep what the user deleted or entered while this ran.
+        let clearedNow = HealthClearedDays.load(person: person)
+        HealthClearedDays.save(
+            plan.cleared.union(clearedNow.subtracting(cleared)).subtracting(cleared.subtracting(clearedNow)),
+            person: person
+        )
+        try await mirrorNutrition(plan.mirror, frozen: plan.frozen, person: person, from: from, since: fromDate)
+        try checkStop()
+        if deletionsSeen { HealthNutritionDeletions.set(false, person: person) }
     }
 
-    /// Makes PreWorkout's own nutrition samples in Health equal `mirror` (one sample per day and type).
-    private func mirrorNutrition(_ mirror: [String: NutritionValues], person: String, since: Date) async throws {
+    /// Makes this person's PreWorkout nutrition samples in Health equal `mirror` (one sample
+    /// per day and type) from day `from` on, except on `frozen` days.
+    private func mirrorNutrition(
+        _ mirror: [String: NutritionValues], frozen: Set<String>, person: String, from: String, since: Date
+    ) async throws {
+        let personPrefix = Self.ownPrefix + "nutrition." + person + "."
         for nutrient in HealthNutrient.allCases {
             try checkStop()
             guard store.authorizationStatus(for: nutrient.type) == .sharingAuthorized else { continue }
@@ -475,7 +650,7 @@ final class HealthSync {
             var wanted = Set<String>()
             for (day, values) in mirror {
                 guard let value = values[nutrient], value > 0, let date = DayString.date(from: day) else { continue }
-                let id = Self.ownPrefix + "nutrition." + person + "." + day + "." + nutrient.rawValue
+                let id = personPrefix + day + "." + nutrient.rawValue
                 wanted.insert(id)
                 let existing = known[id]
                 if let existing, abs(existing.quantity.doubleValue(for: nutrient.unit) - value) < 0.5 { continue }
@@ -493,10 +668,12 @@ final class HealthSync {
                 ))
             }
             let stale = own.filter { sample in
-                guard let id = sample.metadata?[HKMetadataKeySyncIdentifier] as? String,
-                      id.hasPrefix(Self.ownPrefix + "nutrition.") else { return false }
-                return !wanted.contains(id)
+                guard let id = sample.metadata?[HKMetadataKeySyncIdentifier] as? String else { return false }
+                return HealthReconcile.isStaleNutrition(
+                    identifier: id, personPrefix: personPrefix, wanted: wanted, frozen: frozen, from: from
+                )
             }
+            try checkStop()
             if !stale.isEmpty { try await store.delete(stale) }
             try await HealthSyncEngine.forEachChunk(of: save, size: 100, checkStop: { try self.checkStop() }) { _, chunk in
                 try await self.store.save(chunk)
@@ -526,9 +703,10 @@ final class HealthSync {
             try await APIClient.shared.healthExportWorkouts(person: person, from: DayString.string(from: since))
         }
         let priority = HealthPriority.current
-        let foreign: [HealthWorkout] = priority == .health
-            ? (try? await APIClient.shared.healthWorkouts(person: person)) ?? []
-            : []
+        var foreign: [HealthWorkout] = []
+        if priority == .health {
+            foreign = try await retrying { try await APIClient.shared.freshHealthWorkouts(person: person) }
+        }
         let ownPredicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
             HKQuery.predicateForObjects(from: HKSource.default()),
             HKQuery.predicateForSamples(withStart: since.addingTimeInterval(-86_400), end: nil),
@@ -542,10 +720,19 @@ final class HealthSync {
             if let id = workout.metadata?[HKMetadataKeySyncIdentifier] as? String { known[id] = workout }
         }
 
+        try checkStop()
+        let prefix = Self.ownPrefix + "workout."
+        let ledger = HealthExportLedger.load(person: person).union(list.map { prefix + $0.id })
+        HealthExportLedger.save(ledger, person: person)
+        HealthWorkoutTimes.capture(Outbox.shared.items, person: person)
+        let savedAt = HealthWorkoutTimes.load(person: person)
+
         var keep = Set<String>()
         for item in list {
             guard let minutes = item.durationMin, minutes > 0,
-                  let range = Self.interval(item, minutes: minutes) else { continue }
+                  let range = Self.interval(
+                      item, minutes: minutes, savedAt: savedAt[item.id].map { Date(timeIntervalSince1970: $0) }
+                  ) else { continue }
             let start = range.start
             let end = range.end
             if priority == .health, foreign.contains(where: { other in
@@ -554,7 +741,7 @@ final class HealthSync {
             }) {
                 continue
             }
-            let id = Self.ownPrefix + "workout." + item.id
+            let id = prefix + item.id
             keep.insert(id)
             let version = Int(ISOTime.date(item.updatedAt)?.timeIntervalSince1970 ?? 1)
             if let existing = known[id],
@@ -565,8 +752,13 @@ final class HealthSync {
             if let existing = known[id] { try await store.delete(existing) }
             try await saveWorkout(id: id, version: version, title: item.title, start: start, end: end)
         }
-        let stale = known.filter { $0.key.hasPrefix(Self.ownPrefix + "workout.") && !keep.contains($0.key) }.map(\.value)
-        if !stale.isEmpty { try await store.delete(stale) }
+        try checkStop()
+        let stale = HealthReconcile.staleWorkouts(
+            exported: known.filter { $0.key.hasPrefix(prefix) }.mapValues(\.startDate),
+            keep: keep, ledger: ledger, since: since
+        )
+        let objects = stale.compactMap { known[$0] }
+        if !objects.isEmpty { try await store.delete(objects) }
     }
 
     private func saveWorkout(id: String, version: Int, title: String, start: Date, end: Date) async throws {
@@ -612,6 +804,7 @@ final class HealthSync {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.expired = true
+                self.cancelRunning()
                 self.endBackgroundTask()
             }
         }

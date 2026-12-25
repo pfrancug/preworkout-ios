@@ -1,6 +1,8 @@
 import Foundation
 
-/// Dates already sent in a Health import that was interrupted (app backgrounded or dropped connection).
+/// Progress of a Health import that was interrupted (app backgrounded or dropped connection).
+/// Only used to show where it resumes: what to send is decided from the anchor and the
+/// server's diary, so a leftover checkpoint can never hide a newer weigh-in.
 struct HealthSyncCheckpoint: Codable {
     var person: String
     var uploadedDates: [String]
@@ -38,6 +40,14 @@ enum HealthSyncCheckpointStore {
             to: file,
             options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
         )
+    }
+
+    /// Every account and person (sign-out, account deletion).
+    static func removeAll() {
+        guard let base = try? FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false
+        ) else { return }
+        try? FileManager.default.removeItem(at: base.appendingPathComponent("preworkout-healthsync", isDirectory: true))
     }
 
     static func clear(person: String) {

@@ -2,7 +2,7 @@ import Foundation
 
 // Shapes mirror `shared/types.ts` of the web app (JSON is camelCase).
 
-struct Account: Decodable, Equatable {
+struct Account: Codable, Equatable {
     let id: String
     let name: String
     let email: String?
@@ -10,7 +10,7 @@ struct Account: Decodable, Equatable {
     let isAdmin: Bool
 }
 
-struct AuthSession: Decodable {
+struct AuthSession: Codable {
     let required: Bool
     let authenticated: Bool
     let user: Account?
@@ -83,7 +83,10 @@ struct UserSettings: Codable, Equatable {
         try c.encode(name, forKey: .name)
         try c.encode(lastName, forKey: .lastName)
         try c.encode(age, forKey: .age)
-        try c.encode(birthDate, forKey: .birthDate)
+        // An expired date is left out, so the server keeps it and accepts the other fields.
+        if birthDate.map({ BirthDate.validAge(from: $0) != nil }) ?? true {
+            try c.encode(birthDate, forKey: .birthDate)
+        }
         try c.encode(height, forKey: .height)
         try c.encode(sex, forKey: .sex)
         try c.encodeIfPresent(avatarUrl, forKey: .avatarUrl)

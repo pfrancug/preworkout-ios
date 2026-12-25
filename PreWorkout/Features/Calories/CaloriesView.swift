@@ -1,5 +1,10 @@
 import SwiftUI
 
+/// Calculator input the user can edit; it is written to the profile.
+enum CalculatorField: String, Codable, CaseIterable {
+    case sex, age, height, weight, activity
+}
+
 /// Everything the calculator shows, kept per person on the phone so the tab
 /// opens with real values at once. Empty until something is known: no
 /// made-up defaults.
@@ -20,6 +25,8 @@ struct CalculatorCache: Codable, Equatable {
     var serverActivity: Double?
     var serverCalcWeight: Double?
     var goal: NutritionGoal?
+    /// Edits not yet written to the profile; the server must not overwrite them.
+    var pending: Set<CalculatorField>?
     var goalLoaded = false
     var history: [NutritionGoalVersion] = []
 
@@ -53,6 +60,76 @@ struct CalculatorCache: Codable, Equatable {
         }
     }
 
+    var pendingFields: Set<CalculatorField> { pending ?? [] }
+
+    mutating func markPending(_ field: CalculatorField) {
+        pending = pendingFields.union([field])
+    }
+
+    /// Takes over profile values that changed on the server, except edited fields.
+    mutating func apply(_ settings: UserSettings) {
+        let edited = pendingFields
+        if !edited.contains(.sex), !settings.sex.isEmpty, settings.sex != serverSex {
+            serverSex = settings.sex
+            male = settings.sex == "male"
+        }
+        if !edited.contains(.age), let value = Int(settings.age), Limits.ageYears.contains(Double(value)), value != serverAge {
+            serverAge = value
+            age = value
+        }
+        if !edited.contains(.height), let value = CaloriesLogic.parseNumber(settings.height).within(Limits.heightCm),
+           value != serverHeight {
+            serverHeight = value
+            height = value
+        }
+        if !edited.contains(.activity), let value = settings.activity, value != serverActivity {
+            serverActivity = value
+            activity = value
+        }
+        if !edited.contains(.weight), let value = CaloriesLogic.parseWeight(settings.weight), value != serverCalcWeight {
+            serverCalcWeight = value
+            weight = value
+        }
+    }
+
+    /// `settings` with only the edited fields replaced.
+    func merged(into settings: UserSettings) -> UserSettings {
+        var result = settings
+        let edited = pendingFields
+        if edited.contains(.sex), let male { result.sex = male ? "male" : "female" }
+        // With a valid birth date the server computes the age and the field is read-only. A date
+        // outside 10–100 years is refused with every save, so the typed age replaces it.
+        if edited.contains(.age), result.birthDate.flatMap({ BirthDate.validAge(from: $0) }) == nil,
+           let age, Limits.ageYears.contains(Double(age)) {
+            result.birthDate = nil
+            result.age = String(age)
+        }
+        if edited.contains(.height), let height, Limits.heightCm.contains(height) {
+            result.height = CaloriesLogic.weightText(height)
+        }
+        if edited.contains(.weight), let weight, Limits.bodyWeightKg.contains(weight) {
+            result.weight = CaloriesLogic.weightText(weight)
+        }
+        if edited.contains(.activity) { result.activity = activity }
+        return result
+    }
+
+    /// `saved` reached the profile; fields edited again since `sent` stay pending.
+    mutating func didSave(_ saved: UserSettings, sent: CalculatorCache) {
+        var left = pendingFields
+        if male == sent.male { left.remove(.sex) }
+        if age == sent.age { left.remove(.age) }
+        if height == sent.height { left.remove(.height) }
+        if weight == sent.weight { left.remove(.weight) }
+        if activity == sent.activity { left.remove(.activity) }
+        pending = left
+        serverSex = saved.sex
+        if let value = Int(saved.age), Limits.ageYears.contains(Double(value)) { serverAge = value }
+        if let value = CaloriesLogic.parseNumber(saved.height).within(Limits.heightCm) { serverHeight = value }
+        serverActivity = saved.activity
+        serverCalcWeight = CaloriesLogic.parseWeight(saved.weight)
+    }
+
     func save(_ person: String) {
         if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: Self.key(person)) }
     }
@@ -65,7 +142,20 @@ struct CalculatorView: View {
     @State private var restored = false
     @State private var profile: UserSettings?
     @State private var persistTask: Task<Void, Never>?
-    @State private var applyingServer = false
+    /// Failure of writing the inputs to the profile.
+    @State private var syncError: String?
+    /// Bumped by a goal save, so an older in-flight refresh does not undo it.
+    @State private var goalRevision = 0
+    /// Bumped by a profile write, for the same reason.
+    @State private var profileRevision = 0
+    /// Calorie goal below the recommended minimum, waiting for confirmation.
+    @State private var lowGoal: LowGoal?
+
+    private struct LowGoal: Identifiable {
+        let kcal: Int
+        let isPlan: Bool
+        var id: Int { kcal }
+    }
 
     // Saved goal
     @State private var goalState: LoadState<NutritionGoal?> = .idle
@@ -129,22 +219,69 @@ struct CalculatorView: View {
         } message: {
             Text("Your daily goal will be removed. The change is kept in the goal history.")
         }
+        .alert("Set a very low calorie goal?", isPresented: Binding(
+            get: { lowGoal != nil }, set: { if !$0 { lowGoal = nil } }
+        ), presenting: lowGoal) { low in
+            Button("Set anyway", role: .destructive) {
+                Task {
+                    if low.isPlan { await choose(low.kcal) } else { await save(clear: false) }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { low in
+            Text("\(low.kcal) kcal is below the recommended minimum of \(minimumKcal) kcal a day. Go that low only under medical supervision.")
+        }
         .onAppear(perform: restore)
         .onChange(of: data) { _, value in
             value.save(appState.activePersonId)
-            queuePersist()
         }
+        // A message about the previous values must not stay next to corrected ones.
+        .onChange(of: goal) { error = nil }
         .task { await refresh() }
     }
 
     // MARK: Sections
 
     private var inputSection: some View {
-        CalculatorInputSection(male: $data.male, age: $data.age, height: $data.height,
-                               weight: $data.weight, activity: $data.activity,
+        CalculatorInputSection(male: maleInput, age: ageInput, height: heightInput,
+                               weight: weightInput, activity: activityInput,
                                birthDate: profile?.birthDate, weightDate: data.weightDate,
-                               serverWeight: data.serverWeight)
+                               serverWeight: data.serverWeight, error: syncError)
     }
+
+    // Only these bindings count as edits; cached and server values never do.
+
+    private var maleInput: Binding<Bool?> {
+        Binding(get: { data.male }, set: { value in
+            MainActor.assumeIsolated { if data.male != value { data.male = value; edited(.sex) } }
+        })
+    }
+
+    private var ageInput: Binding<Int?> {
+        Binding(get: { data.age }, set: { value in
+            MainActor.assumeIsolated { if data.age != value { data.age = value; edited(.age) } }
+        })
+    }
+
+    private var heightInput: Binding<Double?> {
+        Binding(get: { data.height }, set: { value in
+            MainActor.assumeIsolated { if data.height != value { data.height = value; edited(.height) } }
+        })
+    }
+
+    private var weightInput: Binding<Double?> {
+        Binding(get: { data.weight }, set: { value in
+            MainActor.assumeIsolated { if data.weight != value { data.weight = value; edited(.weight) } }
+        })
+    }
+
+    private var activityInput: Binding<Double?> {
+        Binding(get: { data.activity }, set: { value in
+            MainActor.assumeIsolated { if data.activity != value { data.activity = value; edited(.activity) } }
+        })
+    }
+
+    private var minimumKcal: Int { CaloriesLogic.minimumKcal(male: data.male) }
 
     private func resultSection(_ result: Calculator.Result) -> some View {
         CalculatorResultSection(result: result)
@@ -155,16 +292,31 @@ struct CalculatorView: View {
 
     private func plansSection(_ result: Calculator.Result) -> some View {
         CalculatorPlansSection(result: result, activeKcal: activeKcal, saving: saving,
-                               savingPlan: savingPlan,
-                               onChoose: { plan in Task { await choose(plan.kcal) } },
+                               savingPlan: savingPlan, minimumKcal: minimumKcal,
+                               onChoose: { plan in
+                                   if CaloriesLogic.isBelowMinimum(Double(plan.kcal), male: data.male) {
+                                       lowGoal = LowGoal(kcal: plan.kcal, isPlan: true)
+                                   } else {
+                                       Task { await choose(plan.kcal) }
+                                   }
+                               },
                                onTurnOff: { confirmPlanOff = true })
     }
 
     private var goalSection: some View {
         CalculatorGoalSection(goalState: goalState, goal: $goal, saving: saving,
                               savingPlan: savingPlan, error: error,
+                              minimumKcal: minimumKcal,
                               onRetry: { Task { await refresh() } },
-                              onSave: { Task { await save(clear: false) } },
+                              onSave: {
+                                  if let message = CaloriesLogic.validationError(for: CaloriesLogic.cleanedGoalInput(goal)) {
+                                      error = message
+                                  } else if CaloriesLogic.isBelowMinimum(goal.kcal, male: data.male) {
+                                      lowGoal = LowGoal(kcal: Calculator.jsRound(goal.kcal ?? 0), isPlan: false)
+                                  } else {
+                                      Task { await save(clear: false) }
+                                  }
+                              },
                               onRemove: { confirmClear = true })
     }
 
@@ -182,7 +334,9 @@ struct CalculatorView: View {
     private func restore() {
         guard !restored else { return }
         restored = true
-        guard let cached = CalculatorCache.load(appState.activePersonId) else { return }
+        let person = appState.activePersonId
+        profile = DiskCache.read("settings", person: person)
+        guard let cached = CalculatorCache.load(person) else { return }
         data = cached
         if cached.goalLoaded {
             goalState = .loaded(cached.goal)
@@ -195,100 +349,89 @@ struct CalculatorView: View {
         restore()
         let person = appState.activePersonId
         if goalState.value == nil { goalState = .loading }
+        let revision = goalRevision
+        let profileBefore = profileRevision
         async let goalTask = APIClient.shared.goal(person: person)
         async let historyTask = APIClient.shared.goalHistory(person: person)
         async let settingsTask = APIClient.shared.settings(person: person)
         async let weightTask = APIClient.shared.latestWeight(person: person)
         do {
             let current = try await goalTask
-            // Keep unsaved edits of the goal fields.
-            if goal == CaloriesLogic.goalInput(data.goal) || !data.goalLoaded { goal = CaloriesLogic.goalInput(current) }
-            goalState = .loaded(current)
-            data.goal = current
-            data.goalLoaded = true
+            if revision == goalRevision {
+                // Keep unsaved edits of the goal fields.
+                if goal == CaloriesLogic.goalInput(data.goal) || !data.goalLoaded { goal = CaloriesLogic.goalInput(current) }
+                goalState = .loaded(current)
+                data.goal = current
+                data.goalLoaded = true
+            }
         } catch {
-            if !Task.isCancelled && goalState.value == nil { goalState = .failed(error.localizedDescription) }
+            if !Task.isCancelled && goalState.value == nil { goalState = .failed(UserMessage.text(for: error)) }
         }
-        if let history = try? await historyTask {
+        if let history = try? await historyTask, revision == goalRevision {
             data.history = CaloriesLogic.sortedHistory(history)
         }
-        applyingServer = true
-        defer { applyingServer = false }
-        if let settings = try? await settingsTask {
+        let settings = try? await settingsTask
+        if let settings, profileBefore == profileRevision {
             profile = settings
-            if !settings.sex.isEmpty, settings.sex != data.serverSex {
-                data.serverSex = settings.sex
-                data.male = settings.sex == "male"
-            }
-            if let age = Int(settings.age), Limits.ageYears.contains(Double(age)), age != data.serverAge {
-                data.serverAge = age
-                data.age = age
-            }
-            if let height = Double(settings.height).within(Limits.heightCm), height != data.serverHeight {
-                data.serverHeight = height
-                data.height = height
-            }
-            if let activity = settings.activity, activity != data.serverActivity {
-                data.serverActivity = activity
-                data.activity = activity
-            }
-            if let kg = CaloriesLogic.parseWeight(settings.weight), kg != data.serverCalcWeight {
-                data.serverCalcWeight = kg
-                data.weight = kg
-            }
+            data.apply(settings)
         }
         // Diary weight fills the field only when the profile has no calculator weight yet.
         if data.serverCalcWeight == nil, let latest = try? await weightTask,
+           !data.pendingFields.contains(.weight),
            latest.kg != data.serverWeight || latest.date != data.serverWeightDate {
             data.serverWeight = latest.kg
             data.serverWeightDate = latest.date
             data.weight = latest.kg
             data.weightDate = latest.date
         }
-        // First sync: upload activity or weight that lived only on the phone.
-        let settings = profile
-        if (settings?.activity == nil && data.activity != nil)
-            || (CaloriesLogic.parseWeight(settings?.weight ?? "") == nil && data.weight != nil) {
-            applyingServer = false
-            await persistCalculatorFields()
-        }
+        guard let settings, profileBefore == profileRevision else { return }
+        // First sync: upload age, activity or weight that lived only on the phone.
+        if settings.birthDate == nil && settings.age.isEmpty && data.age != nil { data.markPending(.age) }
+        if settings.activity == nil && data.activity != nil { data.markPending(.activity) }
+        if CaloriesLogic.parseWeight(settings.weight) == nil && data.weight != nil { data.markPending(.weight) }
+        await persistCalculatorFields()
+    }
+
+    private func edited(_ field: CalculatorField) {
+        data.markPending(field)
+        syncError = nil
+        queuePersist()
     }
 
     private func queuePersist() {
-        guard !applyingServer else { return }
         persistTask?.cancel()
         persistTask = Task {
             try? await Task.sleep(for: .milliseconds(700))
             guard !Task.isCancelled else { return }
-            await persistCalculatorFields()
+            // A later edit restarts the delay but must not cancel a write in flight.
+            Task { await persistCalculatorFields() }
         }
     }
 
-    /// Writes calculator inputs into the profile so they follow the account.
+    /// Writes edited inputs into the profile so they follow the account. Never
+    /// without a loaded profile: the PUT replaces the whole record.
     private func persistCalculatorFields() async {
         let person = appState.activePersonId
-        guard !person.isEmpty else { return }
-        var settings = profile
-            ?? DiskCache.read("settings", person: person)
-            ?? UserSettings(name: "", age: "", height: "", sex: "")
-        if let male = data.male { settings.sex = male ? "male" : "female" }
-        // With a birth date the server computes the age; the field is read-only then.
-        if settings.birthDate == nil, let age = data.age, Limits.ageYears.contains(Double(age)) { settings.age = String(age) }
-        if let height = data.height, Limits.heightCm.contains(height) {
-            settings.height = CaloriesLogic.weightText(height)
+        guard !person.isEmpty, !data.pendingFields.isEmpty else { return }
+        let loaded: UserSettings?
+        if Outbox.shared.hasPending(kind: .profile, person: person, key: "settings") {
+            // The queued profile is newer than what the server would answer.
+            loaded = DiskCache.read("settings", person: person)
+        } else {
+            loaded = try? await APIClient.shared.settings(person: person)
         }
-        if let weight = data.weight, Limits.bodyWeightKg.contains(weight) { settings.weight = CaloriesLogic.weightText(weight) }
-        settings.activity = data.activity
+        // Not loaded: the edit stays pending and goes out on a later refresh.
+        guard let loaded else { return }
+        let sent = data
+        let settings = sent.merged(into: loaded)
         do {
-            try await APIClient.shared.saveSettings(settings, person: person)
+            if settings != loaded { try await APIClient.shared.saveSettings(settings, person: person) }
             profile = settings
-            data.serverSex = settings.sex
-            if let age = Int(settings.age), Limits.ageYears.contains(Double(age)) { data.serverAge = age }
-            if let height = Double(settings.height).within(Limits.heightCm) { data.serverHeight = height }
-            data.serverActivity = settings.activity
-            data.serverCalcWeight = CaloriesLogic.parseWeight(settings.weight)
+            profileRevision += 1
+            data.didSave(settings, sent: sent)
+            syncError = nil
         } catch {
-            if self.error == nil { self.error = error.localizedDescription }
+            syncError = UserMessage.text(for: error)
         }
     }
 
@@ -313,6 +456,7 @@ struct CalculatorView: View {
         }
         saving = true
         error = nil
+        goalRevision += 1
         defer { saving = false }
         do {
             let saved = try await APIClient.shared.saveGoal(body, person: appState.activePersonId)
@@ -320,13 +464,14 @@ struct CalculatorView: View {
             goalState = .loaded(current)
             data.goal = current
             data.goalLoaded = true
+            goalRevision += 1
             goal = body
             self.saved += 1
             if let history = try? await APIClient.shared.goalHistory(person: appState.activePersonId) {
                 data.history = CaloriesLogic.sortedHistory(history)
             }
         } catch {
-            self.error = error.localizedDescription
+            self.error = UserMessage.text(for: error)
         }
     }
 }

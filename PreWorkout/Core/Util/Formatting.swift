@@ -5,7 +5,7 @@ enum DayString {
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .gregorian)
         f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .current
+        f.timeZone = .autoupdatingCurrent // follows travel while the app is alive
         f.dateFormat = "yyyy-MM-dd"
         return f
     }()
@@ -62,7 +62,8 @@ func durationText(seconds: Double) -> String { DurationText.format(seconds) }
 
 enum SetFormat {
     /// Compact one-line description of a logged set, e.g. "8 powt. · +10 kg · RPE 8".
-    static func summary(_ set: WorkoutSet) -> String {
+    /// `addedWeight` marks load on top of body weight ("+10 kg"); a plain load has no sign.
+    static func summary(_ set: WorkoutSet, addedWeight: Bool = false) -> String {
         var parts: [String] = []
         if let stepped = set.stepsSummary {
             parts.append(stepped)
@@ -72,7 +73,7 @@ enum SetFormat {
         if set.stepsSummary == nil, let hold = set.holdSeconds { parts.append(durationText(seconds: hold)) }
         if let distance = set.distanceM { parts.append("\(distance.short()) m") }
         if set.stepsSummary == nil, let duration = set.durationSeconds { parts.append(durationText(seconds: Double(duration))) }
-        if let weight = set.weightKg, weight > 0 { parts.append("+\(weight.short(2)) kg") }
+        if let weight = set.weightKg, weight > 0 { parts.append("\(addedWeight ? "+" : "")\(weight.short(2)) kg") }
         if set.assistance != "none" {
             let note = set.assistanceNote.trimmingCharacters(in: .whitespaces)
             let name = String(localized: Labels.assistance(set.assistance))

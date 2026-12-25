@@ -23,12 +23,20 @@ struct PhaseTimer: Codable, Hashable, Sendable {
     /// nil on drafts saved before this field existed — treated as the
     /// current exercise when the session is restored.
     var itemId: String?
+    /// Where the measured time goes, kept with the timer so it survives a
+    /// relaunch and doesn't depend on the exercise on screen. nil on older drafts.
+    var field: LiveSession.TimerField?
+    /// Combo movement being timed; nil for a single exercise.
+    var stepIndex: Int?
 
     private enum CodingKeys: String, CodingKey {
-        case startedAt, pausedElapsed, targetSec, alerted, countsDown, itemId
+        case startedAt, pausedElapsed, targetSec, alerted, countsDown, itemId, field, stepIndex
     }
 
-    init(startedAt: Double, targetSec: Double?, countsDown: Bool = false, itemId: String? = nil) {
+    init(
+        startedAt: Double, targetSec: Double?, countsDown: Bool = false, itemId: String? = nil,
+        field: LiveSession.TimerField? = nil, stepIndex: Int? = nil
+    ) {
         self.startedAt = startedAt
         let clamped = targetSec.map { Limits.durationSeconds.clamp($0) }.flatMap { $0 >= 1 ? $0 : nil }
         self.targetSec = clamped
@@ -36,6 +44,8 @@ struct PhaseTimer: Codable, Hashable, Sendable {
         self.alerted = false
         self.countsDown = countsDown && clamped != nil
         self.itemId = itemId
+        self.field = field
+        self.stepIndex = stepIndex
     }
 
     init(from decoder: Decoder) throws {
@@ -46,6 +56,8 @@ struct PhaseTimer: Codable, Hashable, Sendable {
         alerted = try c.decodeIfPresent(Bool.self, forKey: .alerted) ?? false
         countsDown = try c.decodeIfPresent(Bool.self, forKey: .countsDown) ?? false
         itemId = try c.decodeIfPresent(String.self, forKey: .itemId)
+        field = try? c.decodeIfPresent(LiveSession.TimerField.self, forKey: .field)
+        stepIndex = try? c.decodeIfPresent(Int.self, forKey: .stepIndex)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -56,6 +68,8 @@ struct PhaseTimer: Codable, Hashable, Sendable {
         try c.encode(alerted, forKey: .alerted)
         try c.encode(countsDown, forKey: .countsDown)
         try c.encodeIfPresent(itemId, forKey: .itemId)
+        try c.encodeIfPresent(field, forKey: .field)
+        try c.encodeIfPresent(stepIndex, forKey: .stepIndex)
     }
 
     func elapsed(_ now: Double) -> Double {

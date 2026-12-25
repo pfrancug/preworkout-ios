@@ -88,6 +88,7 @@ struct CalendarDayCell: View {
     let dayItems: [CalendarItem]
     let hasNote: Bool
     var onSelect: () -> Void
+    @ScaledMetric(relativeTo: .callout) private var numberSize: CGFloat = 30
 
     var body: some View {
         Button {
@@ -97,7 +98,7 @@ struct CalendarDayCell: View {
                 Text(verbatim: String(Calendar.current.component(.day, from: date)))
                     .font(.callout.weight(isToday ? .bold : .regular))
                     .foregroundStyle(isSelected ? Color.white : (isToday ? Color.accentColor : Color.primary))
-                    .frame(width: 30, height: 30)
+                    .frame(width: min(numberSize, 44), height: min(numberSize, 44))
                     .background {
                         if isSelected {
                             Circle().fill(Color.accentColor)
@@ -117,10 +118,20 @@ struct CalendarDayCell: View {
                 }
                 .frame(height: 6)
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(date, format: .dateTime.weekday(.wide).day().month(.wide)))
+        .accessibilityValue(Text(verbatim: spokenValue))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// What the dots and markers show, for VoiceOver.
+    private var spokenValue: String {
+        var parts = dayItems.map(\.title)
+        if hasNote { parts.append(String(localized: "Day note")) }
+        if isToday { parts.insert(String(localized: "Today"), at: 0) }
+        return parts.joined(separator: ", ")
     }
 }
