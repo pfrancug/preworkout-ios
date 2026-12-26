@@ -139,6 +139,8 @@ struct BodyView: View {
         guard let goal, goal.kcal != nil || goal.protein != nil || goal.fat != nil || goal.carbs != nil else {
             return String(localized: "No goal")
         }
+        // The macros have their own rows above; all four don't fit beside the title.
+        if let kcal = goal.kcal { return "\(kcal.short(0)) kcal" }
         return GoalFormat.summary(goal.kcal, goal.protein, goal.fat, goal.carbs)
     }
 

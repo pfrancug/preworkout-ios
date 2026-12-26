@@ -59,6 +59,8 @@ struct LiveWorkoutView: View {
             .toolbar(.hidden, for: .navigationBar)
             .toolbar(.visible, for: .tabBar)
         }
+        // The keyboard belongs to the sheets; this screen must not move up behind them.
+        .ignoresSafeArea(.keyboard)
         // A modal, like other iOS "review and save" screens.
         .sheet(isPresented: $finishing) { LiveFinishView() }
         .preferredColorScheme(.dark)

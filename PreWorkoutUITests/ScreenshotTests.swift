@@ -27,9 +27,8 @@ final class ScreenshotTests: XCTestCase {
         shot("body")
         tab("Profile")
         shot("profile")
-        if tap("Preferences") {
+        if tap("Settings"), tap("Preferences") {
             shot("preferences")
-            app.navigationBars.buttons.firstMatch.tap()
         }
 
         tab("Today")

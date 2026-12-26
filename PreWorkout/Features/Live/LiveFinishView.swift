@@ -29,6 +29,7 @@ struct LiveFinishView: View {
 
     private func form(_ session: LiveSession) -> some View {
         let stats = Stats(session)
+        let now = LiveSession.nowMs
         return Form {
             if let error {
                 Section { ErrorText(message: error) }
@@ -108,7 +109,7 @@ struct LiveFinishView: View {
                         live.update { s, _ in s.durationMin = value.map { max(1, $0) } }
                     }
             } footer: {
-                if session.trainedMs(LiveSession.nowMs) < session.elapsedMs(LiveSession.nowMs) {
+                if session.trainedMs(now) < session.elapsedMs(now) {
                     Text("Nothing was logged for a long time, so the duration ends at your last set.")
                 }
             }
@@ -145,6 +146,8 @@ struct LiveFinishView: View {
         // The bar holds both actions, so neither the keyboard nor the tab
         // bar can ever cover them.
         .navigationBarTitleDisplayMode(.inline)
+        // The content must not show through the two buttons while scrolled.
+        .modifier(HardTopEdge())
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Keep training") { dismiss() }
@@ -222,6 +225,16 @@ struct LiveFinishView: View {
             live.didSave(sessionId: session.id)
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+private struct HardTopEdge: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectStyle(.hard, for: .top)
+        } else {
+            content
         }
     }
 }

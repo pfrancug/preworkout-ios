@@ -8,8 +8,12 @@ enum DemoMode {
     static var isOn: Bool { ProcessInfo.processInfo.arguments.contains("-uiDemo") }
 
     /// Call before anything reads the server address.
+    @MainActor
     static func prepare() {
         guard isOn else { return }
+        // Every run starts the same: nothing left from the one before.
+        DiskCache.clearAll()
+        LiveStore.deleteAllLocalSessions()
         ServerConfig.setOverride(URL(string: "https://demo.invalid"))
     }
 }
@@ -71,7 +75,7 @@ final class DemoServer: URLProtocol {
         ]
     }
 
-    private static func answer(_ path: String) -> Any {
+    static func answer(_ path: String) -> Any {
         let user: [String: Any] = ["id": "demo", "name": "Demo", "appleLinked": true, "isAdmin": false]
         let person: [String: Any] = [
             "id": "p1", "isOwner": true, "createdAt": "2026-01-01", "name": "Alex", "lastName": "",
@@ -80,6 +84,8 @@ final class DemoServer: URLProtocol {
         if path == "/auth/session" { return ["required": true, "authenticated": true, "user": user] }
         if path == "/people" { return [person] }
         if path == "/exercises" { return exerciseList }
+        // Both are keyed by day.
+        if path.hasSuffix("/calendar/entries") || path.hasSuffix("/calendar/notes") { return [String: Any]() }
         if path.hasSuffix("/settings") {
             return ["name": "Alex", "age": "34", "height": "180", "sex": "male", "weight": "80"]
         }
