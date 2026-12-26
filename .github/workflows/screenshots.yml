@@ -1,0 +1,55 @@
+name: Screenshots
+
+# Opens the main screens in a simulator with sample data (no account, no
+# server) and keeps a picture of each as the "screenshots" artifact.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    name: Screenshots
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Select Xcode 27
+        uses: ./.github/actions/select-xcode
+
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Take screenshots
+        env:
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/screenshots
+        run: |
+          set -o pipefail
+          mkdir -p screenshots
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, re, sys
+          found = []
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              m = re.match(r".*SimRuntime\.iOS-(\d+)-(\d+)$", runtime)
+              for d in devices if m else []:
+                  if d["name"].startswith("iPhone"):
+                      found.append(((int(m[1]), int(m[2])), d["name"].endswith("Pro"), d["udid"]))
+          print(max(found)[2])
+          ')
+          xcodebuild test \
+            -project PreWorkout.xcodeproj \
+            -scheme PreWorkoutScreens \
+            -destination "platform=iOS Simulator,id=$udid" \
+            -derivedDataPath build/DerivedData-screens 2>&1 | tee screenshots.log | grep -E "error:|warning: .*\.swift|Test Case|TEST " || { tail -40 screenshots.log; exit 1; }
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: screenshots
+          path: screenshots/
+          if-no-files-found: warn

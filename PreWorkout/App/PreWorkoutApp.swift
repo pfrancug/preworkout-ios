@@ -4,6 +4,9 @@ import UIKit
 @main
 struct PreWorkoutApp: App {
     init() {
+        #if DEBUG
+        DemoMode.prepare()
+        #endif
         SentryBootstrap.start()
         Analytics.start()
         // Every launch opens on the Today tab (the tab is remembered only while the app runs).

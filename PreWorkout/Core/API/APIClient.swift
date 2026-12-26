@@ -87,6 +87,9 @@ final class APIClient: @unchecked Sendable {
         // Responses hold health data: only DiskCache keeps them, and sign-out clears it.
         config.urlCache = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        #if DEBUG
+        if DemoMode.isOn { config.protocolClasses = [DemoServer.self] }
+        #endif
         // Left behind by versions that used the shared cache.
         URLCache.shared.removeAllCachedResponses()
         session = URLSession(configuration: config)

@@ -179,7 +179,31 @@ targets:
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/PreWorkout.app/PreWorkout
         BUNDLE_LOADER: $(TEST_HOST)
 
+  # Screenshot run only (scheme PreWorkoutScreens); not part of normal tests.
+  PreWorkoutUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: PreWorkoutUITests
+    dependencies:
+      - target: PreWorkout
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).UITests
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: PreWorkout
+
 schemes:
+  PreWorkoutScreens:
+    build:
+      targets:
+        PreWorkout: all
+        PreWorkoutUITests: [test]
+    test:
+      targets:
+        - PreWorkoutUITests
   PreWorkout:
     build:
       targets:
