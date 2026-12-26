@@ -56,12 +56,13 @@ struct LiveWorkoutView: View {
                     }
                 }
             }
-            .ignoresSafeArea(.keyboard)
+            // The keyboard of the finish sheet pushes this screen up, into the
+            // strip above the sheet: keep it out of sight meanwhile.
+            .opacity(finishing ? 0 : 1)
+            .animation(.easeOut(duration: 0.3), value: finishing)
             .toolbar(.hidden, for: .navigationBar)
             .toolbar(.visible, for: .tabBar)
         }
-        // The keyboard belongs to the sheets; this screen must not move up behind them.
-        .ignoresSafeArea(.keyboard)
         // A modal, like other iOS "review and save" screens.
         .sheet(isPresented: $finishing) { LiveFinishView() }
         .preferredColorScheme(.dark)

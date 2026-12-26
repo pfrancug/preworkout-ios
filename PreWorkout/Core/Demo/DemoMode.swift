@@ -94,6 +94,9 @@ final class DemoServer: URLProtocol {
         if path == "/auth/session" { return ["required": true, "authenticated": true, "user": user] }
         if path == "/people" { return [person] }
         if path == "/exercises" { return exerciseList }
+        if path == "/exercises/hidden" { return ["ids": [String]()] }
+        // Before the workouts below: health paths end the same way.
+        if path.contains("/health/") { return [Any]() }
         // Both are keyed by day.
         if path.hasSuffix("/calendar/entries") || path.hasSuffix("/calendar/notes") { return [String: Any]() }
         if path.hasSuffix("/settings") {
