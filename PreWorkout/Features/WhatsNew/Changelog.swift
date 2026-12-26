@@ -40,6 +40,14 @@ enum Changelog {
     }
 
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "0.4.0", date: nil, items: [
+            .big("applewatch", "Aplikacja na Apple Watch: tętno, serie, przerwy i zakończenie treningu z nadgarstka",
+                 "Apple Watch app: heart rate, sets, rest and finishing the workout from your wrist"),
+            .big("clock.arrow.circlepath", "W trakcie treningu widzisz, co było ostatnio, i masz to już wpisane",
+                 "During a workout you see what you did last time, already filled in"),
+            .small("trash.slash", "Usuwanie nierozpoczętych ćwiczeń nie kasuje zapisanych serii",
+                   "Removing exercises you haven't started keeps your logged sets"),
+        ]),
         ChangelogEntry(version: "0.3.2", date: "2026-12-26", items: [
             .big("rectangle.stack", "Płynniejsze przełączanie ekranów: nic nie zamyka się ani nie wraca na początek podczas synchronizacji",
                  "Smoother screen switching: nothing closes or jumps back while changes sync"),

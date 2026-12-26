@@ -73,8 +73,7 @@ final class WatchWorkoutRecorder: NSObject, ObservableObject {
             builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: configuration)
             attach(session, builder)
             recordingId = nil
-            session.startActivity(with: Date())
-            builder.beginCollection(withStart: Date()) { _, _ in }
+            await recording?.begin()
             if let latest, latest.isEnded != true { follow(latest) }
         }
     }
@@ -142,6 +141,11 @@ private final class WorkoutRecording: @unchecked Sendable {
     init(session: HKWorkoutSession, builder: HKLiveWorkoutBuilder) {
         self.session = session
         self.builder = builder
+    }
+
+    func begin() async {
+        session.startActivity(with: Date())
+        try? await builder.beginCollection(at: Date())
     }
 
     func setPaused(_ paused: Bool) {

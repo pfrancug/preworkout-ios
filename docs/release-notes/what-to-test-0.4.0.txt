@@ -1,0 +1,7 @@
+New: Apple Watch app. Install it from the Watch app on your iPhone, then start a workout on the phone.
+
+Watch: heart rate, pause, finish set, skip rest, start and stop a timed set (plank), finish the workout. Allow Health access on the watch the first time.
+
+Try it with the phone locked in your pocket. After finishing, check that Apple Health (Fitness) shows one workout, not two.
+
+Last time: during a workout each exercise shows what you did before and fills it in. You can switch this off in Preferences.

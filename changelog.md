@@ -5,6 +5,17 @@ All notable changes to PreWorkout iOS are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0]
+
+### Added
+
+- Apple Watch app: follows the workout running on the iPhone, with heart rate, start timer, finish set, skip rest, pause and finish workout.
+- During a workout, each exercise shows what you did last time and fills it in (switch in Preferences).
+
+### Fixed
+
+- "Remove not started" no longer deletes sets you already logged.
+
 ## [0.3.2] - 2026-12-26
 
 ### Changed
