@@ -12,20 +12,28 @@ struct LiveFinishView: View {
     @State private var error: String?
     /// Workout time in minutes, prefilled with the measured one.
     @State private var minutes: Int?
+    /// Title or notes has the keyboard (number fields bring their own Done).
+    @FocusState private var typing: Bool
     @AppStorage(AppSettings.batterySaverKey) private var batterySaver = true
     @ScaledMetric(relativeTo: .largeTitle) private var finishIconSize: CGFloat = 40
 
     var body: some View {
-        if let session = live.session {
-            form(session)
-        } else {
-            ProgressView()
+        NavigationStack {
+            if let session = live.session {
+                form(session)
+            } else {
+                ProgressView()
+            }
         }
     }
 
     private func form(_ session: LiveSession) -> some View {
         let stats = Stats(session)
-        let summary = Form {
+        return Form {
+            if let error {
+                Section { ErrorText(message: error) }
+            }
+
             Section {
                 VStack(spacing: 6) {
                     Image(systemName: "flag.checkered")
@@ -108,6 +116,7 @@ struct LiveFinishView: View {
             Section {
                 TextField("Add a title", text: binding(\.title, ""))
                     .maxLength(binding(\.title, ""), 120)
+                    .focused($typing)
                 Picker(selection: binding(\.rpe, nil)) {
                     Text(verbatim: "–").tag(Double?.none)
                     ForEach(Array(stride(from: 1.0, through: 10.0, by: 0.5)), id: \.self) { value in
@@ -119,37 +128,49 @@ struct LiveFinishView: View {
                 TextField("Notes (optional)", text: binding(\.notes, ""), axis: .vertical)
                     .maxLength(binding(\.notes, ""), 4000)
                     .lineLimit(2...6)
+                    .focused($typing)
             } footer: {
                 Text("Workout RPE: 1 very easy, 10 maximum effort.")
             }
 
-            if let error {
-                Section { ErrorText(message: error) }
+            Section {
+                saveButton
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
             }
         }
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .contentMargins(.bottom, 28, for: .scrollContent)
-
-        // Stacked, not overlaid with `safeAreaInset`: on a form pushed inside
-        // the tab view the inset button ended up under the tab bar.
-        return VStack(spacing: 0) {
-            keepTrainingBar
-            summary
-            saveBar
-        }
         .background { LiveAmbient(mood: .done, lightsOff: batterySaver) }
-        .toolbar(.hidden, for: .navigationBar)
-        .toolbar(.visible, for: .tabBar)
+        // The bar holds both actions, so neither the keyboard nor the tab
+        // bar can ever cover them.
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Keep training") { dismiss() }
+                    .disabled(saving || done)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    Task { await save() }
+                }
+                .disabled(saving || done)
+            }
+            ToolbarItemGroup(placement: .keyboard) {
+                if typing {
+                    Spacer()
+                    Button("common.doneButton") { typing = false }
+                }
+            }
+        }
+        .interactiveDismissDisabled(saving || done)
         .preferredColorScheme(.dark)
-        .navigationBarBackButtonHidden(true)
-        .keepsTabBarVisible("liveFinish")
         .onAppear {
             if minutes == nil { minutes = session.durationMin ?? session.trainedMinutes(LiveSession.nowMs) }
         }
     }
 
-    private var saveBar: some View {
+    private var saveButton: some View {
         LVCta(mood: .done) {
             Task { await save() }
         } content: {
@@ -161,40 +182,10 @@ struct LiveFinishView: View {
             }
         }
         .disabled(saving || done)
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
     }
 
     private func shownMs(_ session: LiveSession) -> Double {
         session.durationMin.map { Double($0) * 60_000 } ?? session.trainedMs(LiveSession.nowMs)
-    }
-
-    /// Leading action above the form, not the system toolbar: the live
-    /// workout hides the nav bar, and showing it only on this screen left
-    /// "Keep training" misaligned under the status bar.
-    private var keepTrainingBar: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Button {
-                dismiss()
-            } label: {
-                Text("Keep training")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(LV.text)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.75)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .buttonStyle(.plain)
-            .disabled(saving || done)
-            .opacity(saving || done ? 0.45 : 1)
-            Spacer(minLength: 8)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Never force-unwraps: text fields and pickers can still read or write
@@ -227,6 +218,7 @@ struct LiveFinishView: View {
             ])
             done = true
             live.success()
+            dismiss()
             live.didSave(sessionId: session.id)
         } catch {
             self.error = error.localizedDescription

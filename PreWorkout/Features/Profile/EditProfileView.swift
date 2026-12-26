@@ -68,8 +68,10 @@ struct EditProfileView: View {
                             .focused($heightFocused)
                             .toolbar {
                                 ToolbarItemGroup(placement: .keyboard) {
-                                    Spacer()
-                                    Button("common.doneButton") { heightFocused = false }
+                                    if heightFocused {
+                                        Spacer()
+                                        Button("common.doneButton") { heightFocused = false }
+                                    }
                                 }
                             }
                             .multilineTextAlignment(.trailing)

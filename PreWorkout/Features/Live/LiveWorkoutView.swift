@@ -54,8 +54,9 @@ struct LiveWorkoutView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .toolbar(.visible, for: .tabBar)
-            .navigationDestination(isPresented: $finishing) { LiveFinishView() }
         }
+        // A modal, like other iOS "review and save" screens.
+        .sheet(isPresented: $finishing) { LiveFinishView() }
         .preferredColorScheme(.dark)
         .onAppear { hideAmbient = batterySaver }
         .onChange(of: batterySaver) { _, on in hideAmbient = on }

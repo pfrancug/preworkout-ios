@@ -51,8 +51,11 @@ struct IntField: View {
                     .accessibilityLabel(Text(title))
                     .toolbar {
                         ToolbarItemGroup(placement: .keyboard) {
-                            Spacer()
-                            Button("common.doneButton") { focused = false }
+                            // Every field on screen feeds one bar: only the focused one may add to it.
+                            if focused {
+                                Spacer()
+                                Button("common.doneButton") { focused = false }
+                            }
                         }
                     }
                     if let unit { Text(unit).foregroundStyle(.secondary) }
@@ -102,8 +105,11 @@ struct DecimalField: View {
                         .accessibilityLabel(Text(title))
                         .toolbar {
                             ToolbarItemGroup(placement: .keyboard) {
-                                Spacer()
-                                Button("common.doneButton") { focused = false }
+                                // Every field on screen feeds one bar: only the focused one may add to it.
+                                if focused {
+                                    Spacer()
+                                    Button("common.doneButton") { focused = false }
+                                }
                             }
                         }
                         .onChange(of: text) { oldValue, newValue in
