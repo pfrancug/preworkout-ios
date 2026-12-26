@@ -307,6 +307,10 @@ def main() -> int:
 
     if not add_to_group(tok, group["id"], group["attributes"]["name"], build_id):
         return 1
+    internal = find_group(groups, os.environ.get("INTERNAL_GROUP", "me"))
+    if internal and internal["attributes"].get("isInternalGroup"):
+        # A group with access to all builds refuses a manual add; it has the build anyway.
+        add_to_group(tok, internal["id"], internal["attributes"]["name"], build_id)
     if not submit_review(tok, build_id):
         return 1
     print(f"Done: {version} ({build}) is in '{group['attributes']['name']}'")

@@ -1,0 +1,9 @@
+This build fixes the screen you see after finishing a workout.
+
+Finish screen: finish a live workout. It now opens as a sheet with "Keep training" and "Save" at the top. Check that both can always be tapped, also with the keyboard open, and that the big "Save workout" button at the end of the list is fully visible.
+
+Keyboard: type a title or a note, then tap Done. The keyboard should close. Do the same on the duration field, and on other forms with numbers (weight, calories, profile height).
+
+Keep training: tap it, or swipe the sheet down. You should be back in the workout with everything you typed kept.
+
+Regression: log a short workout, save it, and check it appears under Workouts.

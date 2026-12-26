@@ -5,6 +5,17 @@ All notable changes to PreWorkout iOS are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-26
+
+### Changed
+
+- The screen after finishing a workout opens as a sheet, with "Keep training" and "Save" at the top.
+
+### Fixed
+
+- "Save workout" can no longer be hidden under the tab bar or the keyboard.
+- The keyboard's Done button closes the keyboard from any field.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

@@ -40,6 +40,12 @@ enum Changelog {
     }
 
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "0.3.1", date: "2026-12-26", items: [
+            .big("checkmark.circle", "Nowy ekran zakończenia treningu: Zapisz i Trenuj dalej są zawsze na górze, nic ich nie zasłania",
+                 "New finish screen: Save and Keep training are always at the top, with nothing covering them"),
+            .small("keyboard.chevron.compact.down", "Przycisk Gotowe zamyka klawiaturę w każdym polu",
+                   "Done closes the keyboard from any field"),
+        ]),
         ChangelogEntry(version: "0.3.0", date: "2026-12-26", items: [
             .big("arrow.triangle.2.circlepath", "Pewniejsza praca bez sieci: zmiany czekają i wysyłają się po kolei, a odrzucone zobaczysz na liście, żeby je ponowić albo usunąć",
                  "More reliable offline: changes wait and send in order, and refused ones are listed so you can retry or discard them"),
