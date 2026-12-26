@@ -36,6 +36,9 @@ struct WatchRootView: View {
     /// (store field); shown in the status line instead of a live-looking
     /// frozen screen.
     var activationFailed: Bool = false
+    var heartRate: Int? = nil
+    /// The phone could not finish the workout.
+    var finishRefused: Bool = false
     /// Watch-local time the store accepted the current snapshot —
     /// the skew-proof freshness reference.
     var receivedAt: Date? = nil
@@ -47,6 +50,8 @@ struct WatchRootView: View {
     var onCompleteSet: () -> Void = {}
     /// Skip-rest (or start the next set) tap.
     var onSkipRest: () -> Void = {}
+    var onStartTimer: () -> Void = {}
+    var onFinishWorkout: () -> Void = {}
     /// Periodic rest-end check, wired to
     /// `WatchSessionStore.evaluateRestHaptic` in the app.
     var onRestTick: () -> Void = {}
@@ -61,6 +66,13 @@ struct WatchRootView: View {
             ScrollView {
                 VStack(spacing: WV.gap) {
                     if let snapshot {
+                        if let heartRate, snapshot.isEnded != true {
+                            Label("\(heartRate) bpm", systemImage: "heart.fill")
+                                .font(.system(.title3, design: .rounded, weight: .bold))
+                                .monospacedDigit()
+                                .foregroundStyle(WV.ember)
+                                .accessibilityIdentifier("watch.heartRate")
+                        }
                         WatchSessionCard(snapshot: snapshot, isRestOver: isRestOver)
                         // A terminal snapshot offers nothing: the phone
                         // already ended the session, and commands sent now
@@ -76,7 +88,14 @@ struct WatchRootView: View {
                                 commandFailed: commandFailed,
                                 onPauseResume: onPauseResume,
                                 onCompleteSet: onCompleteSet,
-                                onSkipRest: onSkipRest
+                                onSkipRest: onSkipRest,
+                                onStartTimer: onStartTimer
+                            )
+                            WatchFinishButton(
+                                loggedSets: snapshot.loggedSets ?? 0,
+                                isDisabled: !isReachable || !isActivated || isCommandPending,
+                                isRefused: finishRefused,
+                                onFinish: onFinishWorkout
                             )
                         }
                     } else {

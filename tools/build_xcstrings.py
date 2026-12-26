@@ -32,7 +32,7 @@ CALLS = r'(?:Text|Label|Button|Section|navigationTitle|TextField|SecureField|Tog
 LIT = r'"((?:[^"\\]|\\.|\\\([^)]*(?:\([^)]*\))?[^)]*\))*)"'
 PH_RE = re.compile(r"%\d+\$lld|%\d+\$@|%lld|%@|%d|%f")
 # Interpolations whose last identifier is one of these are integers (%lld).
-INT_NAMES = {"count", "number", "minutes", "reps", "deficit", "age", "exercisecount", "setcount", "statuscode", "n", "total", "setnumber", "done", "planned", "index", "setindex", "setno", "currentset", "plannedsets", "pending", "minimumkcal", "unfinishedcount", "inweek", "targetrepsmin", "targetrepsmax"}
+INT_NAMES = {"count", "number", "minutes", "reps", "deficit", "age", "exercisecount", "setcount", "statuscode", "n", "total", "setnumber", "done", "planned", "index", "setindex", "setno", "currentset", "plannedsets", "pending", "minimumkcal", "unfinishedcount", "inweek", "targetrepsmin", "targetrepsmax", "heartrate", "loggedsets"}
 # Whole interpolated expressions that are integers although their last
 # identifier is not in INT_NAMES (e.g. `\(low.kcal)` on a struct with `Int kcal`).
 INT_EXPRS = {"low.kcal"}

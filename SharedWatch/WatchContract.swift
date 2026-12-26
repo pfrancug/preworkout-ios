@@ -49,6 +49,16 @@ struct WatchSessionSnapshot: Codable, Hashable, Sendable {
     var isSetTimerRunning: Bool? = nil
     /// Last watch command the phone handled (applied or refused as stale).
     var lastCommandId: String? = nil
+    /// Id of the workout; the watch labels its Health recording with it.
+    var sessionId: String? = nil
+    /// The shown set is timed and its timer is not running yet.
+    var needsTimerStart: Bool? = nil
+    /// Sets logged in the whole workout.
+    var loggedSets: Int? = nil
+    /// With `isEnded`: the workout was saved, not discarded.
+    var isSaved: Bool? = nil
+    /// Finish command the phone could not carry out.
+    var failedCommandId: String? = nil
 
     var hasRest: Bool { restEnd != nil || restPausedRemaining != nil }
 
@@ -58,7 +68,13 @@ struct WatchSessionSnapshot: Codable, Hashable, Sendable {
     /// "Finish set" makes sense in this state. The phone checks again.
     var canCompleteSet: Bool {
         isEnded != true && !isPaused && !hasRest && isSession != true && isExerciseDone != true
-            && itemId != nil && (hasKnownTarget || isSetTimerRunning == true)
+            && needsTimerStart != true && itemId != nil && (hasKnownTarget || isSetTimerRunning == true)
+    }
+
+    /// The set is timed and can be started. The phone checks again.
+    var canStartTimer: Bool {
+        isEnded != true && !isPaused && !hasRest && isSession != true && isExerciseDone != true
+            && needsTimerStart == true && itemId != nil
     }
 
     /// There is a running (or just ended) rest to close.
@@ -92,6 +108,9 @@ enum WatchCommand: String, Sendable {
     case resume
     case completeSet
     case skipRest
+    case startTimer
+    /// Save the workout as it is and end it.
+    case finishWorkout
 
     /// Parses a received WCSession message; nil for anything unknown. Commands
     /// about a set must say which exercise and set they mean.
@@ -100,9 +119,9 @@ enum WatchCommand: String, Sendable {
               let command = WatchCommand(rawValue: raw) else { return nil }
         let id = message[commandIdKey] as? String
         switch command {
-        case .pause, .resume:
+        case .pause, .resume, .finishWorkout:
             return WatchCommandRequest(command: command, id: id)
-        case .completeSet, .skipRest:
+        case .completeSet, .skipRest, .startTimer:
             guard let itemId = message[itemIdKey] as? String,
                   let setIndex = message[setIndexKey] as? Int else { return nil }
             return WatchCommandRequest(command: command, id: id, itemId: itemId, setIndex: setIndex)
@@ -129,8 +148,12 @@ struct WatchCommandRequest: Equatable, Sendable {
 
     /// The phone handled this command, or the state already shows its result.
     func isConfirmed(by snapshot: WatchSessionSnapshot) -> Bool {
+        // Saving takes a while: only the ended workout confirms a finish.
+        if command == .finishWorkout { return snapshot.isEnded == true }
         if let id, snapshot.lastCommandId == id { return true }
         switch command {
+        case .finishWorkout: return false
+        case .startTimer: return snapshot.isSetTimerRunning == true
         case .pause: return snapshot.isPaused
         case .resume: return !snapshot.isPaused
         case .skipRest: return !snapshot.hasRest
@@ -138,5 +161,32 @@ struct WatchCommandRequest: Equatable, Sendable {
             guard let setIndex else { return false }
             return snapshot.itemId != itemId || snapshot.isExerciseDone == true || snapshot.currentSet > setIndex
         }
+    }
+}
+
+/// The watch tells the phone about its Health recording of a workout, so the
+/// phone does not add a second one.
+struct WatchHealthReport: Equatable, Sendable {
+    enum State: String, Sendable {
+        /// Recording now; a saved workout may follow.
+        case recording
+        /// The workout is in Apple Health.
+        case saved
+        /// Nothing was saved.
+        case none
+    }
+
+    static let sessionKey = "healthSessionId"
+    static let stateKey = "healthState"
+
+    var sessionId: String
+    var state: State
+
+    var payload: [String: Any] { [Self.sessionKey: sessionId, Self.stateKey: state.rawValue] }
+
+    static func parse(_ message: [String: Any]) -> WatchHealthReport? {
+        guard let id = message[sessionKey] as? String, !id.isEmpty,
+              let raw = message[stateKey] as? String, let state = State(rawValue: raw) else { return nil }
+        return WatchHealthReport(sessionId: id, state: state)
     }
 }

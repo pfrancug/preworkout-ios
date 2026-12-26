@@ -1,0 +1,2 @@
+NSHealthShareUsageDescription = "PreWorkout reads your heart rate and active energy during a workout to show and record them.";
+NSHealthUpdateUsageDescription = "PreWorkout saves the workout you track to the Health app.";

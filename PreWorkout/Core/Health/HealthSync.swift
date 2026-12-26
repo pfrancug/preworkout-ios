@@ -728,7 +728,10 @@ final class HealthSync {
         let savedAt = HealthWorkoutTimes.load(person: person)
 
         var keep = Set<String>()
+        let fromWatch = WatchHealthMarks.load()
         for item in list {
+            // The watch put this one into Health itself.
+            if WatchHealthMarks.covers(item.id, in: fromWatch, now: Date().timeIntervalSince1970) { continue }
             guard let minutes = item.durationMin, minutes > 0,
                   let range = Self.interval(
                       item, minutes: minutes, savedAt: savedAt[item.id].map { Date(timeIntervalSince1970: $0) }

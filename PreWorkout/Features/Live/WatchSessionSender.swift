@@ -39,7 +39,9 @@ extension WatchSessionSnapshot {
             updatedAt: Date(timeIntervalSince1970: nowMs / 1000),
             itemId: exercise.item.id,
             isExerciseDone: exercise.isComplete,
-            isSetTimerRunning: session.setTimer(ownedBy: exercise.item.id) != nil
+            isSetTimerRunning: session.setTimer(ownedBy: exercise.item.id) != nil,
+            sessionId: session.id,
+            loggedSets: session.loggedSetCount
         )
     }
 }
@@ -74,6 +76,8 @@ final class WatchSessionSender: NSObject {
     private var lastSent: PhoneWatchSessionSnapshot?
     /// The session ended before activation, with nothing sent in this process.
     private var endRequested = false
+    /// How the ended session ended.
+    private var endSaved = false
     /// Receives parsed watch commands. Wired by `LiveStore` to its
     /// `update`-based apply path; the default is inert so receiving never
     /// mutates state until wired.
@@ -114,8 +118,9 @@ final class WatchSessionSender: NSObject {
     /// delivered content instead of leaving the watch on a live-looking
     /// session until it reads as stale (gap closed from the earlier
     /// `send(nil)`-sends-nothing behaviour, designer N-W4-D5).
-    func send(_ snapshot: PhoneWatchSessionSnapshot?) {
+    func send(_ snapshot: PhoneWatchSessionSnapshot?, saved: Bool = false) {
         guard let snapshot else {
+            endSaved = saved
             sendEnded()
             return
         }
@@ -146,6 +151,7 @@ final class WatchSessionSender: NSObject {
             return
         }
         ended.isEnded = true
+        ended.isSaved = endSaved
         ended.isPaused = false
         ended.restEnd = nil
         ended.restPausedRemaining = nil
@@ -264,6 +270,11 @@ extension WatchSessionSender: WCSessionDelegate {
         Task { @MainActor [weak self] in
             self?.onWatchCommand(command)
         }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        guard let report = WatchHealthReport.parse(userInfo) else { return }
+        WatchHealthMarks.record(report)
     }
 
     // iOS watch-switching callbacks: re-activate on deactivate so the

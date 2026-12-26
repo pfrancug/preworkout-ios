@@ -835,16 +835,7 @@ struct LiveWorkoutView: View {
     private func startSetTimer(_ e: LiveExercise, field: LiveSession.TimerField?) {
         if jumpToForeignTimerIfNeeded() { return }
         live.tap()
-        let mode = live.timerMode(for: e.item.exerciseId)
-        if mode == .countdown {
-            live.requestNotificationsIfNeeded()
-            let target = live.countdownPrefill(for: e, field: field ?? .hold)
-            live.setCountdownTarget(target, for: e.item.exerciseId)
-            live.update { s, t in s.startSetTimer(t, target: target, countsDown: true, field: field) }
-        } else {
-            let target = field == .hold ? LiveWorkoutLogic.holdTarget(e) : nil
-            live.update { s, t in s.startSetTimer(t, target: target, countsDown: false, field: field) }
-        }
+        live.startTimedSet(e, field: field)
     }
 
     private func logSet(index: Int) {

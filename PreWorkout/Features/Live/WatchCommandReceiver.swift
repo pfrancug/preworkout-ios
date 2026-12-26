@@ -25,6 +25,9 @@ extension LiveSession {
                   !exercises[index].item.isSession, !exercises[index].isComplete else { return false }
             goTo(index)
             finishSet(now)
+        case .startTimer, .finishWorkout:
+            // Need the timer settings and the save: `LiveStore` handles them.
+            return false
         case .skipRest:
             guard !isPaused, rest != nil, shownIndex(matching: request) != nil else { return false }
             closeRest(now)
@@ -33,7 +36,7 @@ extension LiveSession {
     }
 
     /// The shown exercise, only when the command was tapped for it and its shown set.
-    private func shownIndex(matching request: WatchCommandRequest) -> Int? {
+    func shownIndex(matching request: WatchCommandRequest) -> Int? {
         guard let index = shownExerciseIndex, exercises[index].item.id == request.itemId,
               exercises[index].shownSetNumber == request.setIndex else { return nil }
         return index

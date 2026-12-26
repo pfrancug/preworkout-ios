@@ -52,8 +52,7 @@ targets:
       - path: SharedWatch
     dependencies:
       - target: PreWorkoutLiveActivity
-      # PreWorkoutWatch is deferred to a later release: target definition and
-      # sources stay below, but the iPhone app neither builds nor embeds it.
+      - target: PreWorkoutWatch
       - sdk: HealthKit.framework
       - package: sentry-cocoa
         product: Sentry
@@ -148,11 +147,15 @@ targets:
         CFBundleLocalizations: [en, pl]
         WKApplication: true
         WKCompanionAppBundleIdentifier: $(APP_BUNDLE_ID)
+        WKBackgroundModes: [workout-processing]
+        NSHealthShareUsageDescription: PreWorkout reads your heart rate and active energy during a workout to show and record them.
+        NSHealthUpdateUsageDescription: PreWorkout saves the workout you track to the Health app.
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).watch
         TARGETED_DEVICE_FAMILY: "4"
+        CODE_SIGN_ENTITLEMENTS: PreWorkoutWatch/PreWorkoutWatch.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: NO
@@ -208,7 +211,7 @@ schemes:
     build:
       targets:
         PreWorkout: all
-        # PreWorkoutWatch: all  # re-enable when the watch app ships
+        PreWorkoutWatch: all
         PreWorkoutTests: [test]
     test:
       targets:

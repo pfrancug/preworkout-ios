@@ -38,11 +38,13 @@ final class DemoServer: URLProtocol {
         return String(format: "%04d-%02d-%02d", parts.year ?? 2026, parts.month ?? 1, parts.day ?? 1)
     }
 
-    private static let exerciseList: [[String: Any]] = [
-        ["id": "bench", "name": "Bench press", "modality": "gym", "category": "push", "measurement": "reps_weight"],
-        ["id": "pullup", "name": "Pull-up", "modality": "calisthenics", "category": "pull", "measurement": "reps"],
-        ["id": "plank", "name": "Plank", "modality": "calisthenics", "category": "core", "measurement": "hold"],
-    ]
+    private static var exerciseList: [[String: Any]] {
+        [
+            ["id": "bench", "name": "Bench press", "modality": "gym", "category": "push", "measurement": "reps_weight"],
+            ["id": "pullup", "name": "Pull-up", "modality": "calisthenics", "category": "pull", "measurement": "reps"],
+            ["id": "plank", "name": "Plank", "modality": "calisthenics", "category": "core", "measurement": "hold"],
+        ]
+    }
 
     private static func sets(_ reps: Int, _ kg: Double?) -> [[String: Any]] {
         (0..<3).map { index in

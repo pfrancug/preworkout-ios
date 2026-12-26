@@ -67,8 +67,13 @@ final class WatchSessionStore: NSObject, ObservableObject {
     @Published private(set) var pendingCommand: WatchCommandRequest?
     /// The pending command is about the set, not pause/resume (B-W5-1).
     var isSetCommandPending: Bool {
-        pendingCommand?.command == .completeSet || pendingCommand?.command == .skipRest
+        switch pendingCommand?.command {
+        case .completeSet, .skipRest, .startTimer: true
+        default: false
+        }
     }
+    /// The phone could not finish the workout (nothing logged, or saving failed).
+    @Published private(set) var finishRefused = false
     private var pendingSince: Date?
     /// Last command failed/timed out without phone confirmation; the
     /// view shows an inline indication instead of silent nothing.
@@ -130,12 +135,32 @@ final class WatchSessionStore: NSObject, ObservableObject {
     /// applies it only while they are still the shown ones. No numeric values
     /// are ever sent.
     func sendSetCommand(_ command: WatchCommand) {
-        guard let snapshot, isActivated, isReachable, pendingCommand == nil,
-              command == .completeSet ? snapshot.canCompleteSet : snapshot.canSkipRest else { return }
+        guard let snapshot, isActivated, isReachable, pendingCommand == nil else { return }
+        let allowed: Bool
+        switch command {
+        case .completeSet: allowed = snapshot.canCompleteSet
+        case .skipRest: allowed = snapshot.canSkipRest
+        case .startTimer: allowed = snapshot.canStartTimer
+        case .pause, .resume, .finishWorkout: allowed = false
+        }
+        guard allowed else { return }
         sendCommand(WatchCommandRequest(
             command: command, id: UUID().uuidString,
             itemId: snapshot.itemId, setIndex: snapshot.currentSet
         ))
+    }
+
+    /// Asks the phone to save the workout and end it.
+    func sendFinishCommand() {
+        guard let snapshot, snapshot.isEnded != true, isActivated, isReachable,
+              pendingCommand?.command != .finishWorkout else { return }
+        finishRefused = false
+        sendCommand(WatchCommandRequest(command: .finishWorkout, id: UUID().uuidString))
+    }
+
+    /// Brings the Health recording in line with the last known state.
+    func followPhone() {
+        if let snapshot { WatchWorkoutRecorder.shared.follow(snapshot) }
     }
 
     /// Shared send path: marks the target pending (clearing any prior
@@ -164,8 +189,10 @@ final class WatchSessionStore: NSObject, ObservableObject {
     /// The target is retained in `failedCommand` so a late confirming
     /// snapshot still clears the failure (N-W4-D1).
     func evaluatePendingTimeout(now: Date = Date()) {
+        // Saving a workout waits for the server.
         guard let pendingCommand, let pendingSince,
-              now.timeIntervalSince(pendingSince) >= 10 else { return }
+              now.timeIntervalSince(pendingSince) >= (pendingCommand.command == .finishWorkout ? 45 : 10)
+        else { return }
         self.pendingCommand = nil
         self.pendingSince = nil
         failedCommand = pendingCommand
@@ -314,7 +341,12 @@ extension WatchSessionStore: WCSessionDelegate {
     /// in. Its age counts from when the phone sent it; an ended session from
     /// earlier is just "no session".
     private func restore(_ stored: WatchSessionSnapshot) {
-        guard snapshot == nil, stored.isEnded != true else { return }
+        guard snapshot == nil else { return }
+        if stored.isEnded == true {
+            // Nothing to show, but a recording of it may still be running.
+            WatchWorkoutRecorder.shared.follow(stored)
+            return
+        }
         apply(stored)
         lastSnapshotReceivedAt = min(Date(), stored.sentAt ?? stored.updatedAt)
     }
@@ -344,7 +376,14 @@ extension WatchSessionStore: WCSessionDelegate {
         snapshot = received
         lastSnapshotReceivedAt = Date()
         clearPendingIfConfirmed(by: received)
+        if let id = pendingCommand?.id, received.failedCommandId == id {
+            pendingCommand = nil
+            pendingSince = nil
+            finishRefused = true
+        }
+        WatchWorkoutRecorder.shared.follow(received)
         if received.isEnded == true {
+            finishRefused = false
             pendingCommand = nil
             pendingSince = nil
             failedCommand = nil

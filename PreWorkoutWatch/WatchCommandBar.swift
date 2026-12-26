@@ -28,6 +28,7 @@ struct WatchCommandBar: View {
     var onPauseResume: () -> Void = {}
     var onCompleteSet: () -> Void = {}
     var onSkipRest: () -> Void = {}
+    var onStartTimer: () -> Void = {}
 
     /// Both buttons share this floor: reachability/activation gates the
     /// whole stack, so the reason is visible in one place.
@@ -35,9 +36,18 @@ struct WatchCommandBar: View {
 
     var body: some View {
         VStack(spacing: WV.innerGap) {
-            if snapshot.canCompleteSet {
-                primaryButton("Finish set \(snapshot.currentSet)", icon: "checkmark", action: onCompleteSet)
-                    .accessibilityIdentifier("watch.completeSet")
+            if snapshot.canStartTimer {
+                primaryButton("Start timer", icon: "play.fill", action: onStartTimer)
+                    .accessibilityIdentifier("watch.startTimer")
+                pauseButton
+            } else if snapshot.canCompleteSet {
+                if snapshot.isSetTimerRunning == true {
+                    primaryButton("Stop & save", icon: "stop.fill", action: onCompleteSet)
+                        .accessibilityIdentifier("watch.completeSet")
+                } else {
+                    primaryButton("Finish set \(snapshot.currentSet)", icon: "checkmark", action: onCompleteSet)
+                        .accessibilityIdentifier("watch.completeSet")
+                }
                 pauseButton
             } else if snapshot.canSkipRest {
                 primaryButton(restTitle, icon: "arrow.right", action: onSkipRest)

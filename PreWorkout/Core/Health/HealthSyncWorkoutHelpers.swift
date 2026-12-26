@@ -24,7 +24,10 @@ extension HealthSync {
     /// Written by PreWorkout itself (never imported back).
     static func isOwn(_ object: HKObject) -> Bool {
         if let id = object.metadata?[HKMetadataKeySyncIdentifier] as? String, id.hasPrefix(ownPrefix) { return true }
-        if let bundle = Bundle.main.bundleIdentifier, object.sourceRevision.source.bundleIdentifier == bundle { return true }
+        if let bundle = Bundle.main.bundleIdentifier {
+            let source = object.sourceRevision.source.bundleIdentifier
+            if source == bundle || source == bundle + ".watch" { return true }
+        }
         return false
     }
 

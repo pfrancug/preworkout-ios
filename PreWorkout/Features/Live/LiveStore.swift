@@ -65,8 +65,13 @@ final class LiveStore {
     @ObservationIgnored private var unloaded = false
     /// Workout the Live Activity was started for; nil for one left by an earlier launch.
     @ObservationIgnored private var activitySessionId: String?
-    /// Exercise names from the disk cache, for when the library isn't loaded yet.
-    @ObservationIgnored private var cachedNames: [String: String]?
+    /// Exercises from the disk cache, for when the library isn't loaded yet.
+    @ObservationIgnored private var cachedExercises: [String: Exercise]?
+    /// The session being cleared was saved.
+    @ObservationIgnored private var endedSaved = false
+    /// Finish command from the watch being saved, and the last one that failed.
+    @ObservationIgnored private var watchFinishing = false
+    @ObservationIgnored private var failedWatchCommand: String?
 
     init() {
         let d = UserDefaults.standard
@@ -125,7 +130,9 @@ final class LiveStore {
         fresh.planId = planId
         fresh.planDayId = planDayId
         session = fresh
+        endedSaved = false
         afterChange()
+        WatchAppLauncher.startRecording()
         Analytics.send("Workout.liveStarted")
         return true
     }
@@ -167,7 +174,8 @@ final class LiveStore {
 
     /// Ends the session (after saving or discarding): removes the local copy.
     /// There is no server draft to clean up — the draft never left the phone.
-    func clear() {
+    func clear(saved: Bool = false) {
+        endedSaved = saved
         session = nil
         afterChange()
     }
@@ -182,7 +190,7 @@ final class LiveStore {
             // Let the finish sheet close before the tabs change under it.
             try? await Task.sleep(for: .milliseconds(450))
             guard let self, self.session?.id == sessionId else { return }
-            self.clear()
+            self.clear(saved: true)
             self.savedCount += 1
         }
     }
@@ -205,7 +213,8 @@ final class LiveStore {
         session = nil
         presented = false
         unloaded = true
-        cachedNames = nil
+        cachedExercises = nil
+        endedSaved = false
         afterChange(save: false)
     }
 
@@ -256,7 +265,7 @@ final class LiveStore {
     /// (there is nothing to mirror and the session is not over).
     private func sendWatchSnapshot() {
         guard let session else {
-            watchSessionSender.send(nil)
+            watchSessionSender.send(nil, saved: endedSaved)
             return
         }
         guard let index = session.shownExerciseIndex else { return }
@@ -268,6 +277,10 @@ final class LiveStore {
             nowMs: LiveSession.nowMs
         )
         snapshot.lastCommandId = handledWatchCommands.last
+        snapshot.failedCommandId = failedWatchCommand
+        snapshot.needsTimerStart = shown.item.sequence.count <= 1 && !shown.item.isSession
+            && !(snapshot.isSetTimerRunning ?? false) && watchTimerField(shown) != nil
+            && timerMode(for: shown.item.exerciseId) != .manual
         watchSessionSender.send(snapshot)
     }
 
@@ -284,7 +297,82 @@ final class LiveStore {
             watchSessionSender.send(nil)
             return
         }
-        update { s, t in s.apply(request, t) }
+        switch request.command {
+        case .startTimer: startTimerFromWatch(request)
+        case .finishWorkout: finishFromWatch(request)
+        default: update { s, t in s.apply(request, t) }
+        }
+    }
+
+    private func watchTimerField(_ exercise: LiveExercise) -> LiveSession.TimerField? {
+        let measurement = cachedExercise(exercise.countedExerciseId)?.measurement ?? "reps"
+        return LiveWorkoutLogic.timerField(measurement: measurement)
+    }
+
+    /// Starts the timer of the current set, as the button on the phone does.
+    func startTimedSet(_ e: LiveExercise, field: LiveSession.TimerField?) {
+        if timerMode(for: e.item.exerciseId) == .countdown {
+            requestNotificationsIfNeeded()
+            let target = countdownPrefill(for: e, field: field ?? .hold)
+            setCountdownTarget(target, for: e.item.exerciseId)
+            update { s, t in s.startSetTimer(t, target: target, countsDown: true, field: field) }
+        } else {
+            let target = field == .hold ? LiveWorkoutLogic.holdTarget(e) : nil
+            update { s, t in s.startSetTimer(t, target: target, countsDown: false, field: field) }
+        }
+    }
+
+    private func startTimerFromWatch(_ request: WatchCommandRequest) {
+        guard let session, !session.isPaused, session.rest == nil, session.setTimer == nil,
+              let index = session.shownIndex(matching: request),
+              !session.exercises[index].item.isSession, !session.exercises[index].isComplete,
+              let field = watchTimerField(session.exercises[index]) else {
+            // Stale tap: the watch gets the current state back.
+            sendWatchSnapshot()
+            return
+        }
+        update { s, _ in s.goTo(index) }
+        startTimedSet(session.exercises[index], field: field)
+    }
+
+    /// Saves the workout from the watch: the set in progress counts, unfinished
+    /// exercises are skipped. On failure the workout stays on the phone as it was.
+    private func finishFromWatch(_ request: WatchCommandRequest) {
+        guard let session, let personId, !watchFinishing else { return }
+        let now = LiveSession.nowMs
+        var closed = session
+        let timed = closed.setTimerExercise ?? closed.currentExercise
+        closed.commitInProgressForFinish(now, fallbackField: timed.flatMap { watchTimerField($0) })
+        closed.skipIncomplete()
+        closed.durationMin = nil
+        guard closed.loggedSetCount > 0 else {
+            failedWatchCommand = request.id
+            sendWatchSnapshot()
+            return
+        }
+        watchFinishing = true
+        let input = closed.workoutInput(now)
+        let background = UIApplication.shared.beginBackgroundTask(withName: "watch-finish")
+        Task {
+            defer {
+                watchFinishing = false
+                UIApplication.shared.endBackgroundTask(background)
+            }
+            do {
+                _ = try await APIClient.shared.createWorkout(input, person: personId)
+                Analytics.send("Workout.liveFinished", [
+                    "exerciseCount": Analytics.exerciseCountBucket(input.exercises.count),
+                    "duration": Analytics.durationBucket(seconds: Double(input.durationMin ?? 0) * 60),
+                    "source": "watch",
+                ])
+                guard self.session?.id == closed.id else { return }
+                clear(saved: true)
+                savedCount += 1
+            } catch {
+                failedWatchCommand = request.id
+                sendWatchSnapshot()
+            }
+        }
     }
 
     /// A watch command can launch the app in the background, where no screen
@@ -408,11 +496,15 @@ final class LiveStore {
     private func resolvedName(_ id: String) -> String {
         let name = exerciseName(id)
         guard name == id else { return name }
-        if cachedNames == nil {
+        return cachedExercise(id)?.name ?? id
+    }
+
+    private func cachedExercise(_ id: String) -> Exercise? {
+        if cachedExercises == nil {
             let cached: [Exercise] = DiskCache.read("exercises") ?? []
-            cachedNames = Dictionary(cached.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+            cachedExercises = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         }
-        return cachedNames?[id] ?? id
+        return cachedExercises?[id]
     }
 
     // MARK: Live Activity
