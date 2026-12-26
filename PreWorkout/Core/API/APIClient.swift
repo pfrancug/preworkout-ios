@@ -165,6 +165,9 @@ final class APIClient: @unchecked Sendable {
             return try decoded(data)
         } catch {
             ErrorReporter.decodingFailed(error, model: T.self, path: path)
+            #if DEBUG
+            DemoMode.note("\(path ?? "?") as \(T.self): \(error)")
+            #endif
             throw APIError.decoding(String(describing: error))
         }
     }

@@ -10,6 +10,7 @@ final class ScreenshotTests: XCTestCase {
     func testMainScreens() {
         continueAfterFailure = true
         app.launchArguments = ["-uiDemo", "-AppleLanguages", "(en)", "-AppleLocale", "en_GB"]
+        app.launchEnvironment["SCREENSHOT_DIR"] = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] ?? ""
         app.launch()
 
         _ = app.tabBars.firstMatch.waitForExistence(timeout: 30)

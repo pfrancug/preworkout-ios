@@ -18,6 +18,16 @@ enum DemoMode {
     }
 }
 
+extension DemoMode {
+    /// Keeps what failed beside the screenshots: the app's screens don't say.
+    static func note(_ text: String) {
+        guard isOn, let folder = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] else { return }
+        let file = URL(fileURLWithPath: folder).appendingPathComponent("problems.txt")
+        let earlier = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        try? (earlier + text + "\n").write(to: file, atomically: true, encoding: .utf8)
+    }
+}
+
 final class DemoServer: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { request.url?.host() == "demo.invalid" }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }

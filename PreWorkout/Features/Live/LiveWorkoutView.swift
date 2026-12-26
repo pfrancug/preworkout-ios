@@ -56,6 +56,7 @@ struct LiveWorkoutView: View {
                     }
                 }
             }
+            .ignoresSafeArea(.keyboard)
             .toolbar(.hidden, for: .navigationBar)
             .toolbar(.visible, for: .tabBar)
         }
