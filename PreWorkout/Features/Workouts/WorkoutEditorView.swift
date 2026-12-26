@@ -43,6 +43,7 @@ struct WorkoutEditorView: View {
 
                 Section("Notes") {
                     TextField("How did it go?", text: $draft.notes, axis: .vertical)
+                        .keyboardDone()
                         .maxLength($draft.notes, 4000)
                         .lineLimit(3...10)
                 }
@@ -140,6 +141,7 @@ struct WorkoutEditorView: View {
 
                 .maxLength(exercise.variant.orEmpty, 200)
             TextField("Exercise note", text: exercise.notes, axis: .vertical)
+                .keyboardDone()
                 .maxLength(exercise.notes, 1000)
         } header: {
             HStack {
@@ -178,6 +180,7 @@ struct WorkoutEditorView: View {
             DurationField("common.time", wholeSeconds: set.durationSeconds)
             IntField("Attempts", value: set.attempts, limit: Limits.attempts)
             TextField("Note (optional)", text: set.notes, axis: .vertical)
+                .keyboardDone()
                 .maxLength(set.notes, 500)
         }
     }
@@ -308,6 +311,7 @@ struct SetEditorView: View {
                     DurationField("Hold time", seconds: $set.holdSeconds)
                 }
                 TextField("Note", text: $set.notes, axis: .vertical)
+                    .keyboardDone()
                     .maxLength($set.notes, 500)
             }
         }

@@ -291,3 +291,28 @@ struct SyncConflictBadge: View {
             .accessibilityLabel(Text("Sync conflict"))
     }
 }
+
+extension View {
+    /// A Done button above the keyboard, for multi-line fields: their Return
+    /// key adds a line, so nothing else closes the keyboard.
+    func keyboardDone() -> some View {
+        modifier(KeyboardDone())
+    }
+}
+
+private struct KeyboardDone: ViewModifier {
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($focused)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    if focused {
+                        Spacer()
+                        Button("common.doneButton") { focused = false }
+                    }
+                }
+            }
+    }
+}

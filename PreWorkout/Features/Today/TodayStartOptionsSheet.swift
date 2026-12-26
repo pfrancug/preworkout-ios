@@ -18,8 +18,8 @@ struct StartOptionsSheet: View {
         .preferredColorScheme(.dark)
         .onChange(of: live.session != nil) { _, started in
             guard started else { return }
-            dismiss()
             onStarted()
+            dismiss()
         }
     }
 }

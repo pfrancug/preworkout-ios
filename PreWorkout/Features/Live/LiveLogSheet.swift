@@ -73,6 +73,7 @@ struct LiveLogSheet: View {
                             .frame(height: 50)
                             .lvGlass(Capsule())
                         TextField("Set note", text: $set.notes, axis: .vertical)
+                            .keyboardDone()
                             .maxLength($set.notes, 500)
                             .padding(14)
                             .lvGlass(RoundedRectangle(cornerRadius: 18))

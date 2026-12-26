@@ -50,16 +50,17 @@ extension View {
     }
 }
 
-/// Only insets when there is something to show. A permanent empty bottom inset can
-/// confuse TabView and leave the tab bar stuck hidden after heavy navigation.
+/// The inset is always attached and only its content is conditional. Branching
+/// around `content` would give the screen a new identity each time the queue
+/// filled or emptied: navigation popped to the root, sheets closed, scroll reset.
 private struct OutboxBadgeInset: ViewModifier {
     private let outbox = Outbox.shared
 
     func body(content: Content) -> some View {
-        if outbox.pending > 0 || !outbox.failed.isEmpty {
-            content.safeAreaInset(edge: .bottom, spacing: 0) { OutboxBadge() }
-        } else {
-            content
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            if outbox.pending > 0 || !outbox.failed.isEmpty {
+                OutboxBadge()
+            }
         }
     }
 }

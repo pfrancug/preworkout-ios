@@ -284,13 +284,9 @@ def main() -> int:
     if not group:
         print(f"Beta group '{group_name}' was not found", file=sys.stderr)
         return 1
-    if group["attributes"].get("isInternalGroup"):
-        print(
-            f"Beta group '{group_name}' is an internal group; expected External Testing",
-            file=sys.stderr,
-        )
-        return 1
-    print(f"Using external group '{group['attributes']['name']}'")
+    internal_only = bool(group["attributes"].get("isInternalGroup"))
+    kind = "internal" if internal_only else "external"
+    print(f"Using {kind} group '{group['attributes']['name']}'")
 
     build_id, state = wait_for_build(tok, app_id, version, build)
     tok = token()
@@ -305,12 +301,13 @@ def main() -> int:
     if notes and not set_notes(tok, build_id, notes):
         return 1
 
+    # Internal groups have every build and refuse a manual add; they need no review.
+    if internal_only:
+        print(f"Done: {version} ({build}) is available to '{group['attributes']['name']}' only")
+        return 0
+
     if not add_to_group(tok, group["id"], group["attributes"]["name"], build_id):
         return 1
-    internal = find_group(groups, os.environ.get("INTERNAL_GROUP", "me"))
-    if internal and internal["attributes"].get("isInternalGroup"):
-        # A group with access to all builds refuses a manual add; it has the build anyway.
-        add_to_group(tok, internal["id"], internal["attributes"]["name"], build_id)
     if not submit_review(tok, build_id):
         return 1
     print(f"Done: {version} ({build}) is in '{group['attributes']['name']}'")

@@ -57,8 +57,11 @@ struct ExerciseEditorView: View {
 
                 Section {
                     TextField("All muscles", text: $muscles, axis: .vertical)
+                        .keyboardDone()
                     TextField("Primary muscles", text: $musclesPrimary, axis: .vertical)
+                        .keyboardDone()
                     TextField("Equipment", text: $equipment, axis: .vertical)
+                        .keyboardDone()
                 } header: {
                     Text("Muscles and equipment")
                 } footer: {
@@ -75,6 +78,7 @@ struct ExerciseEditorView: View {
 
                 Section {
                     TextField("One variant per line", text: $variants, axis: .vertical)
+                        .keyboardDone()
                         .lineLimit(2...8)
                 } header: {
                     Text("Variants")
@@ -82,6 +86,7 @@ struct ExerciseEditorView: View {
 
                 Section("Description") {
                     TextField("Technique, cues (Markdown)", text: $input.description, axis: .vertical)
+                        .keyboardDone()
                         .lineLimit(4...14)
                 }
 

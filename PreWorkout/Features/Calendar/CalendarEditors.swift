@@ -109,6 +109,7 @@ struct CalendarEntrySheet: View {
                 }
                 Section {
                     TextField("Note", text: $note, axis: .vertical)
+                        .keyboardDone()
                         .maxLength($note, 1000)
                         .lineLimit(2...6)
                 }
@@ -183,6 +184,7 @@ struct DayNoteSheet: View {
             Form {
                 Section {
                     TextField("Day note", text: $text, axis: .vertical)
+                        .keyboardDone()
                         .maxLength($text, 2000)
                         .lineLimit(4...12)
                 } footer: {

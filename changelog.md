@@ -5,6 +5,18 @@ All notable changes to PreWorkout iOS are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-12-26
+
+### Changed
+
+- Multi-line note fields have a Done button above the keyboard.
+
+### Fixed
+
+- A screen no longer jumps back or closes its sheet when changes start or finish waiting to sync.
+- Smoother switching after starting, saving and discarding a workout.
+- The tab bar looks the same on every tab.
+
 ## [0.3.1] - 2026-12-26
 
 ### Changed

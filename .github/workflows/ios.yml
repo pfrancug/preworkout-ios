@@ -23,6 +23,11 @@ on:
         description: 'Upload to TestFlight (false = compile or signed archive check)'
         type: boolean
         default: true
+      testers:
+        description: 'Who gets the upload (me = internal group only, friends = also External Testing)'
+        type: choice
+        options: [friends, me]
+        default: friends
       sign:
         description: 'When not uploading: signed archive and export, no TestFlight'
         type: boolean
@@ -482,5 +487,6 @@ jobs:
           BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
           MARKETING_VERSION: ${{ needs.testflight.outputs.version }}
           BUILD_NUMBER: ${{ needs.testflight.outputs.build }}
-          BETA_GROUP: friends
+          # Tag runs have no inputs and go to friends.
+          BETA_GROUP: ${{ inputs.testers || 'friends' }}
         run: python ci/distribute_testflight.py

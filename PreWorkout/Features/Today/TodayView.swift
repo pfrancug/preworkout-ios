@@ -27,6 +27,8 @@ struct TodayView: View {
     @State private var hasLoaded = false
     @State private var loadError: String?
     @State private var showStartOptions = false
+    /// A workout was started in the sheet; open it once the sheet is gone.
+    @State private var startedInSheet = false
     @ScaledMetric(relativeTo: .title) private var bigStatSize: CGFloat = 30
 
     var body: some View {
@@ -81,15 +83,18 @@ struct TodayView: View {
                 onHealthSync: load,
                 reloadOnDayChange: true
             )
-            .sheet(isPresented: $showStartOptions) {
-                StartOptionsSheet(onStarted: onStart)
+            // Switching to the workout removes this screen, so wait until the
+            // sheet has finished closing.
+            .sheet(isPresented: $showStartOptions, onDismiss: {
+                guard startedInSheet else { return }
+                startedInSheet = false
+                onStart()
+            }) {
+                StartOptionsSheet(onStarted: { startedInSheet = true })
             }
         }
         .preferredColorScheme(.dark)
         .appNavigationChrome()
-        .toolbarBackground(LV.bg, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
-        .toolbarColorScheme(.dark, for: .tabBar)
         .keepsTabBarVisible("today")
     }
 

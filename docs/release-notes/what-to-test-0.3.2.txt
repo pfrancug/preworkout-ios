@@ -1,0 +1,9 @@
+This build smooths out screen switching. Please watch for anything that jumps, overlaps or closes by itself.
+
+Offline: turn on Airplane Mode, open a workout or plan deep inside a tab, or open a sheet, and save something. The "Waiting to sync" pill should appear without taking you back or closing anything. Turn the network back on: same when it disappears.
+
+Workouts: start one from Today (both ways), discard one, finish and save one. The sheet should close first, then the screen changes.
+
+Keyboard: in notes (workout, set, calendar day, activity, exercise) there should be one Done button and it should close the keyboard.
+
+Tabs: the tab bar should look the same on all tabs.

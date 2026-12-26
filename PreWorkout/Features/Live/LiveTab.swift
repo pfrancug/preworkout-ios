@@ -1,24 +1,11 @@
 import SwiftUI
 
-/// Tab "Live": the running workout, or the start screen when nothing runs.
+/// The running live workout, shown in the first tab. With no session the tab
+/// shows Today instead, so there is nothing to cross-fade to here.
 struct LiveTab: View {
-    @Environment(LiveStore.self) private var live
-
     var body: some View {
-        ZStack {
-            if live.session != nil {
-                LiveWorkoutView()
-                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
-            } else {
-                LiveStartView()
-                    .transition(.opacity)
-            }
-        }
-        .animation(LV.spring, value: live.session == nil)
-        .toolbarBackground(LV.bg, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
-        .toolbarColorScheme(.dark, for: .tabBar)
-        .keepsTabBarVisible("live")
+        LiveWorkoutView()
+            .keepsTabBarVisible("live")
     }
 }
 

@@ -175,15 +175,15 @@ final class LiveStore {
     /// Bumped after a live workout was saved (the workout list reloads).
     private(set) var savedCount = 0
 
-    /// After the workout was saved: switch to the workout list first, then
-    /// end the session once the live tab is off screen, so the finish screen
-    /// is never re-rendered (or its fields written) without a session.
+    /// After the workout was saved: once the finish sheet has closed, end the
+    /// session and switch to the workout list in the same update.
     func didSave(sessionId: String) {
-        savedCount += 1
         Task { @MainActor [weak self] in
+            // Let the finish sheet close before the tabs change under it.
             try? await Task.sleep(for: .milliseconds(450))
             guard let self, self.session?.id == sessionId else { return }
             self.clear()
+            self.savedCount += 1
         }
     }
 

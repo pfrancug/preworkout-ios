@@ -41,6 +41,7 @@ struct PlanEditorView: View {
                     TextField("common.name", text: $name)
                         .maxLength($name, 120)
                     TextField("Plan goal", text: $goal, axis: .vertical)
+                        .keyboardDone()
                         .lineLimit(1...3)
                         .maxLength($goal, 500)
                 }

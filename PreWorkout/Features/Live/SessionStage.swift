@@ -77,6 +77,7 @@ struct SessionStage: View {
                 }
             ), axis: .vertical)
                 .lineLimit(1...3)
+                .keyboardDone()
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
