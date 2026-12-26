@@ -6,6 +6,7 @@ struct PreferencesView: View {
     @Environment(LiveStore.self) private var live
     @AppStorage(AppSettings.batterySaverKey) private var batterySaver = true
     @AppStorage(AppSettings.keepScreenOnKey) private var keepScreenOn = true
+    @AppStorage(AppSettings.showLastTimeKey) private var showLastTime = true
     @AppStorage(AppSettings.healthPriorityKey) private var healthPriority: HealthPriority = .keepBoth
     @State private var healthSync = HealthSync.shared
 
@@ -48,6 +49,12 @@ struct PreferencesView: View {
                 Text("Live workout")
             } footer: {
                 Text("The timer mode is used when an exercise does not have a remembered mode yet.")
+            }
+
+            Section {
+                Toggle("Show last time", isOn: $showLastTime)
+            } footer: {
+                Text("During a workout, shows what you did for the exercise last time and fills it in.")
             }
 
             Section {

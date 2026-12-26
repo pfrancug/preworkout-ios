@@ -3500,6 +3500,22 @@
         }
       }
     },
+    "During a workout, shows what you did for the exercise last time and fills it in.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "During a workout, shows what you did for the exercise last time and fills it in."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podczas treningu pokazuje, co było ostatnio w danym ćwiczeniu, i wpisuje te wartości."
+          }
+        }
+      }
+    },
     "During a workout, the background fades to black and the gradient turns off.": {
       "localizations": {
         "en": {
@@ -5276,6 +5292,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nazwisko"
+          }
+        }
+      }
+    },
+    "Last time (%@): %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last time (%@): %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostatnio (%@): %@"
           }
         }
       }
@@ -7372,6 +7404,22 @@
         }
       }
     },
+    "Remove not started": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove not started"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń nierozpoczęte"
+          }
+        }
+      }
+    },
     "Remove the daily goal?": {
       "localizations": {
         "en": {
@@ -7384,22 +7432,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usunąć cel dzienny?"
-          }
-        }
-      }
-    },
-    "Remove unfinished": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove unfinished"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usuń niedokończone"
           }
         }
       }
@@ -8232,6 +8264,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pokaż zarchiwizowane"
+          }
+        }
+      }
+    },
+    "Show last time": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show last time"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokazuj ostatni raz"
           }
         }
       }
@@ -9740,18 +9788,18 @@
         }
       }
     },
-    "Unfinished exercises: %lld": {
+    "Unfinished exercises: %lld. Logged sets are always kept.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unfinished exercises: %lld"
+            "value": "Unfinished exercises: %lld. Logged sets are always kept."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Niedokończone ćwiczenia: %lld"
+            "value": "Niedokończone ćwiczenia: %lld. Zapisane serie zawsze zostają."
           }
         }
       }

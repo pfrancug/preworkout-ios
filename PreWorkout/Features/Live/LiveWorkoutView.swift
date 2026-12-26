@@ -7,6 +7,10 @@ import SwiftUI
 struct LiveWorkoutView: View {
     @Environment(LiveStore.self) private var live
     @Environment(ExerciseStore.self) private var library
+    @Environment(AppState.self) private var appState
+    @AppStorage(AppSettings.showLastTimeKey) private var showLastTime = true
+    /// Per exercise id: what was done the last time.
+    @State private var lastTime: [String: LastTime.Entry] = [:]
 
     @State private var sheet: SheetKind?
     @State private var picking = false
@@ -64,6 +68,7 @@ struct LiveWorkoutView: View {
             await library.loadIfNeeded()
             ensureSteps()
         }
+        .task(id: lastTimeKey) { await loadLastTime() }
         .onChange(of: live.session?.exercises.map(\.item.sequence) ?? []) { _, _ in
             ensureSteps()
         }
@@ -105,10 +110,10 @@ struct LiveWorkoutView: View {
         }
         .alert("Not finished yet", isPresented: $confirmUnfinished) {
             Button("Skip unfinished") { finish { $0.skipIncomplete() } }
-            Button("Remove unfinished", role: .destructive) { finish { $0.removeIncomplete() } }
+            Button("Remove not started", role: .destructive) { finish { $0.removeIncomplete() } }
             Button("Back to workout", role: .cancel) {}
         } message: {
-            Text("Unfinished exercises: \(unfinishedCount)")
+            Text("Unfinished exercises: \(unfinishedCount). Logged sets are always kept.")
         }
         .alert("Finish workout?", isPresented: $confirmInProgress) {
             Button("Finish workout") { finish() }
@@ -371,6 +376,9 @@ struct LiveWorkoutView: View {
                             .font(.system(.footnote, weight: .medium))
                             .foregroundStyle(LV.faint)
                     }
+                    if showLastTime, e.item.sequence.count <= 1, let last = lastTime[e.item.exerciseId] {
+                        lastTimeLabel(last)
+                    }
                 }
                 Spacer(minLength: 16)
             }
@@ -442,6 +450,46 @@ struct LiveWorkoutView: View {
     }
 
     private func measureId(_ id: String) -> String { library.byId[id]?.measurement ?? "reps" }
+
+    private func lastTimeLabel(_ last: LastTime.Entry) -> some View {
+        let day = DayString.label(last.date)
+        let sets = last.sets.map { LiveFormat.set($0) }.joined(separator: ", ")
+        return Label { Text("Last time (\(day)): \(sets)") } icon: { Image(systemName: "clock.arrow.circlepath") }
+            .font(.system(.footnote, weight: .medium))
+            .foregroundStyle(LV.muted)
+            .lineLimit(2)
+            .multilineTextAlignment(.center)
+    }
+
+    /// Changes when the exercises of the workout or the switch do.
+    private var lastTimeKey: String {
+        let ids = live.session?.exercises.map(\.item.exerciseId) ?? []
+        return "\(showLastTime)|\(ids.joined(separator: ","))"
+    }
+
+    private func loadLastTime() async {
+        guard showLastTime, let session = live.session else { return }
+        await library.loadIfNeeded()
+        var wanted: [String: String] = [:]
+        for exercise in session.exercises where lastTime[exercise.item.exerciseId] == nil {
+            wanted[exercise.item.exerciseId] = library.name(exercise.item.exerciseId)
+        }
+        let found = await LastTime.load(wanted, person: appState.activePersonId)
+        guard !Task.isCancelled else { return }
+        lastTime.merge(found) { _, new in new }
+        prefillFromLastTime()
+    }
+
+    private func prefillFromLastTime() {
+        guard let session = live.session else { return }
+        var preview = session
+        var changed = false
+        for (index, exercise) in session.exercises.enumerated() {
+            guard let last = lastTime[exercise.item.exerciseId] else { continue }
+            if preview.prefill(index, from: last.sets) { changed = true }
+        }
+        if changed { live.update { s, _ in s = preview } }
+    }
 
     private func ensureSteps() {
         live.update { s, _ in s.ensureComboPending(measurementOf: measureId) }

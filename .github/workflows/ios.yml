@@ -1,8 +1,9 @@
 name: iOS
 
 # Builds are manual only (GitHub Actions macOS minutes are limited):
-# - tag v*.*.* -> signed archive + TestFlight upload, then notes, the
-#   External Testing group "friends", and Beta App Review if needed
+# - tag v*.*.* -> signed archive + TestFlight upload, then notes, for the
+#   internal group "me" only. Once the build is checked, send that same build
+#   to "friends" with "TestFlight distribute".
 # - Actions -> iOS -> Run workflow:
 #     upload = true  -> signed archive + TestFlight upload (same follow-up)
 #     upload = false, sign = false -> unsigned compile check only
@@ -26,8 +27,8 @@ on:
       testers:
         description: 'Who gets the upload (me = internal group only, friends = also External Testing)'
         type: choice
-        options: [friends, me]
-        default: friends
+        options: [me, friends]
+        default: me
       sign:
         description: 'When not uploading: signed archive and export, no TestFlight'
         type: boolean
@@ -487,6 +488,6 @@ jobs:
           BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
           MARKETING_VERSION: ${{ needs.testflight.outputs.version }}
           BUILD_NUMBER: ${{ needs.testflight.outputs.build }}
-          # Tag runs have no inputs and go to friends.
-          BETA_GROUP: ${{ inputs.testers || 'friends' }}
+          # Tag runs have no inputs: friends is always a separate, later step.
+          BETA_GROUP: ${{ inputs.testers || 'me' }}
         run: python ci/distribute_testflight.py

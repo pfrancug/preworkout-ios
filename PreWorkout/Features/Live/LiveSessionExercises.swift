@@ -193,7 +193,13 @@ extension LiveSession {
     var incomplete: [Int] { exercises.indices.filter { exercises[$0].hasIncompleteSets } }
 
     mutating func skipIncomplete() { for i in incomplete.reversed() { skipExercise(i) } }
-    mutating func removeIncomplete() { for i in incomplete.reversed() { removeExercise(i) } }
+    /// Removes what was never started. Logged sets are never deleted: an
+    /// exercise that has some is skipped instead.
+    mutating func removeIncomplete() {
+        for i in incomplete.reversed() {
+            if exercises[i].item.sets.isEmpty { removeExercise(i) } else { skipExercise(i) }
+        }
+    }
 
     /// Label per superset in order of appearance: A, B, C…
     var groupLabels: [String: String] {
