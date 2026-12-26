@@ -52,11 +52,8 @@ targets:
       - path: SharedWatch
     dependencies:
       - target: PreWorkoutLiveActivity
-      # Watch companion (mirrored live session mode): the iPhone app builds
-      # and embeds it (`PreWorkoutWatch` target block below; App ID
-      # `<APP_BUNDLE_ID>.watch` registration per
-      # docs/development/setup.md).
-      - target: PreWorkoutWatch
+      # PreWorkoutWatch is deferred to a later release: target definition and
+      # sources stay below, but the iPhone app neither builds nor embeds it.
       - sdk: HealthKit.framework
       - package: sentry-cocoa
         product: Sentry
@@ -187,7 +184,7 @@ schemes:
     build:
       targets:
         PreWorkout: all
-        PreWorkoutWatch: all
+        # PreWorkoutWatch: all  # re-enable when the watch app ships
         PreWorkoutTests: [test]
     test:
       targets:

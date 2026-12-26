@@ -9,7 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Apple Watch app: while a workout runs on the phone, the watch shows the current exercise and set, finishes the set, pauses and resumes the workout, and taps your wrist when rest ends.
 - Changes the server refuses are listed with the reason, to retry or discard, instead of being dropped.
 - The workout duration can be corrected on the finish screen.
 - "Share diagnostics" switch in Settings turns off error reports and usage analytics.

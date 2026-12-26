@@ -41,8 +41,6 @@ enum Changelog {
 
     static let entries: [ChangelogEntry] = [
         ChangelogEntry(version: "0.3.0", date: "2026-12-26", items: [
-            .big("applewatch", "Aplikacja na Apple Watch: podczas treningu na telefonie zegarek pokazuje bieżące ćwiczenie i serię, kończy serię, pauzuje i wznawia trening oraz daje znać, gdy skończy się przerwa",
-                 "Apple Watch app: while a workout runs on the phone, the watch shows the current exercise and set, finishes the set, pauses and resumes the workout, and taps your wrist when rest ends"),
             .big("arrow.triangle.2.circlepath", "Pewniejsza praca bez sieci: zmiany czekają i wysyłają się po kolei, a odrzucone zobaczysz na liście, żeby je ponowić albo usunąć",
                  "More reliable offline: changes wait and send in order, and refused ones are listed so you can retry or discard them"),
             .big("heart", "Poprawki synchronizacji z Apple Health: dane trafiają tylko na twój profil. Możliwe, że trzeba będzie połączyć ponownie",

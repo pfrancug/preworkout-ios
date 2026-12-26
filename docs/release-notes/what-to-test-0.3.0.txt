@@ -1,4 +1,4 @@
-This build has many fixes under the hood: offline sync, Apple Health, the live workout and number entry. It also adds an Apple Watch app. Please use it as you normally would and report anything odd.
+This build has many fixes under the hood: offline sync, Apple Health, the live workout and number entry. Please use it as you normally would and report anything odd.
 
 Before you start: Apple Health may ask you to connect again (Profile - Settings - Connect to Apple Health).
 
@@ -15,7 +15,5 @@ Profile: save your height or other details. A saved birth date should not block 
 Offline: turn on Airplane Mode, create an exercise, log a workout with it, edit your weight. Turn the network back on. Everything should reach the server; anything refused is listed under "Not saved" with Retry and Discard.
 
 Apple Health: check weight, calories, macros, steps and workouts after a sync. Nothing should be doubled or disappear.
-
-Apple Watch: with no workout running, the watch says to start one on the phone. During a live workout it shows the current exercise and set. Finish a set, pause and resume from the watch, and check that it taps your wrist when rest ends.
 
 Diagnostics: Profile - Settings has a new Share diagnostics switch.
