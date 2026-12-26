@@ -140,7 +140,11 @@ enum SentryBootstrap {
                     crumb.message = redactedText(message)
                 }
                 if let data = crumb.data {
-                    crumb.data = scrubURLFields(scrubDictionary(data))
+                    let scrubbed = scrubURLFields(scrubDictionary(data))
+                    // Every old key is written: nil removes the dropped ones.
+                    for key in data.keys {
+                        crumb.setData(value: scrubbed[key], key: key)
+                    }
                 }
             }
         }
