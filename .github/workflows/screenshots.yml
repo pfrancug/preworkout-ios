@@ -40,11 +40,14 @@ jobs:
                       found.append(((int(m[1]), int(m[2])), d["name"].endswith("Pro"), d["udid"]))
           print(max(found)[2])
           ')
+          # A cold simulator makes the first UI query fail: boot it first.
+          xcrun simctl bootstatus "$udid" -b
           xcodebuild test \
             -project PreWorkout.xcodeproj \
             -scheme PreWorkoutScreens \
             -destination "platform=iOS Simulator,id=$udid" \
-            -derivedDataPath build/DerivedData-screens 2>&1 | tee screenshots.log | grep -E "error:|warning: .*\.swift|Test Case|TEST " || { tail -40 screenshots.log; exit 1; }
+            -derivedDataPath build/DerivedData-screens \
+            -retry-tests-on-failure -test-iterations 2 2>&1 | tee screenshots.log | grep -E "error:|warning: .*\.swift|Test Case|TEST " || { tail -40 screenshots.log; exit 1; }
 
       - name: Keep the pictures
         if: always()
