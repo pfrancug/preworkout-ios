@@ -150,6 +150,8 @@ extension APIClient {
     /// Health import patch (`DiaryNutritionPatch`, batch, direct send) the
     /// four fields are always encoded, so an explicit null clears a macro the
     /// user emptied; omitted weight fields keep the day's weight untouched.
+    /// `clearsEmpty` false leaves empty macros out: for a day whose values the
+    /// app could not show, null might erase something the user never saw.
     func saveDiaryNutrition(
         id: Int?,
         date: String,
@@ -157,6 +159,7 @@ extension APIClient {
         protein: Double?,
         fat: Double?,
         carbs: Double?,
+        clearsEmpty: Bool = true,
         person: String
     ) async throws {
         let day = String(date.prefix(10))
@@ -168,7 +171,8 @@ extension APIClient {
             protein: protein,
             fat: fat,
             carbs: carbs,
-            clientUuid: target.clientUuid
+            clientUuid: target.clientUuid,
+            clearsEmpty: clearsEmpty
         ))
         _ = try await writeOrQueue(
             "PUT", personPath(person) + "/diary/entries", body: body,
@@ -178,7 +182,8 @@ extension APIClient {
 }
 
 /// Body of `PUT /diary/entries` for manual day nutrition: the macro fields are
-/// always encoded (nil = null = clear), `id` only when the row is known,
+/// always encoded (nil = null = clear) unless `clearsEmpty` is off, `id` only
+/// when the row is known,
 /// `clientUuid` only when stamped for a new record (see `saveDiaryNutrition`).
 private struct DiaryNutritionEntryPatch: Encodable {
     var id: Int?
@@ -188,6 +193,7 @@ private struct DiaryNutritionEntryPatch: Encodable {
     var fat: Double?
     var carbs: Double?
     var clientUuid: String? = nil
+    var clearsEmpty = true
 
     private enum CodingKeys: String, CodingKey { case id, date, kcal, protein, fat, carbs, clientUuid }
 
@@ -195,10 +201,10 @@ private struct DiaryNutritionEntryPatch: Encodable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodeIfPresent(id, forKey: .id)
         try c.encode(date, forKey: .date)
-        try c.encode(kcal, forKey: .kcal)
-        try c.encode(protein, forKey: .protein)
-        try c.encode(fat, forKey: .fat)
-        try c.encode(carbs, forKey: .carbs)
+        let macros: [(CodingKeys, Double?)] = [(.kcal, kcal), (.protein, protein), (.fat, fat), (.carbs, carbs)]
+        for (key, value) in macros where clearsEmpty || value != nil {
+            try c.encode(value, forKey: key)
+        }
         try c.encodeIfPresent(clientUuid, forKey: .clientUuid)
     }
 }

@@ -60,8 +60,8 @@ final class Outbox {
               case .loaded(let rejected, let damagedFailed) = OutboxStore.load(userId: current, list: .failed)
         else { return }
         userId = current
-        items = queue
-        failed = rejected
+        items = queue.map(OutboxRules.repaired)
+        failed = rejected.map(OutboxRules.repaired)
         if damagedQueue || damagedFailed {
             save()
             rejectedMessage = String(localized: "Some changes waiting to sync could not be read. A copy was kept on this phone.")

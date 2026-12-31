@@ -34,7 +34,11 @@ enum OptimisticCache {
     /// Patches a queued write into the cache.
     static func apply(_ item: OutboxItem, userId: String) {
         for name in names(item) {
-            change(name, userId: userId, person: item.personId) { patched($0, name: name, with: item) }
+            change(name, userId: userId, person: item.personId) { current in
+                // One new activity must not pass for the whole calendar.
+                if item.kind == .calendarEntry, current == nil { return nil }
+                return patched(current, name: name, with: item)
+            }
         }
     }
 
@@ -69,6 +73,22 @@ enum OptimisticCache {
         var value = json(data)
         for item in items { value = patched(value, name: name, with: item) }
         return value.flatMap(Self.data) ?? data
+    }
+
+    /// Stores a ranged calendar answer in the offline copy. Returns the merged copy,
+    /// nil when there is nothing to store it in.
+    static func storeCalendar(
+        _ answer: Data, from: String, to: String, pending: [OutboxItem], key: DiskCache.Key
+    ) -> Data? {
+        var stored: Data?
+        change(key.name, userId: key.userId, person: key.personId) { current in
+            guard let merged = calendarWindow(answer, into: current, from: from, to: to, pending: pending) else {
+                return current
+            }
+            stored = data(merged)
+            return merged
+        }
+        return stored
     }
 
     private static func json(_ data: Data) -> Any? {
@@ -136,8 +156,8 @@ enum OptimisticCache {
         case .calendarEntry where item.method == "POST":
             guard let record = answer as? Object, let id = record["id"] as? String,
                   let date = OutboxRules.object(item.body)?["date"] as? String else { break }
-            var days = (current as? [String: [String: Object]]) ?? [:]
-            days[date]?[entryId(item)] = nil
+            // An edit that still waits may have moved the placeholder to another day.
+            var days = removing(entryId(item), from: (current as? [String: [String: Object]]) ?? [:])
             days[date, default: [:]][id] = record
             return days
         default:
@@ -281,6 +301,33 @@ enum OptimisticCache {
         return last.removingPercentEncoding ?? last
     }
 
+    /// The cached calendar with the answer for `from`...`to` in it: those days are replaced,
+    /// the others stay, and the writes that still wait are shown on top.
+    static func calendarWindow(
+        _ answer: Data, into cached: Any?, from: String, to: String, pending: [OutboxItem]
+    ) -> [String: [String: Object]]? {
+        guard let server = json(answer) as? [String: [String: Object]] else { return nil }
+        // A server that ignores the range answers with everything.
+        let isFull = server.keys.contains { $0 < from || $0 > to }
+        let known = Set(server.values.flatMap { Array($0.keys) })
+        let edited = Set(pending.filter { $0.kind == .calendarEntry && $0.method == "PATCH" }.map(entryId))
+        var days = server
+        for (date, entries) in (cached as? [String: [String: Object]]) ?? [:] {
+            let isAnswered = isFull || (date >= from && date <= to)
+            // The server still has an activity that is waiting to move here on its old day.
+            let kept = entries.filter { !known.contains($0.key) && (!isAnswered || edited.contains($0.key)) }
+            if !kept.isEmpty { days[date, default: [:]].merge(kept) { answered, _ in answered } }
+        }
+        for item in pending where item.kind == .calendarEntry {
+            days = calendar(days, item: item, body: OutboxRules.object(item.body) ?? [:])
+        }
+        return days
+    }
+
+    private static func removing(_ id: String, from days: [String: [String: Object]]) -> [String: [String: Object]] {
+        days.mapValues { $0.filter { $0.key != id } }.filter { !$0.value.isEmpty }
+    }
+
     private static func calendar(
         _ days: [String: [String: Object]], item: OutboxItem, body: Object
     ) -> [String: [String: Object]] {
@@ -290,6 +337,7 @@ enum OptimisticCache {
             guard let date = body["date"] as? String, var entry = body["entry"] as? Object else { return days }
             entry["id"] = id
             if entry["clientUuid"] == nil { entry["clientUuid"] = id }
+            days = removing(id, from: days)
             days[date, default: [:]][id] = entry
             return days
         }
@@ -301,11 +349,12 @@ enum OptimisticCache {
                 if days[date]?.isEmpty == true { days[date] = nil }
                 continue
             }
-            for (key, value) in patch {
+            for (key, value) in patch where key != "date" {
                 let cleared = value is NSNull || (value as? String)?.isEmpty == true
                 if cleared { entry.removeValue(forKey: key) } else { entry[key] = value }
             }
-            days[date]?[id] = entry
+            days = removing(id, from: days)
+            days[(patch["date"] as? String) ?? date, default: [:]][id] = entry
         }
         return days
     }

@@ -49,18 +49,21 @@ struct CalendarEntryInput: Encodable {
 }
 
 /// Body of `PATCH /calendar/entries/:id`; time and timeEnd are sent as null to clear them.
+/// `date` is sent only when the entry moves to another day.
 struct CalendarEntryPatch: Encodable {
     var note: String
     var time: String?
     var timeEnd: String?
+    var date: String? = nil
 
-    private enum CodingKeys: String, CodingKey { case note, time, timeEnd }
+    private enum CodingKeys: String, CodingKey { case note, time, timeEnd, date }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(note, forKey: .note)
         try c.encode(time, forKey: .time)
         try c.encode(timeEnd, forKey: .timeEnd)
+        try c.encodeIfPresent(date, forKey: .date)
     }
 }
 

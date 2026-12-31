@@ -47,6 +47,12 @@ enum Changelog {
                  "During a workout you see what you did last time, already filled in"),
             .small("trash.slash", "Usuwanie nierozpoczętych ćwiczeń nie kasuje zapisanych serii",
                    "Removing exercises you haven't started keeps your logged sets"),
+            .small("calendar", "Datę aktywności w kalendarzu można zmienić",
+                   "You can change the date of a calendar activity"),
+            .small("arrow.right.circle", "Karta „Następne” w treningu reaguje na dotknięcie",
+                   "The Up next card in a workout can be tapped"),
+            .small("fork.knife", "Dodawanie wpisu żywienia nie kasuje wartości zapisanych tego dnia",
+                   "Adding a nutrition entry keeps the values already logged that day"),
         ]),
         ChangelogEntry(version: "0.3.2", date: "2026-12-26", items: [
             .big("rectangle.stack", "Płynniejsze przełączanie ekranów: nic nie zamyka się ani nie wraca na początek podczas synchronizacji",

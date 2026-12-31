@@ -82,6 +82,18 @@ enum LiveStoreStorage {
         }
     }
 
+    /// True when the draft of this workout is stored for any person.
+    static func hasDraft(_ sessionId: String) -> Bool {
+        writeQueue.sync {
+            guard let folder = folder(),
+                  let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return false }
+            return files.contains { url in
+                guard url.pathExtension == "json", let data = try? Data(contentsOf: url) else { return false }
+                return (try? JSONDecoder().decode(LiveSession.self, from: data))?.id == sessionId
+            }
+        }
+    }
+
     static func deleteAll() {
         // Wait for queued background writes first, then remove: a pending
         // save must not recreate the directory after account deletion.

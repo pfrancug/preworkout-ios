@@ -156,7 +156,10 @@ enum OutboxRules {
         }
         merged.method = method
         merged.path = path
-        merged.body = body
+        // A later edit does not repeat the day an earlier one moved the activity to.
+        merged.body = existing.kind == .calendarEntry && existing.method == "PATCH" && method == "PATCH"
+            ? mergedPatchBody(existing.body, incoming: body)
+            : body
         return .merged(merged)
     }
 
@@ -257,6 +260,43 @@ enum OutboxRules {
         try? JSONSerialization.data(withJSONObject: object)
     }
 
+    /// A queued workout with texts over the server's limits (written by an older version)
+    /// would be refused every time: the texts are cut, the rest stays as it is.
+    static func repaired(_ item: OutboxItem) -> OutboxItem {
+        guard item.kind == .workout, item.method != "DELETE", var body = object(item.body) else { return item }
+        var changed = false
+        func cut(_ object: inout [String: Any], _ key: String, _ limit: Int) {
+            guard let text = object[key] as? String, text.utf16.count > limit else { return }
+            object[key] = text.cappedForServer(limit)
+            changed = true
+        }
+        cut(&body, "title", WorkoutTextLimits.title)
+        cut(&body, "notes", WorkoutTextLimits.notes)
+        if var exercises = body["exercises"] as? [[String: Any]] {
+            for i in exercises.indices {
+                cut(&exercises[i], "variant", WorkoutTextLimits.variant)
+                cut(&exercises[i], "notes", WorkoutTextLimits.exerciseNotes)
+                guard var sets = exercises[i]["sets"] as? [[String: Any]] else { continue }
+                for j in sets.indices {
+                    cut(&sets[j], "notes", WorkoutTextLimits.setNotes)
+                    cut(&sets[j], "assistanceNote", WorkoutTextLimits.assistanceNote)
+                }
+                exercises[i]["sets"] = sets
+            }
+            body["exercises"] = exercises
+        }
+        guard changed, let shorter = data(body) else { return item }
+        var repaired = item
+        repaired.body = shorter
+        return repaired
+    }
+
+    /// Fields of the newer patch win; the others stay.
+    private static func mergedPatchBody(_ existing: Data?, incoming: Data?) -> Data? {
+        guard let target = object(existing), let patch = object(incoming) else { return incoming ?? existing }
+        return data(target.merging(patch) { _, new in new }) ?? incoming
+    }
+
     /// Fields of the newer patch win; the record keeps its first client UUID.
     private static func mergedDiaryBody(_ existing: Data?, incoming: Data?) -> Data? {
         guard var target = object(existing), let patch = object(incoming) else { return incoming ?? existing }
@@ -299,7 +339,8 @@ enum OutboxRules {
 
     /// Body for a create absorbing a later update. Calendar creates wrap the
     /// entry (`{"date": ..., "entry": {...}}`, nil fields omitted), so a PATCH
-    /// null removes the entry field rather than writing it into the create.
+    /// null removes the entry field rather than writing it into the create. The day
+    /// stands next to the entry.
     private static func mergedCreateBody(_ existing: Data?, incoming: Data?, method: String) -> Data? {
         guard method == "PATCH" else {
             // The full update does not carry the id the create chose.
@@ -314,7 +355,13 @@ enum OutboxRules {
         else { return existing ?? incoming }
         if var entry = target["entry"] as? [String: Any] {
             for (key, value) in patch {
-                if value is NSNull { entry.removeValue(forKey: key) } else { entry[key] = value }
+                if key == "date" {
+                    target["date"] = value
+                } else if value is NSNull {
+                    entry.removeValue(forKey: key)
+                } else {
+                    entry[key] = value
+                }
             }
             target["entry"] = entry
         } else {

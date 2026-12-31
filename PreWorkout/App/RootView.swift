@@ -139,6 +139,7 @@ struct MainTabView: View {
         .task {
             whatsNew.checkOnLaunch()
             live.exerciseName = { [exercises] id in exercises.name(id) }
+            live.exerciseLookup = { [exercises] id in exercises.byId[id] }
             await live.load(person: appState.activePersonId)
             live.presented = liveActive && tab == .today
         }

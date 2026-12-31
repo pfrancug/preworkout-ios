@@ -15,6 +15,8 @@ struct LiveExercise: Codable, Hashable, Identifiable {
     var pending: WorkoutSet
     /// Sets of the workout being repeated, in order; empty for a new exercise.
     var repeatedSets: [WorkoutSet] = []
+    /// The default numbers `pending` started with; last time's values may still replace them.
+    var seededPending: WorkoutSet?
 
     var id: String { item.id }
     var isOpen: Bool { status == .pending || status == .active }
@@ -94,6 +96,7 @@ struct LiveExercise: Codable, Hashable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case item, target, plannedSets, restSeconds, status, startedAt, finishedAt, pending, repeatedSets
+        case seededPending
     }
 
     init(from decoder: Decoder) throws {
@@ -108,6 +111,7 @@ struct LiveExercise: Codable, Hashable, Identifiable {
         finishedAt = try c.decodeIfPresent(Double.self, forKey: .finishedAt)
         pending = try c.decodeIfPresent(WorkoutSet.self, forKey: .pending) ?? WorkoutSet()
         repeatedSets = try c.decodeIfPresent([WorkoutSet].self, forKey: .repeatedSets) ?? []
+        seededPending = try c.decodeIfPresent(WorkoutSet.self, forKey: .seededPending)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -121,5 +125,6 @@ struct LiveExercise: Codable, Hashable, Identifiable {
         try c.encode(finishedAt, forKey: .finishedAt)
         try c.encode(pending, forKey: .pending)
         try c.encode(repeatedSets, forKey: .repeatedSets)
+        try c.encodeIfPresent(seededPending, forKey: .seededPending)
     }
 }

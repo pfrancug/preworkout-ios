@@ -164,6 +164,18 @@ struct WatchCommandRequest: Equatable, Sendable {
     }
 }
 
+/// When the end of a phone workout also ends the watch's Health recording.
+enum WatchRecordingRule {
+    /// `recordingId` is the phone workout being recorded, nil when the phone opened the
+    /// watch app and the workout is not known yet: then only an end sent after `since`
+    /// (when the recording was asked for) can be about it.
+    static func ends(_ snapshot: WatchSessionSnapshot, recordingId: String?, since: Date) -> Bool {
+        guard snapshot.isEnded == true else { return false }
+        if let recordingId { return snapshot.sessionId == recordingId }
+        return (snapshot.sentAt ?? snapshot.updatedAt) >= since
+    }
+}
+
 /// The watch tells the phone about its Health recording of a workout, so the
 /// phone does not add a second one.
 struct WatchHealthReport: Equatable, Sendable {

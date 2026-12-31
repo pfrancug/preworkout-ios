@@ -98,6 +98,7 @@ struct LiveSession: Codable, Hashable {
         input.durationMin = min(Int(Limits.sessionMinutes.max), max(1, durationMin ?? trainedMinutes(now)))
         input.rpe = rpe
         input.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        input.capTexts()
         return input
     }
 }

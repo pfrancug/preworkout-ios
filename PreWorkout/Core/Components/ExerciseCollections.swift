@@ -49,6 +49,12 @@ enum ExerciseCollections {
         return serverKnownKeys.subtracting(selected).union(preservedLocal)
     }
 
+    /// The server reads an empty list as "all on", so the last dataset it knows
+    /// has to stay on.
+    static func canHide(_ key: String, hiddenDatasets: Set<String>) -> Bool {
+        !serverKnownKeys.contains(key) || !serverCollections(hiddenDatasets: hiddenDatasets.union([key])).isEmpty
+    }
+
     /// The server tokens to persist for a local hidden set: every
     /// server-expressible dataset that is not hidden, in canonical order.
     /// An empty result means "all enabled" in server semantics.

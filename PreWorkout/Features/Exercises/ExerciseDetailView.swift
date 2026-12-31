@@ -4,6 +4,7 @@ struct ExerciseDetailView: View {
     let exerciseId: String
 
     @Environment(ExerciseStore.self) private var store
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     @State private var loadError: String?
     @State private var editing = false
@@ -95,7 +96,11 @@ struct ExerciseDetailView: View {
                 } else {
                     ForEach(exercise.aliases, id: \.self) { Text($0) }
                 }
-                Button("Edit aliases", systemImage: "pencil") { editingAliases = true }
+                // Only an administrator may change a library exercise (the
+                // server answers 404 to everyone else).
+                if exercise.isCustom || appState.account?.isAdmin == true {
+                    Button("Edit aliases", systemImage: "pencil") { editingAliases = true }
+                }
             } header: {
                 Text("Aliases")
             } footer: {

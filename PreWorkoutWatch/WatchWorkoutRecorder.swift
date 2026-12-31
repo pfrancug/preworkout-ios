@@ -19,7 +19,19 @@ final class WatchWorkoutRecorder: NSObject, ObservableObject {
     private let store = HKHealthStore()
     private var recording: WorkoutRecording?
     private var isStarting = false
+    private var isRecovering = false
+    private var recoveryTried = false
+    /// A start asked for while a recording left by an earlier launch was being looked up.
+    private var startAfterRecovery = false
+    /// When the recording was asked for.
+    private var requestedAt = Date.distantPast
     private var latest: WatchSessionSnapshot?
+    /// Workout of the last live snapshot.
+    private var expectedId: String?
+    /// The system ended the recording of this workout (another app took over): not started again.
+    private var interruptedId: String?
+    /// A recording the phone never named a workout for is dropped after this time.
+    private static let orphanTimeout = Duration.seconds(300)
 
     /// Phone workout id of the running recording; kept for a relaunch.
     private var recordingId: String? {
@@ -30,12 +42,14 @@ final class WatchWorkoutRecorder: NSObject, ObservableObject {
     /// Follows the phone: starts, pauses, resumes and ends the recording.
     func follow(_ snapshot: WatchSessionSnapshot) {
         latest = snapshot
+        if snapshot.isEnded != true { expectedId = snapshot.sessionId }
+        // A start or recovery under way applies the latest state when it is done.
+        guard !isStarting, !isRecovering else { return }
         if snapshot.isEnded == true {
-            // An old end must not close a recording of another workout.
-            if let recordingId, recordingId == snapshot.sessionId { finish(save: snapshot.isSaved == true) }
+            followEnd(snapshot)
             return
         }
-        guard let id = snapshot.sessionId else { return }
+        guard let id = snapshot.sessionId, id != interruptedId else { return }
         if recording != nil, let recordingId, recordingId != id {
             // The end of the previous workout never arrived: keep what was measured.
             finish(save: true)
@@ -51,50 +65,106 @@ final class WatchWorkoutRecorder: NSObject, ObservableObject {
         recording.setPaused(snapshot.isPaused)
     }
 
+    private func followEnd(_ snapshot: WatchSessionSnapshot) {
+        guard recording != nil else {
+            expectedId = nil
+            // The recording may still run from before a relaunch.
+            if recordingId != nil, !recoveryTried { recover() }
+            return
+        }
+        // An old end must not close a recording of another workout.
+        if WatchRecordingRule.ends(snapshot, recordingId: recordingId ?? expectedId, since: requestedAt) {
+            if recordingId == nil { recordingId = snapshot.sessionId }
+            finish(save: snapshot.isSaved == true)
+        }
+        expectedId = nil
+    }
+
+    /// The workout to record is already over.
+    private var isOver: Bool {
+        guard let latest else { return false }
+        return WatchRecordingRule.ends(latest, recordingId: expectedId, since: requestedAt)
+    }
+
     /// Starts the recording. Also used when the phone opens this app for a
     /// workout, before its first snapshot is in.
     func start() {
         guard recording == nil, !isStarting, HKHealthStore.isHealthDataAvailable() else { return }
+        requestedAt = Date()
+        if !isRecovering, recordingId != nil, !recoveryTried { recover() }
+        if isRecovering { startAfterRecovery = true } else { startNow() }
+    }
+
+    private func startNow() {
+        guard recording == nil, !isStarting else { return }
         isStarting = true
         Task {
-            defer { isStarting = false }
-            let workout = HKObjectType.workoutType()
-            try? await store.requestAuthorization(
-                toShare: [workout],
-                read: [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned)]
-            )
-            guard store.authorizationStatus(for: workout) == .sharingAuthorized, recording == nil,
-                  latest?.isEnded != true || latest?.sessionId != recordingId else { return }
-            let configuration = HKWorkoutConfiguration()
-            configuration.activityType = .traditionalStrengthTraining
-            configuration.locationType = .indoor
-            guard let session = try? HKWorkoutSession(healthStore: store, configuration: configuration) else { return }
-            let builder = session.associatedWorkoutBuilder()
-            builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: configuration)
-            attach(session, builder)
-            recordingId = nil
-            await recording?.begin()
-            if let latest, latest.isEnded != true { follow(latest) }
+            await beginRecording()
+            isStarting = false
+            // Also an end that came while the permission was being asked for.
+            if recording != nil, let latest { follow(latest) }
         }
+    }
+
+    private func beginRecording() async {
+        let workout = HKObjectType.workoutType()
+        try? await store.requestAuthorization(
+            toShare: [workout],
+            read: [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned)]
+        )
+        guard store.authorizationStatus(for: workout) == .sharingAuthorized, recording == nil, !isOver else { return }
+        let configuration = HKWorkoutConfiguration()
+        configuration.activityType = .traditionalStrengthTraining
+        configuration.locationType = .indoor
+        guard let session = try? HKWorkoutSession(healthStore: store, configuration: configuration) else { return }
+        recordingId = nil
+        attach(session, configuration)
+        await recording?.begin()
     }
 
     /// Takes over the recording the system kept while the app was not running.
     func recover() {
-        guard recording == nil else { return }
+        guard recording == nil, !isStarting, !isRecovering else { return }
+        isRecovering = true
+        recoveryTried = true
         store.recoverActiveWorkoutSession { session, _ in
-            guard let session else { return }
-            Task { @MainActor in
-                let shared = WatchWorkoutRecorder.shared
-                guard shared.recording == nil else { return }
-                shared.attach(session, session.associatedWorkoutBuilder())
-                if let latest = shared.latest { shared.follow(latest) }
-            }
+            Task { @MainActor in WatchWorkoutRecorder.shared.recovered(session) }
         }
     }
 
-    private func attach(_ session: HKWorkoutSession, _ builder: HKLiveWorkoutBuilder) {
+    private func recovered(_ session: HKWorkoutSession?) {
+        isRecovering = false
+        let startsNew = startAfterRecovery && !isOver
+        startAfterRecovery = false
+        if let session {
+            attach(session, session.workoutConfiguration)
+        } else {
+            recordingId = nil
+        }
+        if let latest { follow(latest) }
+        if startsNew { startNow() }
+    }
+
+    private func attach(_ session: HKWorkoutSession, _ configuration: HKWorkoutConfiguration) {
+        let builder = session.associatedWorkoutBuilder()
+        builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: configuration)
         builder.delegate = self
-        recording = WorkoutRecording(session: session, builder: builder)
+        session.delegate = self
+        let attached = WorkoutRecording(session: session, builder: builder)
+        recording = attached
+        Task {
+            try? await Task.sleep(for: Self.orphanTimeout)
+            if recording === attached, recordingId == nil { finish(save: false) }
+        }
+    }
+
+    /// The system ended or refused the recording. What was measured is kept, unless it
+    /// hardly started: then the phone adds the workout to Health.
+    private func interrupted(_ session: ObjectIdentifier) {
+        guard let recording, recording.sessionId == session else { return }
+        if recordingId == nil { recordingId = expectedId }
+        interruptedId = recordingId
+        finish(save: recording.age >= 60)
     }
 
     private func finish(save: Bool) {
@@ -113,6 +183,24 @@ final class WatchWorkoutRecorder: NSObject, ObservableObject {
     private func report(_ state: WatchHealthReport.State, _ id: String) {
         guard WCSession.default.activationState == .activated else { return }
         WCSession.default.transferUserInfo(WatchHealthReport(sessionId: id, state: state).payload)
+    }
+}
+
+extension WatchWorkoutRecorder: HKWorkoutSessionDelegate {
+    // Called on a background queue; an end this class asked for has no `recording` any more.
+
+    nonisolated func workoutSession(
+        _ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
+        from fromState: HKWorkoutSessionState, date: Date
+    ) {
+        guard toState == .ended else { return }
+        let id = ObjectIdentifier(workoutSession)
+        Task { @MainActor [weak self] in self?.interrupted(id) }
+    }
+
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+        let id = ObjectIdentifier(workoutSession)
+        Task { @MainActor [weak self] in self?.interrupted(id) }
     }
 }
 
@@ -143,6 +231,11 @@ private final class WorkoutRecording: @unchecked Sendable {
         self.builder = builder
     }
 
+    var sessionId: ObjectIdentifier { ObjectIdentifier(session) }
+
+    /// Seconds since the recording started; 0 when it never did.
+    var age: TimeInterval { session.startDate.map { Date().timeIntervalSince($0) } ?? 0 }
+
     func begin() async {
         session.startActivity(with: Date())
         try? await builder.beginCollection(at: Date())
@@ -155,7 +248,7 @@ private final class WorkoutRecording: @unchecked Sendable {
 
     /// Ends the recording. True when the workout was saved to Health.
     func end(save: Bool, workoutId: String) async -> Bool {
-        session.end()
+        if session.state != .ended { session.end() }
         guard save else {
             builder.discardWorkout()
             return false

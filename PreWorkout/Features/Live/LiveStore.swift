@@ -35,6 +35,8 @@ final class LiveStore {
 
     /// Exercise name lookup (set by the app from the exercise library).
     @ObservationIgnored var exerciseName: @MainActor (String) -> String = { $0 }
+    /// Exercise lookup in the loaded library, nil while it isn't loaded.
+    @ObservationIgnored var exerciseLookup: @MainActor (String) -> Exercise? = { _ in nil }
 
     enum Keys {
         static let defaultRest = "preworkout.live.defaultRest"
@@ -67,6 +69,8 @@ final class LiveStore {
     @ObservationIgnored private var activitySessionId: String?
     /// Exercises from the disk cache, for when the library isn't loaded yet.
     @ObservationIgnored private var cachedExercises: [String: Exercise]?
+    /// Ids the disk cache was read again for, without finding them.
+    @ObservationIgnored private var missingExercises: Set<String> = []
     /// The session being cleared was saved.
     @ObservationIgnored private var endedSaved = false
     /// Finish command from the watch being saved, and the last one that failed.
@@ -90,6 +94,10 @@ final class LiveStore {
         watchSessionSender.onWatchCommand = { [weak self] request in
             self?.applyWatchCommand(request)
         }
+        watchSessionSender.keepsDraft = { [weak self] id in
+            guard let self, !self.unloaded else { return false }
+            return LiveStoreStorage.hasDraft(id)
+        }
         // An exercise created offline can get another id from the server.
         NotificationCenter.default.addObserver(
             forName: .exerciseIdRemapped, object: nil, queue: .main
@@ -100,6 +108,8 @@ final class LiveStore {
     }
 
     private func remapExercise(from old: String, to new: String) {
+        cachedExercises = nil
+        missingExercises = []
         if session != nil { update { s, _ in s.remapExercise(from: old, to: new) } }
         LiveStoreStorage.writeQueue.async { LiveStoreStorage.remapExercise(from: old, to: new) }
     }
@@ -113,6 +123,8 @@ final class LiveStore {
         if personId != person {
             personId = person
             session = LiveStoreStorage.read(person)
+            // How the previous person's workout ended says nothing about this one.
+            endedSaved = false
             afterChange(save: false)
         }
     }
@@ -214,6 +226,7 @@ final class LiveStore {
         presented = false
         unloaded = true
         cachedExercises = nil
+        missingExercises = []
         endedSaved = false
         afterChange(save: false)
     }
@@ -261,14 +274,22 @@ final class LiveStore {
     /// pause/resume via `update` — never from a background loop. A nil
     /// session (finished/discarded) sends the sender's terminal
     /// `isEnded` snapshot so the watch stops presenting a live session.
-    /// A live session with nothing shown yet keeps the last snapshot
-    /// (there is nothing to mirror and the session is not over).
+    /// A live session with no exercise yet sends its id and title only.
     private func sendWatchSnapshot() {
         guard let session else {
             watchSessionSender.send(nil, saved: endedSaved)
             return
         }
-        guard let index = session.shownExerciseIndex else { return }
+        guard let index = session.shownExerciseIndex else {
+            let title = session.title.trimmingCharacters(in: .whitespaces)
+            var snapshot = PhoneWatchSessionSnapshot.empty(
+                from: session, name: title.isEmpty ? String(localized: "Workout") : title, nowMs: LiveSession.nowMs
+            )
+            snapshot.lastCommandId = handledWatchCommands.last
+            snapshot.failedCommandId = failedWatchCommand
+            watchSessionSender.send(snapshot)
+            return
+        }
         let shown = session.exercises[index]
         var snapshot = PhoneWatchSessionSnapshot.make(
             from: session,
@@ -500,10 +521,11 @@ final class LiveStore {
     }
 
     private func cachedExercise(_ id: String) -> Exercise? {
-        if cachedExercises == nil {
-            let cached: [Exercise] = DiskCache.read("exercises") ?? []
-            cachedExercises = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        }
+        if let exercise = exerciseLookup(id) ?? cachedExercises?[id] { return exercise }
+        // Read again once per unknown id: it may have been created since the last read.
+        guard cachedExercises == nil || missingExercises.insert(id).inserted else { return nil }
+        let cached: [Exercise] = DiskCache.read("exercises") ?? []
+        cachedExercises = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         return cachedExercises?[id]
     }
 

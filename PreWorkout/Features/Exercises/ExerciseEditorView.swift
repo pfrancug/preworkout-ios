@@ -40,6 +40,7 @@ struct ExerciseEditorView: View {
             Form {
                 Section {
                     TextField("common.name", text: $input.name)
+                        .maxLength($input.name, 120)
                     Picker("Type", selection: $input.modality) {
                         ForEach(Labels.modalities, id: \.self) { Text(Labels.modality($0)).tag($0) }
                     }
@@ -70,6 +71,7 @@ struct ExerciseEditorView: View {
 
                 Section {
                     TextField("Family (e.g. pull-up)", text: $input.family.orEmpty)
+                        .maxLength($input.family.orEmpty, 120)
                     chainRow("Easier", id: input.prevExerciseId, slot: .prev)
                     chainRow("Harder", id: input.nextExerciseId, slot: .next)
                 } header: {
@@ -88,6 +90,7 @@ struct ExerciseEditorView: View {
                     TextField("Technique, cues (Markdown)", text: $input.description, axis: .vertical)
                         .keyboardDone()
                         .lineLimit(4...14)
+                        .maxLength($input.description, 2000)
                 }
 
                 if exercise != nil {

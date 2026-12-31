@@ -143,6 +143,13 @@ enum WeightLogic {
         return SavePlan(targetId: target, clearsOpenedRow: opened?.hasAppWeight ?? false)
     }
 
+    /// A value that is only in Apple Health belongs to its day: on another day it would
+    /// become a second, copied entry.
+    static func allowsDateChange(opened: DiaryRow?) -> Bool {
+        guard let opened else { return true }
+        return opened.hasAppWeight || !opened.hasImportedWeight
+    }
+
     static func hasConflict(app: Double?, health: Double?, showsConflicts: Bool) -> Bool {
         guard showsConflicts, let app, let health else { return false }
         return abs(app - health) >= 0.05

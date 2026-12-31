@@ -44,6 +44,28 @@ extension WatchSessionSnapshot {
             loggedSets: session.loggedSetCount
         )
     }
+
+    /// A workout with no exercise to show yet. The watch still has to know it,
+    /// or its Health recording would never hear that the workout ended.
+    static func empty(from session: LiveSession, name: String, nowMs: Double) -> PhoneWatchSessionSnapshot {
+        WatchSessionSnapshot(
+            exerciseName: name,
+            exerciseId: nil,
+            currentSet: 0,
+            plannedSets: 0,
+            reps: nil,
+            weightKg: nil,
+            durationSeconds: nil,
+            isSession: nil,
+            restEnd: nil,
+            restPausedRemaining: nil,
+            isPaused: session.isPaused,
+            updatedAt: Date(timeIntervalSince1970: nowMs / 1000),
+            isExerciseDone: true,
+            sessionId: session.id,
+            loggedSets: session.loggedSetCount
+        )
+    }
 }
 
 /// Sends live-session snapshots to the paired watch via
@@ -82,6 +104,9 @@ final class WatchSessionSender: NSObject {
     /// `update`-based apply path; the default is inert so receiving never
     /// mutates state until wired.
     var onWatchCommand: @MainActor (WatchCommandRequest) -> Void = { _ in }
+    /// True while the workout with this id is kept on the phone (another person is
+    /// selected): it is not over, so the watch must not be told that it ended.
+    var keepsDraft: @MainActor (String) -> Bool = { _ in false }
 
     override init() {
         // `session` is an immutable stored property: it must be
@@ -145,6 +170,9 @@ final class WatchSessionSender: NSObject {
     /// (previous behaviour) and no terminal payload is sent. Before
     /// activation that is not known yet: `didActivate` settles it.
     private func sendEnded() {
+        // An end that still waits for delivery must not get lost.
+        if pending?.isEnded == true { return }
+        if let id = (pending ?? lastSent)?.sessionId, keepsDraft(id) { return }
         guard var ended = pending ?? lastSent, ended.isEnded != true else {
             pending = nil
             endRequested = lastSent == nil && !isActivated

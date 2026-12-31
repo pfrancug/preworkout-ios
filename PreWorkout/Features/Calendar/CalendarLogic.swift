@@ -172,6 +172,13 @@ enum CalendarLogic {
         return result
     }
 
+    /// `entries` with `entry` on `day` and nowhere else.
+    static func placing(_ entry: CalendarEntry, on day: String, in entries: CalendarEntries) -> CalendarEntries {
+        var result = entries.mapValues { $0.filter { $0.key != entry.id } }.filter { !$0.value.isEmpty }
+        result[day, default: [:]][entry.id] = entry
+        return result
+    }
+
     // MARK: Entries fetch window (S17)
 
     /// The visible period expanded by about two months each way, as inclusive
@@ -207,11 +214,12 @@ enum CalendarLogic {
             // leave the window unknown so the next load retries the range.
             return (fetched, nil)
         }
-        // Ranged answer: replace this window's dates, keep everything outside.
+        // Ranged answer: replace this window's dates, keep everything outside
+        // except activities that moved into the window.
+        let answered = Set(fetched.values.flatMap { Array($0.keys) })
         var result = current
-        for date in result.keys.filter({ $0 >= from && $0 <= to }) {
-            result[date] = nil
-        }
+            .filter { $0.key < from || $0.key > to }
+            .mapValues { $0.filter { !answered.contains($0.key) } }
         for (date, byId) in fetched {
             result[date] = byId
         }

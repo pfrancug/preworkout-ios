@@ -25,6 +25,9 @@ enum UserMessage {
         if message.hasPrefix("Age must be between") || message.localizedCaseInsensitiveContains("birthDate") {
             return String(localized: "Age must be between 10 and 100 years.")
         }
+        if message.hasPrefix("This activity belongs to a workout") {
+            return String(localized: "This activity belongs to a workout, so its day can't be changed.")
+        }
         if message.hasPrefix("Height must be between") { return Limits.heightCm.message }
         if message.hasPrefix("Weight must be between") { return Limits.bodyWeightKg.message }
         return nil

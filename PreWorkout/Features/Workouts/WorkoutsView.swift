@@ -98,9 +98,8 @@ struct WorkoutsView: View {
         }
         .appNavigationChrome()
         .keepsTabBarVisible("workouts")
-        .task {
-            if state.isIdle { await load() }
-        }
+        // Runs again each time the tab is shown: workouts also change on other tabs.
+        .task { await load() }
     }
 
     /// A history line: a PreWorkout workout or one imported from Apple Health.
@@ -168,7 +167,8 @@ struct WorkoutsView: View {
 
     private func load() async {
         let person = appState.activePersonId
-        if state.value == nil, let cached: [WorkoutSummary] = DiskCache.read("workouts", person: person) {
+        // Every change is written to the cache at once, also one made on another tab.
+        if let cached: [WorkoutSummary] = DiskCache.read("workouts", person: person) {
             state = .loaded(cached)
         } else if state.value == nil {
             state = .loading

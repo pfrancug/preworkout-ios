@@ -8,7 +8,7 @@ struct CalendarEntryTarget: Identifiable {
     var item: CalendarItem?
 }
 
-struct CalendarEntryDraft {
+struct CalendarEntryDraft: Equatable {
     var date: String
     /// nil = custom activity named `name`
     var categoryId: String?
@@ -34,6 +34,8 @@ struct CalendarEntrySheet: View {
     @State private var hasEnd: Bool
     @State private var end: Date
     @State private var note: String
+    @State private var original: CalendarEntryDraft
+    @State private var confirmDiscard = false
     @State private var saving = false
 
     init(target: CalendarEntryTarget, categories: [ActivityCategory], onSave: @escaping (CalendarEntryDraft) async -> String?) {
@@ -41,15 +43,46 @@ struct CalendarEntrySheet: View {
         self.categories = categories
         self.onSave = onSave
         let entry = target.item?.entry
-        _date = State(initialValue: DayString.date(from: target.date) ?? Date())
-        _categoryId = State(initialValue: categories.first?.id ?? "")
-        _hasTime = State(initialValue: entry?.time != nil)
+        let day = DayString.date(from: target.date) ?? Date()
+        _date = State(initialValue: day)
+        let category = categories.first?.id ?? ""
+        _categoryId = State(initialValue: category)
+        let timed = entry?.time != nil
+        _hasTime = State(initialValue: timed)
         let startDate = TimeText.date(from: entry?.time)
         _start = State(initialValue: startDate)
-        _hasEnd = State(initialValue: (entry?.timeEnd ?? "").isEmpty == false)
-        _end = State(initialValue: TimeText.date(from: entry?.timeEnd, fallback: startDate.addingTimeInterval(3600)))
+        let ends = (entry?.timeEnd ?? "").isEmpty == false
+        _hasEnd = State(initialValue: ends)
+        let endDate = TimeText.date(from: entry?.timeEnd, fallback: startDate.addingTimeInterval(3600))
+        _end = State(initialValue: endDate)
         _note = State(initialValue: entry?.note ?? "")
+        _original = State(initialValue: Self.draft(
+            day: day, categoryId: category, name: "", start: timed ? startDate : nil,
+            end: timed && ends ? endDate : nil, note: entry?.note ?? ""
+        ))
     }
+
+    private static func draft(
+        day: Date, categoryId: String, name: String, start: Date?, end: Date?, note: String
+    ) -> CalendarEntryDraft {
+        CalendarEntryDraft(
+            date: DayString.string(from: day),
+            categoryId: categoryId.isEmpty ? nil : categoryId,
+            name: name.trimmingCharacters(in: .whitespaces),
+            time: start.map { TimeText.string(from: $0) },
+            timeEnd: end.map { TimeText.string(from: $0) },
+            note: note.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+    }
+
+    private var currentDraft: CalendarEntryDraft {
+        Self.draft(
+            day: date, categoryId: categoryId, name: name, start: hasTime ? start : nil,
+            end: hasTime && hasEnd ? end : nil, note: note
+        )
+    }
+
+    private var isDirty: Bool { currentDraft != original }
 
     private var endBeforeStart: Bool {
         hasTime && hasEnd && CalendarLogic.endsBeforeStart(
@@ -79,7 +112,7 @@ struct CalendarEntrySheet: View {
                         } icon: {
                             Image(systemName: item.symbol).foregroundStyle(item.color)
                         }
-                        LabeledContent("Date") { Text(verbatim: DayString.label(item.date)) }
+                        DatePicker("Date", selection: $date, displayedComponents: .date)
                     }
                 } else {
                     Section {
@@ -131,9 +164,13 @@ struct CalendarEntrySheet: View {
             ) { save() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if isDirty { confirmDiscard = true } else { dismiss() }
+                    }
                 }
             }
+            .discardChangesAlert(isPresented: $confirmDiscard) { dismiss() }
+            .interactiveDismissDisabled(isDirty || saving)
         }
         .appSheet([.large])
     }
@@ -141,14 +178,7 @@ struct CalendarEntrySheet: View {
     private func save() {
         guard canSave, !saving else { return }
         saving = true
-        let draft = CalendarEntryDraft(
-            date: DayString.string(from: date),
-            categoryId: categoryId.isEmpty ? nil : categoryId,
-            name: name.trimmingCharacters(in: .whitespaces),
-            time: hasTime ? TimeText.string(from: start) : nil,
-            timeEnd: hasTime && hasEnd ? TimeText.string(from: end) : nil,
-            note: note.trimmingCharacters(in: .whitespacesAndNewlines)
-        )
+        let draft = currentDraft
         saveError = nil
         Task {
             saveError = await onSave(draft)
@@ -171,6 +201,7 @@ struct DayNoteSheet: View {
     var onSave: (String) async -> String?
     @State private var saveError: String?
     @State private var text: String
+    @State private var confirmDiscard = false
     @State private var saving = false
 
     init(target: DayNoteTarget, onSave: @escaping (String) async -> String?) {
@@ -178,6 +209,8 @@ struct DayNoteSheet: View {
         self.onSave = onSave
         _text = State(initialValue: target.text)
     }
+
+    private var isDirty: Bool { text != target.text }
 
     var body: some View {
         NavigationStack {
@@ -199,9 +232,13 @@ struct DayNoteSheet: View {
             .bottomSaveBar(title: "Save", isSaving: saving) { save() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if isDirty { confirmDiscard = true } else { dismiss() }
+                    }
                 }
             }
+            .discardChangesAlert(isPresented: $confirmDiscard) { dismiss() }
+            .interactiveDismissDisabled(isDirty || saving)
         }
         .appSheet([.medium, .large])
     }

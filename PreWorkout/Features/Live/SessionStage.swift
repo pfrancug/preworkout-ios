@@ -14,6 +14,15 @@ struct SessionStage: View {
     let onNote: (String) -> Void
     @ScaledMetric(relativeTo: .largeTitle) private var elapsedSize: CGFloat = 72
 
+    private var noteText: Binding<String> {
+        Binding(
+            get: { note },
+            set: { newValue in
+                MainActor.assumeIsolated { onNote(newValue) }
+            }
+        )
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 8)
@@ -70,12 +79,8 @@ struct SessionStage: View {
                 .accessibilityLabel(Text("Add attempt"))
             }
             .padding(.top, 22)
-            TextField("Note (optional)", text: Binding(
-                get: { note },
-                set: { newValue in
-                    MainActor.assumeIsolated { onNote(newValue) }
-                }
-            ), axis: .vertical)
+            TextField("Note (optional)", text: noteText, axis: .vertical)
+                .maxLength(noteText, WorkoutTextLimits.setNotes)
                 .lineLimit(1...3)
                 .keyboardDone()
                 .padding(.horizontal, 14)

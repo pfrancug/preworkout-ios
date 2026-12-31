@@ -10,7 +10,7 @@ struct CalendarView: View {
     @State private var healthWorkouts: [HealthWorkout] = []
     @State private var entries: CalendarEntries = [:]
     /// Inclusive date window the current `entries` were fetched for (S17), and
-    /// the person they belong to. A new period inside the window needs no
+    /// the person they belong to. Moving to a period inside the window needs no
     /// refetch; outside it, only that window is requested (`?from=&to=`).
     @State private var entriesWindow: (from: String, to: String)?
     @State private var entriesPerson: String?
@@ -231,20 +231,21 @@ struct CalendarView: View {
         CalendarLogic.neededEntriesWindow(mode: mode, anchor: anchor, calendar: calendar)
     }
 
-    /// Fetches only the needed window when the current one does not cover it,
-    /// then merges it in. Throws so `load()` can fold the failure into its
-    /// banner; navigation-triggered calls use `loadEntriesIfNeeded`.
-    private func fetchCalendarEntries(person: String) async throws {
+    /// Fetches the needed window and merges it in; without `force` only when the
+    /// current one does not cover it. Throws so `load()` can fold the failure into
+    /// its banner; navigation-triggered calls use `loadEntriesIfNeeded`.
+    private func fetchCalendarEntries(person: String, force: Bool) async throws {
         if entriesPerson != person {
             entries = [:]
             entriesWindow = nil
             entriesPerson = person
         }
         let needed = neededEntriesWindow()
-        if let window = entriesWindow, window.from <= needed.from, window.to >= needed.to {
+        if !force, let window = entriesWindow, window.from <= needed.from, window.to >= needed.to {
             return
         }
         let fetched = try await APIClient.shared.calendarEntries(person: person, from: needed.from, to: needed.to)
+        guard entriesPerson == person else { return }
         applyCalendarEntries(fetched, from: needed.from, to: needed.to)
     }
 
@@ -256,7 +257,7 @@ struct CalendarView: View {
 
     private func loadEntriesIfNeeded(person: String) async {
         do {
-            try await fetchCalendarEntries(person: person)
+            try await fetchCalendarEntries(person: person, force: false)
             entriesError = nil
         } catch {
             if !Task.isCancelled {
@@ -292,7 +293,7 @@ struct CalendarView: View {
         if workouts.isEmpty, let cached: [WorkoutSummary] = DiskCache.read("workouts", person: person) {
             workouts = cached
         }
-        if entries.isEmpty, let cached: CalendarEntries = DiskCache.read("calendar-entries", person: person) {
+        if entries.isEmpty, let cached = await APIClient.shared.cachedCalendarEntries(person: person) {
             entries = cached
         }
         if notes.isEmpty, let cached: [String: String] = DiskCache.read("calendar-notes", person: person) {
@@ -310,7 +311,7 @@ struct CalendarView: View {
 
         var failure: String?
         do { categories = try await APIClient.shared.activityCategories(person: person) } catch { failure = UserMessage.text(for: error) }
-        do { try await fetchCalendarEntries(person: person) } catch { failure = UserMessage.text(for: error) }
+        do { try await fetchCalendarEntries(person: person, force: true) } catch { failure = UserMessage.text(for: error) }
         do { notes = try await APIClient.shared.calendarNotes(person: person) } catch { failure = UserMessage.text(for: error) }
         do { workouts = try await APIClient.shared.workouts(person: person) } catch { failure = UserMessage.text(for: error) }
         if healthPerson {
@@ -385,16 +386,25 @@ struct CalendarView: View {
         let savedId: String
         do {
             if let entry = target.item?.entry, let date = target.item?.date {
+                let moves = draft.date != date
                 try await APIClient.shared.updateCalendarEntry(
                     entry.id,
-                    patch: CalendarEntryPatch(note: draft.note, time: draft.time, timeEnd: draft.timeEnd),
+                    patch: CalendarEntryPatch(
+                        note: draft.note, time: draft.time, timeEnd: draft.timeEnd,
+                        date: moves ? draft.date : nil
+                    ),
                     person: person
                 )
                 var updated = entry
                 updated.note = note
                 updated.time = draft.time
                 updated.timeEnd = draft.timeEnd
-                entries[date, default: [:]][entry.id] = updated
+                entries = CalendarLogic.placing(updated, on: draft.date, in: entries)
+                if moves {
+                    // Show the day the activity went to.
+                    selected = draft.date
+                    anchor = DayString.date(from: draft.date) ?? anchor
+                }
                 savedId = entry.id
             } else {
                 let input: CalendarEntryInput

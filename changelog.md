@@ -15,6 +15,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - "Remove not started" no longer deletes sets you already logged.
+- An activity can be moved to another day in "Edit activity".
+- The "Up next" card during a workout can be tapped: it opens the next set during a rest and goes to the next exercise after one is done.
+- "Add entry" in nutrition starts with the values the day already has, so saving no longer clears the ones left empty.
+- Tapping an exercise row in the plan editor no longer deletes the exercise, and a failed save is always visible.
+- The Workouts tab shows changes made on other tabs.
+- Swiping down no longer drops what you typed in an activity, a day note or a nutrition entry.
+- The date of a weight that comes only from Apple Health is read-only, so no copy is created.
+- Calendar activities are available offline, and pull to refresh loads them again.
+- A long note in a session no longer stops the workout from being saved, also for workouts already waiting to sync.
+- The last exercise dataset cannot be turned off, because that turned all of them on again.
+- The exercise editor stops at the maximum name, family and description length.
+- An exercise added during a workout starts with last time's reps and distance.
+- Timed exercises you just created are timed on the watch too.
+- The watch stops recording when a workout without exercises is discarded, when the workout ends while it asks for Health access, and when another app takes over the recording.
+- Switching person no longer ends the workout on the watch.
 
 ## [0.3.2] - 2026-12-26
 

@@ -9,6 +9,7 @@ struct LiveRestStage: View {
     let nameOf: (LiveExercise) -> String
     let onEditLast: (Int, Int) -> Void
     let onAdjustRest: (Int) -> Void
+    let onOpenNext: () -> Void
     @ScaledMetric(relativeTo: .largeTitle) private var restTimerSize: CGFloat = 84
 
     var body: some View {
@@ -81,7 +82,8 @@ struct LiveRestStage: View {
                 NextCard(
                     caption: Text("Up next"),
                     name: nameOf(e),
-                    detail: [String(localized: "Set \(setNo) of \(max(e.plannedSets, setNo))"), LiveFormat.pendingText(e)].compactMap { $0 }.joined(separator: " · ")
+                    detail: [String(localized: "Set \(setNo) of \(max(e.plannedSets, setNo))"), LiveFormat.pendingText(e)].compactMap { $0 }.joined(separator: " · "),
+                    action: onOpenNext
                 )
             }
         }

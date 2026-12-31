@@ -78,16 +78,13 @@ struct NutritionDaysView: View {
             ToolbarItem(placement: .primaryAction) {
                 Button("Add entry", systemImage: "plus") {
                     editor = NutritionEditor(
-                        date: Date(),
-                        kcal: nil, protein: nil, fat: nil, carbs: nil,
-                        isNewDay: true,
-                        allowsDateChange: true
+                        date: Date(), logged: logged(on: DayString.today), allowsDateChange: true
                     )
                 }
             }
         }
         .sheet(item: $editor) { item in
-            NutritionEditorSheet(draft: item) { saved in
+            NutritionEditorSheet(draft: item, loggedOn: logged) { saved in
                 await save(saved)
             }
         }
@@ -233,12 +230,13 @@ struct NutritionDaysView: View {
 
     private func editor(for item: DayItem) -> NutritionEditor {
         NutritionEditor(
-            date: DayString.date(from: item.date) ?? Date(),
-            kcal: item.app?.kcal, protein: item.app?.protein,
-            fat: item.app?.fat, carbs: item.app?.carbs,
-            isNewDay: item.app == nil,
-            allowsDateChange: false
+            date: DayString.date(from: item.date) ?? Date(), logged: item.app, allowsDateChange: false
         )
+    }
+
+    /// PreWorkout totals of a day, nil when nothing is logged.
+    private func logged(on day: String) -> NutritionValues? {
+        NutritionValues.diary(rows.filter { String($0.date.prefix(10)) == day })
     }
 
     /// The flagged row of a conflict day and its divergent twin, when both
@@ -283,9 +281,7 @@ struct NutritionDaysView: View {
         let otherIds = dayRows
             .filter { $0.hasNutrition && $0.id > 0 && $0.id != targetId }
             .map(\.id)
-        let newValues = NutritionValues(
-            kcal: draft.kcal, protein: draft.protein, fat: draft.fat, carbs: draft.carbs
-        )
+        let newValues = draft.totals(over: NutritionValues.diary(dayRows))
         do {
             for id in otherIds {
                 try await APIClient.shared.saveDiaryNutrition(
@@ -297,6 +293,7 @@ struct NutritionDaysView: View {
                 id: targetId, date: day,
                 kcal: newValues.kcal, protein: newValues.protein,
                 fat: newValues.fat, carbs: newValues.carbs,
+                clearsEmpty: !dayRows.isEmpty,
                 person: person
             )
         } catch {

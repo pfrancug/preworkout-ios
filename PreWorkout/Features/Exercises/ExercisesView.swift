@@ -187,9 +187,10 @@ struct ExerciseDatasetsView: View {
                                 }
                             }
                         }
+                        .disabled(!store.canToggleDataset(item.dataset.key))
                     }
                 } footer: {
-                    Text("Datasets you turn off disappear from the exercise list and the exercise picker. Your saved workouts stay the same.")
+                    Text("Datasets you turn off disappear from the exercise list and the exercise picker. Your saved workouts stay the same. At least one dataset stays on.")
                 }
                 if !store.hiddenDatasets.isEmpty {
                     Section {

@@ -85,6 +85,19 @@ extension Optional where Wrapped == Double {
 extension String {
     /// At most `count` characters (typed free text).
     func capped(_ count: Int) -> String { String(prefix(count)) }
+
+    /// At most `count` UTF-16 units, which is how the server counts; never cuts a character.
+    func cappedForServer(_ count: Int) -> String {
+        guard utf16.count > count else { return self }
+        var result = ""
+        var used = 0
+        for character in self {
+            used += character.utf16.count
+            if used > count { break }
+            result.append(character)
+        }
+        return result
+    }
 }
 
 extension Limits {
@@ -118,6 +131,16 @@ extension KeyedDecodingContainer {
     func lenientInt(_ key: Key, _ limit: NumericLimit) -> Int? {
         lenientDouble(key, limit).map(\.safeInt)
     }
+}
+
+/// Text lengths the server accepts in a workout (`shared/training.ts` in the web repo).
+enum WorkoutTextLimits {
+    static let title = 120
+    static let notes = 4000
+    static let variant = 200
+    static let exerciseNotes = 1000
+    static let setNotes = 500
+    static let assistanceNote = 200
 }
 
 extension View {

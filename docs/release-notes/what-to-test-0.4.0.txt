@@ -5,3 +5,9 @@ Watch: heart rate, pause, finish set, skip rest, start and stop a timed set (pla
 Try it with the phone locked in your pocket. After finishing, check that Apple Health (Fitness) shows one workout, not two.
 
 Last time: during a workout each exercise shows what you did before and fills it in. You can switch this off in Preferences.
+
+Calendar: open an activity and change its date. Try it offline too.
+
+During a workout, tap the "Up next" card: in a rest it opens the next set and the timer keeps running, after an exercise it goes to the next one.
+
+Nutrition: "+" on a day with values now shows them, so nothing you logged is cleared.

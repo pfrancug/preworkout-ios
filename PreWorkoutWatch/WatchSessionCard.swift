@@ -70,10 +70,10 @@ struct WatchSessionCard: View {
     }
 
     /// The set being done, or the finished count after the last one. A
-    /// session-type exercise has no sets.
+    /// session-type exercise has no sets, and a new workout has no exercise yet.
     @ViewBuilder
     private var setLine: some View {
-        if snapshot.isSession == true {
+        if snapshot.isSession == true || snapshot.plannedSets == 0 {
             EmptyView()
         } else if snapshot.isExerciseDone == true {
             Text("Sets done: \(snapshot.currentSet) of \(snapshot.plannedSets)")

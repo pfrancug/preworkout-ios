@@ -12,6 +12,7 @@ struct LiveCompleteStage: View {
     let onRestore: () -> Void
     let onAddOneMore: () -> Void
     let onAddExercise: () -> Void
+    let onNext: () -> Void
     @ScaledMetric(relativeTo: .largeTitle) private var doneIconSize: CGFloat = 48
     @ScaledMetric(relativeTo: .largeTitle) private var skippedIconSize: CGFloat = 44
 
@@ -89,7 +90,8 @@ struct LiveCompleteStage: View {
                     name: nameOf(next),
                     detail: next.item.isSession
                         ? String(localized: "Session")
-                        : [String(localized: "\(next.plannedSets) sets"), LiveFormat.pendingText(next)].compactMap { $0 }.joined(separator: " · ")
+                        : [String(localized: "\(next.plannedSets) sets"), LiveFormat.pendingText(next)].compactMap { $0 }.joined(separator: " · "),
+                    action: onNext
                 )
             }
         }

@@ -60,10 +60,6 @@ struct PlanEditorView: View {
                 case .fromWorkout:
                     workoutSection
                 }
-
-                if let error {
-                    Section { ErrorText(message: error) }
-                }
             }
             .navigationTitle("New plan")
             .navigationBarTitleDisplayMode(.inline)
@@ -77,7 +73,7 @@ struct PlanEditorView: View {
             }
             .bottomSaveBar(
                 title: "Save",
-                message: saveMessage,
+                message: saveMessage ?? error,
                 isEnabled: canSave && !saving,
                 isSaving: saving
             ) { Task { await save() } }
@@ -130,6 +126,8 @@ struct PlanEditorView: View {
                     } label: {
                         Image(systemName: "minus.circle.fill")
                     }
+                    // Without a style of its own a tap anywhere on the row deletes.
+                    .buttonStyle(.borderless)
                     .accessibilityLabel("Delete")
                 }
             }
@@ -227,6 +225,7 @@ struct PlanEditorView: View {
 
     private func save() async {
         saving = true
+        error = nil
         defer { saving = false }
         do {
             let input: TrainingPlanInput

@@ -47,7 +47,7 @@ enum LastTime {
 
 extension LiveSession {
     /// Fills the next set of a not yet started exercise from last time, so it
-    /// is ready to confirm. Values from a plan or a repeated workout stay.
+    /// is ready to confirm. Values from a plan, a repeated workout or the user stay.
     /// False when nothing changed.
     @discardableResult
     mutating func prefill(_ index: Int, from last: [WorkoutSet]) -> Bool {
@@ -63,9 +63,10 @@ extension LiveSession {
             set.rir = nil
             return set
         }
-        if exercise.pending == WorkoutSet() {
+        if exercise.pending == WorkoutSet() || exercise.pending == exercise.seededPending {
             exercises[index].repeatedSets = values
             exercises[index].pending = values[0]
+            exercises[index].seededPending = nil
             return true
         }
         // A plan gave reps but no weight: take the weight only.

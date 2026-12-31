@@ -84,7 +84,13 @@ final class ExerciseStore {
             .sorted { $0.dataset.order == $1.dataset.order ? $0.dataset.key < $1.dataset.key : $0.dataset.order < $1.dataset.order }
     }
 
+    /// False for the last dataset that is on and must stay on.
+    func canToggleDataset(_ key: String) -> Bool {
+        !isEnabledDataset(key) || ExerciseCollections.canHide(key, hiddenDatasets: hiddenDatasets)
+    }
+
     func setDataset(_ key: String, enabled: Bool) {
+        guard enabled || canToggleDataset(key) else { return }
         if enabled { hiddenDatasets.remove(key) } else { hiddenDatasets.insert(key) }
         persistCollectionsSoon()
     }

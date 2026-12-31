@@ -562,8 +562,17 @@ struct LiveWorkoutView: View {
             onAdjustRest: { delta in
                 live.tap()
                 live.update { s, t in s.adjustRest(by: delta, t) }
-            }
+            },
+            onOpenNext: { openUpcoming(session) }
         )
+    }
+
+    /// The set the rest leads to, for a look or a change; the rest keeps running.
+    private func openUpcoming(_ session: LiveSession) {
+        guard let next = LiveWorkoutLogic.upNext(session)?.0,
+              let index = session.exercises.firstIndex(where: { $0.id == next.id }) else { return }
+        live.tap()
+        sheet = next.item.isSession ? .queue : .log(.pending, index: index, setIndex: next.item.sets.count)
     }
 
     // MARK: Session block
@@ -627,8 +636,20 @@ struct LiveWorkoutView: View {
                     live.tap()
                     live.update { s, _ in s.addOneMoreSet(index) }
                 },
-                onAddExercise: { openAdd() }
+                onAddExercise: { openAdd() },
+                onNext: { goToNext(after: index) }
             )
+        }
+    }
+
+    /// Closes the exercise that is done and moves to the next open one.
+    private func goToNext(after index: Int) {
+        live.tap()
+        forward = true
+        live.update { s, t in
+            guard s.exercises.indices.contains(index) else { return }
+            if s.exercises[index].isOpen { s.finishExercise(index, t) }
+            else if let n = s.nextOpenIndex(after: index) { s.goTo(n) }
         }
     }
 
@@ -651,17 +672,12 @@ struct LiveWorkoutView: View {
             OrbColumn(mood: mood, label: allDone ? Text("Finish workout") : Text("Next exercise"),
                       a11y: allDone ? "Finish workout" : "Next exercise",
                       icon: allDone ? "flag.checkered" : "arrow.right") {
-                live.tap()
                 if allDone {
+                    live.tap()
                     if session.exercises[safe: index]?.isOpen == true { live.update { s, t in s.finishExercise(index, t) } }
                     requestFinish()
                 } else {
-                    forward = true
-                    live.update { s, t in
-                        guard s.exercises.indices.contains(index) else { return }
-                        if s.exercises[index].isOpen { s.finishExercise(index, t) }
-                        else if let n = s.nextOpenIndex(after: index) { s.goTo(n) }
-                    }
+                    goToNext(after: index)
                 }
             }
         case .active:
@@ -912,7 +928,10 @@ struct LiveWorkoutView: View {
             // A fresh exercise shows a real number to do, not a dash.
             if !asSession, mode != .combo, let i = s.exercises.lastIndex(where: { $0.item.exerciseId == exercise.id && $0.item.sets.isEmpty }) {
                 for f in SetField.primary(exercise.measurement) where f == .reps || f == .distance {
-                    if f.get(s.exercises[i].pending) == nil { f.put(f.seed, into: &s.exercises[i].pending) }
+                    if f.get(s.exercises[i].pending) == nil {
+                        f.put(f.seed, into: &s.exercises[i].pending)
+                        s.exercises[i].seededPending = s.exercises[i].pending
+                    }
                 }
             }
         }

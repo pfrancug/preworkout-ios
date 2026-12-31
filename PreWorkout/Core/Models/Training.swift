@@ -373,6 +373,21 @@ struct WorkoutExercise: Codable, Identifiable, Hashable {
 
 /// Body of POST/PUT `/workouts` (`workoutInputSchema`).
 struct WorkoutInput: Encodable {
+    /// Cuts texts the server would refuse together with the whole workout.
+    mutating func capTexts() {
+        title = title.cappedForServer(WorkoutTextLimits.title)
+        notes = notes.cappedForServer(WorkoutTextLimits.notes)
+        for i in exercises.indices {
+            exercises[i].variant = exercises[i].variant?.cappedForServer(WorkoutTextLimits.variant)
+            exercises[i].notes = exercises[i].notes.cappedForServer(WorkoutTextLimits.exerciseNotes)
+            for j in exercises[i].sets.indices {
+                exercises[i].sets[j].notes = exercises[i].sets[j].notes.cappedForServer(WorkoutTextLimits.setNotes)
+                exercises[i].sets[j].assistanceNote = exercises[i].sets[j].assistanceNote
+                    .cappedForServer(WorkoutTextLimits.assistanceNote)
+            }
+        }
+    }
+
     /// Client-generated id so a retried save does not duplicate the workout.
     var id: String = newId()
     /// YYYY-MM-DD

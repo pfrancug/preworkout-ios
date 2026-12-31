@@ -53,8 +53,16 @@ struct NextCard: View {
     let caption: Text
     let name: String
     let detail: String
+    let action: () -> Void
 
     var body: some View {
+        Button(action: action) { card }
+            .buttonStyle(LVPress(scale: 0.97))
+            .foregroundStyle(LV.text)
+            .padding(.bottom, 8)
+    }
+
+    private var card: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 caption.lvCaps()
@@ -68,7 +76,7 @@ struct NextCard: View {
         }
         .padding(16)
         .lvGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.bottom, 8)
+        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 

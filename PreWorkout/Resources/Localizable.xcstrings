@@ -2796,18 +2796,18 @@
         }
       }
     },
-    "Datasets you turn off disappear from the exercise list and the exercise picker. Your saved workouts stay the same.": {
+    "Datasets you turn off disappear from the exercise list and the exercise picker. Your saved workouts stay the same. At least one dataset stays on.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Datasets you turn off disappear from the exercise list and the exercise picker. Your saved workouts stay the same."
+            "value": "Datasets you turn off disappear from the exercise list and the exercise picker. Your saved workouts stay the same. At least one dataset stays on."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wyłączone zbiory znikają z listy ćwiczeń i z wyboru ćwiczenia w treningach. Twoje zapisane treningi się nie zmieniają."
+            "value": "Wyłączone zbiory znikają z listy ćwiczeń i z wyboru ćwiczenia w treningach. Twoje zapisane treningi się nie zmieniają. Co najmniej jeden zbiór zostaje włączony."
           }
         }
       }
@@ -9452,6 +9452,22 @@
         }
       }
     },
+    "This activity belongs to a workout, so its day can't be changed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This activity belongs to a workout, so its day can't be changed."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta aktywność należy do treningu, więc nie można zmienić jej dnia."
+          }
+        }
+      }
+    },
     "This can't be undone.": {
       "localizations": {
         "en": {
@@ -9464,6 +9480,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tej operacji nie można cofnąć."
+          }
+        }
+      }
+    },
+    "This day already has values. Saving replaces them with the ones above.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This day already has values. Saving replaces them with the ones above."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten dzień ma już wartości. Zapisanie zastąpi je tymi powyżej."
           }
         }
       }
@@ -9544,6 +9576,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ten rekord"
+          }
+        }
+      }
+    },
+    "This weight comes from Apple Health, so its date can't be changed here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This weight comes from Apple Health, so its date can't be changed here."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta waga pochodzi z Apple Health, więc nie można tu zmienić jej daty."
           }
         }
       }

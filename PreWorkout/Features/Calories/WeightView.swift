@@ -572,7 +572,16 @@ private struct WeightEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                DatePicker("Date", selection: $editor.date, in: ...Date(), displayedComponents: .date)
+                if WeightLogic.allowsDateChange(opened: editor.row) {
+                    DatePicker("Date", selection: $editor.date, in: ...Date(), displayedComponents: .date)
+                } else {
+                    LabeledContent("Date") {
+                        Text(verbatim: DayString.label(DayString.string(from: editor.date)))
+                    }
+                    Text("This weight comes from Apple Health, so its date can't be changed here.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 DecimalField("weight.bodyWeight", value: $editor.weight, unit: "kg", limit: Limits.bodyWeightKg)
                 if let imported = editor.importedWeight {
                     LabeledContent("Health") {
