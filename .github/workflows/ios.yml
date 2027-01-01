@@ -264,11 +264,11 @@ jobs:
           echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
           echo "key-path=$KEY_PATH" >> "$GITHUB_OUTPUT"
 
-      - name: Import distribution certificate
-        uses: ./.github/actions/import-distribution-cert
-        env:
-          DIST_CERT_P12_BASE64: ${{ secrets.DIST_CERT_P12_BASE64 }}
-          DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+      # No distribution certificate is imported: without a local one, the export
+      # signs with Apple's cloud-managed certificate through the Admin API key.
+      # The stored DIST_CERT_* certificate is no longer accepted by Apple.
+      # To go back, run create-dist-cert.yml and restore the
+      # import-distribution-cert step here.
 
       - name: Versions
         id: versions
@@ -395,11 +395,11 @@ jobs:
           echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
           echo "key-path=$KEY_PATH" >> "$GITHUB_OUTPUT"
 
-      - name: Import distribution certificate
-        uses: ./.github/actions/import-distribution-cert
-        env:
-          DIST_CERT_P12_BASE64: ${{ secrets.DIST_CERT_P12_BASE64 }}
-          DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+      # No distribution certificate is imported: without a local one, the export
+      # signs with Apple's cloud-managed certificate through the Admin API key.
+      # The stored DIST_CERT_* certificate is no longer accepted by Apple.
+      # To go back, run create-dist-cert.yml and restore the
+      # import-distribution-cert step here.
 
       - name: Versions
         id: versions
