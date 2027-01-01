@@ -195,12 +195,25 @@ jobs:
           # test-without-building executes the bundles from the simulator build
           # above (no second build); xcodebuild exits non-zero on a failing
           # test, and pipefail turns that into a failed job.
-          xcodebuild test-without-building \
-            -project PreWorkout.xcodeproj \
-            -scheme "$SCHEME" \
-            -configuration Debug \
-            -destination "$SIM_DEST" \
-            -derivedDataPath build/DerivedData-tests 2>&1 | tee build/xcodebuild-test-run.log
+          # Boot first: on a cold simulator the test runner can hang before it
+          # connects. One more try after a restart covers a stuck boot.
+          udid="${SIM_DEST##*id=}"
+          run_tests() {
+            xcrun simctl bootstatus "$udid" -b
+            xcodebuild test-without-building \
+              -project PreWorkout.xcodeproj \
+              -scheme "$SCHEME" \
+              -configuration Debug \
+              -destination "$SIM_DEST" \
+              -derivedDataPath build/DerivedData-tests 2>&1 | tee build/xcodebuild-test-run.log
+          }
+          if ! run_tests; then
+            grep -q "hung before establishing connection" build/xcodebuild-test-run.log || exit 1
+            echo "::warning::The test runner hung; restarting the simulator."
+            xcrun simctl shutdown "$udid" || true
+            xcrun simctl erase "$udid"
+            run_tests
+          fi
           echo "Unit tests passed on $SIM_DEST."
 
       - name: Check localizations
