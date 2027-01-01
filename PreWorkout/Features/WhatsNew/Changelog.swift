@@ -40,7 +40,7 @@ enum Changelog {
     }
 
     static let entries: [ChangelogEntry] = [
-        ChangelogEntry(version: "0.4.0", date: nil, items: [
+        ChangelogEntry(version: "0.4.0", date: "2027-01-01", items: [
             .big("applewatch", "Aplikacja na Apple Watch: tętno, serie, przerwy i zakończenie treningu z nadgarstka",
                  "Apple Watch app: heart rate, sets, rest and finishing the workout from your wrist"),
             .big("clock.arrow.circlepath", "W trakcie treningu widzisz, co było ostatnio, i masz to już wpisane",
