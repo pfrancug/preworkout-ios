@@ -1,5 +1,5 @@
 name: Archive signed build
-description: Archive the scheme with automatic signing and an already-imported distribution certificate.
+description: Archive the scheme with automatic signing and already-imported signing certificates.
 
 inputs:
   scheme:
@@ -37,6 +37,10 @@ runs:
     - name: Archive (signed)
       shell: bash
       run: |
+        development_identities() {
+          security find-identity -p codesigning | awk '/Apple Development/ {print $2}' | sort -u
+        }
+        before=$(development_identities)
         xcodebuild archive -quiet \
           -project PreWorkout.xcodeproj \
           -scheme "${{ inputs.scheme }}" \
@@ -53,3 +57,11 @@ runs:
           API_BASE_URL="${{ inputs.api-base-url }}" \
           MARKETING_VERSION="${{ inputs.marketing-version }}" \
           CURRENT_PROJECT_VERSION="${{ inputs.build-number }}"
+        # Xcode creates a new certificate when it cannot use the imported one
+        # (revoked, expired). Say so before they pile up to Apple's limit.
+        new=$(comm -13 <(echo "$before") <(development_identities))
+        if [ -n "$new" ]; then
+          echo "::warning::Xcode created a new Apple Development certificate. Renew DEV_CERT_* (docs/development/setup.md)."
+        else
+          echo "No new Apple Development certificate was created."
+        fi

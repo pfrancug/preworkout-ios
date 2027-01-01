@@ -1,15 +1,21 @@
-name: Create distribution certificate
+name: Create signing certificate
 
-# Manual only. Creates an Apple Distribution certificate, stores the .p12
-# and its password as DIST_CERT_P12_BASE64 and DIST_CERT_PASSWORD, and
-# never prints key material.
+# Manual only. Creates an Apple Distribution or Apple Development certificate,
+# stores the .p12 and its password as repository secrets
+# (DIST_CERT_P12_BASE64 / DIST_CERT_PASSWORD or DEV_CERT_P12_BASE64 /
+# DEV_CERT_PASSWORD), and never prints key material.
 # Needs a temporary SECRETS_WRITE_TOKEN secret (a GitHub token that can
 # set repository secrets). Delete that token secret after the run.
 on:
   workflow_dispatch:
     inputs:
+      certificate:
+        description: 'Which certificate to create'
+        type: choice
+        options: [distribution, development]
+        default: distribution
       revoke_existing:
-        description: 'After the new certificate is stored, revoke all other distribution certificates'
+        description: 'Distribution only: after the new certificate is stored, revoke all other distribution certificates'
         type: boolean
         default: false
 
@@ -56,6 +62,7 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           OUT_DIR: ${{ runner.temp }}/distcert
+          CERT_TYPE: ${{ inputs.certificate }}
           REVOKE_EXISTING: ${{ inputs.revoke_existing }}
         run: |
           set -euo pipefail
@@ -65,22 +72,23 @@ jobs:
           if [ "$REVOKE_EXISTING" = "true" ]; then
             extra+=(--revoke-existing)
           fi
-          python ci/create_dist_cert.py --create --out-dir "$OUT_DIR" ${extra[@]+"${extra[@]}"}
+          python ci/create_dist_cert.py --create --type "$CERT_TYPE" --out-dir "$OUT_DIR" ${extra[@]+"${extra[@]}"}
           cat "$OUT_DIR/info.json"
 
       - name: Store secrets
         env:
           GH_TOKEN: ${{ secrets.SECRETS_WRITE_TOKEN }}
           OUT_DIR: ${{ runner.temp }}/distcert
+          SECRET_PREFIX: ${{ inputs.certificate == 'development' && 'DEV' || 'DIST' }}
         run: |
           set -euo pipefail
-          /usr/bin/base64 -i "$OUT_DIR/dist.p12" | tr -d '\n' | gh secret set DIST_CERT_P12_BASE64 --repo "$GITHUB_REPOSITORY"
-          gh secret set DIST_CERT_PASSWORD --repo "$GITHUB_REPOSITORY" < "$OUT_DIR/password.txt"
-          echo "Stored DIST_CERT_P12_BASE64 and DIST_CERT_PASSWORD as repository secrets."
+          /usr/bin/base64 -i "$OUT_DIR/cert.p12" | tr -d '\n' | gh secret set "${SECRET_PREFIX}_CERT_P12_BASE64" --repo "$GITHUB_REPOSITORY"
+          gh secret set "${SECRET_PREFIX}_CERT_PASSWORD" --repo "$GITHUB_REPOSITORY" < "$OUT_DIR/password.txt"
+          echo "Stored ${SECRET_PREFIX}_CERT_P12_BASE64 and ${SECRET_PREFIX}_CERT_PASSWORD as repository secrets."
 
       # Only reached once the new certificate is stored.
       - name: Revoke other certificates
-        if: inputs.revoke_existing
+        if: inputs.revoke_existing && inputs.certificate == 'distribution'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

@@ -10,9 +10,9 @@ name: iOS
 #     upload = false, sign = true  -> signed archive and export, no upload
 # Every upload run (tag or upload = true) first runs the localization check and
 # the build job (compile, warning gate, unit tests); the upload needs both.
-# Signing uses the Apple Distribution certificate stored in
-# DIST_CERT_P12_BASE64 / DIST_CERT_PASSWORD, with automatic provisioning
-# profiles. Pushes and pull requests do NOT start any run.
+# Signing uses the Apple Distribution and Apple Development certificates stored
+# in DIST_CERT_* and DEV_CERT_*, with automatic provisioning profiles. Pushes
+# and pull requests do NOT start any run.
 # To attach an already uploaded build, run "TestFlight distribute".
 # Xcode 27 (iOS 27 SDK) lives on the xcode-27 image, not macos-15/macos-26.
 on:
@@ -250,9 +250,11 @@ jobs:
           HAS_API_BASE_URL: ${{ secrets.API_BASE_URL != '' }}
           HAS_DIST_CERT_P12_BASE64: ${{ secrets.DIST_CERT_P12_BASE64 != '' }}
           HAS_DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD != '' }}
+          HAS_DEV_CERT_P12_BASE64: ${{ secrets.DEV_CERT_P12_BASE64 != '' }}
+          HAS_DEV_CERT_PASSWORD: ${{ secrets.DEV_CERT_PASSWORD != '' }}
         run: |
           missing=0
-          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID BUNDLE_ID API_BASE_URL DIST_CERT_P12_BASE64 DIST_CERT_PASSWORD; do
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID BUNDLE_ID API_BASE_URL DIST_CERT_P12_BASE64 DIST_CERT_PASSWORD DEV_CERT_P12_BASE64 DEV_CERT_PASSWORD; do
             flag="HAS_$name"
             if [ "${!flag}" != "true" ]; then echo "::error::Missing secret $name"; missing=1; fi
           done
@@ -277,11 +279,13 @@ jobs:
           echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
           echo "key-path=$KEY_PATH" >> "$GITHUB_OUTPUT"
 
-      - name: Import distribution certificate
+      - name: Import signing certificates
         uses: ./.github/actions/import-distribution-cert
         env:
           DIST_CERT_P12_BASE64: ${{ secrets.DIST_CERT_P12_BASE64 }}
           DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+          DEV_CERT_P12_BASE64: ${{ secrets.DEV_CERT_P12_BASE64 }}
+          DEV_CERT_PASSWORD: ${{ secrets.DEV_CERT_PASSWORD }}
 
       - name: Versions
         id: versions
@@ -355,9 +359,11 @@ jobs:
           HAS_SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
           HAS_DIST_CERT_P12_BASE64: ${{ secrets.DIST_CERT_P12_BASE64 != '' }}
           HAS_DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD != '' }}
+          HAS_DEV_CERT_P12_BASE64: ${{ secrets.DEV_CERT_P12_BASE64 != '' }}
+          HAS_DEV_CERT_PASSWORD: ${{ secrets.DEV_CERT_PASSWORD != '' }}
         run: |
           missing=0
-          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID BUNDLE_ID API_BASE_URL SENTRY_AUTH_TOKEN DIST_CERT_P12_BASE64 DIST_CERT_PASSWORD; do
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID BUNDLE_ID API_BASE_URL SENTRY_AUTH_TOKEN DIST_CERT_P12_BASE64 DIST_CERT_PASSWORD DEV_CERT_P12_BASE64 DEV_CERT_PASSWORD; do
             flag="HAS_$name"
             if [ "${!flag}" != "true" ]; then echo "::error::Missing secret $name"; missing=1; fi
           done
@@ -408,11 +414,13 @@ jobs:
           echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
           echo "key-path=$KEY_PATH" >> "$GITHUB_OUTPUT"
 
-      - name: Import distribution certificate
+      - name: Import signing certificates
         uses: ./.github/actions/import-distribution-cert
         env:
           DIST_CERT_P12_BASE64: ${{ secrets.DIST_CERT_P12_BASE64 }}
           DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+          DEV_CERT_P12_BASE64: ${{ secrets.DEV_CERT_P12_BASE64 }}
+          DEV_CERT_PASSWORD: ${{ secrets.DEV_CERT_PASSWORD }}
 
       - name: Versions
         id: versions

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Create or list Apple Distribution certificates for PreWorkout iOS CI.
+"""Create or list Apple signing certificates for PreWorkout iOS CI.
+
+--type picks Apple Distribution (default) or Apple Development. Revoking is
+only possible for distribution certificates.
 
 Writes a .p12 and a password file to --out-dir. Never prints key material,
 passwords, CSRs, or certificate bodies.
@@ -19,7 +22,11 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-DIST_TYPES = {"DISTRIBUTION", "IOS_DISTRIBUTION"}
+# --type value -> (certificate types to list, type to create, name)
+KINDS = {
+    "distribution": ({"DISTRIBUTION", "IOS_DISTRIBUTION"}, "DISTRIBUTION", "Apple Distribution"),
+    "development": ({"DEVELOPMENT", "IOS_DEVELOPMENT"}, "DEVELOPMENT", "Apple Development"),
+}
 
 
 def jwt_token(iss: str, kid: str, p8: str) -> str:
@@ -134,7 +141,7 @@ def format_expiry(value: str | None) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def list_certificates(tok: str) -> list[dict]:
+def list_certificates(tok: str, kind: str) -> list[dict]:
     rows: list[dict] = []
     path = "/v1/certificates?limit=200"
     while path:
@@ -143,15 +150,15 @@ def list_certificates(tok: str) -> list[dict]:
             raise SystemExit(f"Failed to list certificates: HTTP {status} {error_text(payload)}")
         for row in payload.get("data") or []:
             typ = (row.get("attributes") or {}).get("certificateType")
-            if typ in DIST_TYPES:
+            if typ in KINDS[kind][0]:
                 rows.append(row)
         nxt = (payload.get("links") or {}).get("next")
         path = nxt[len("https://api.appstoreconnect.apple.com") :] if nxt else ""
     return rows
 
 
-def print_certs(rows: list[dict]) -> None:
-    print(f"Distribution certificates: {len(rows)}")
+def print_certs(rows: list[dict], kind: str) -> None:
+    print(f"{KINDS[kind][2]} certificates: {len(rows)}")
     if not rows:
         print("  (none)")
         return
@@ -194,12 +201,12 @@ def is_limit_error(payload: dict) -> bool:
     return any(n in text for n in needles)
 
 
-def create_certificate(tok: str, csr_pem: str) -> tuple[dict | None, int, dict]:
+def create_certificate(tok: str, csr_pem: str, kind: str) -> tuple[dict | None, int, dict]:
     body = {
         "data": {
             "type": "certificates",
             "attributes": {
-                "certificateType": "DISTRIBUTION",
+                "certificateType": KINDS[kind][1],
                 "csrContent": csr_pem,
             },
         }
@@ -210,9 +217,11 @@ def create_certificate(tok: str, csr_pem: str) -> tuple[dict | None, int, dict]:
     return None, status, payload
 
 
-def write_p12(out_dir: Path, key_path: Path, der_path: Path, password_path: Path) -> Path:
-    cert_pem = out_dir / "dist.pem"
-    p12_path = out_dir / "dist.p12"
+def write_p12(
+    out_dir: Path, key_path: Path, der_path: Path, password_path: Path, kind: str
+) -> Path:
+    cert_pem = out_dir / "cert.pem"
+    p12_path = out_dir / "cert.p12"
     run_openssl(
         ["x509", "-inform", "DER", "-in", str(der_path), "-out", str(cert_pem)]
     )
@@ -228,7 +237,7 @@ def write_p12(out_dir: Path, key_path: Path, der_path: Path, password_path: Path
         "-passout",
         f"file:{password_path}",
         "-name",
-        "Apple Distribution: PreWorkout CI",
+        f"{KINDS[kind][2]}: PreWorkout CI",
     ]
     # OpenSSL 3 may need -legacy for a p12 that macOS security(1) will import.
     try:
@@ -240,9 +249,9 @@ def write_p12(out_dir: Path, key_path: Path, der_path: Path, password_path: Path
     return p12_path
 
 
-def generate_key_and_csr(out_dir: Path) -> tuple[Path, Path]:
-    key_path = out_dir / "dist.key"
-    csr_path = out_dir / "dist.csr"
+def generate_key_and_csr(out_dir: Path, kind: str) -> tuple[Path, Path]:
+    key_path = out_dir / "cert.key"
+    csr_path = out_dir / "cert.csr"
     run_openssl(["genrsa", "-out", str(key_path), "2048"])
     os.chmod(key_path, 0o600)
     run_openssl(
@@ -254,7 +263,7 @@ def generate_key_and_csr(out_dir: Path) -> tuple[Path, Path]:
             "-out",
             str(csr_path),
             "-subj",
-            "/CN=PreWorkout CI Distribution/C=PL",
+            f"/CN=PreWorkout CI {kind.title()}/C=PL",
         ]
     )
     return key_path, csr_path
@@ -278,11 +287,17 @@ def secure_unlink(path: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--list", action="store_true", help="List distribution certificates and exit")
+    parser.add_argument("--list", action="store_true", help="List certificates and exit")
+    parser.add_argument(
+        "--type",
+        choices=sorted(KINDS),
+        default="distribution",
+        help="Which certificate to list or create (default: distribution)",
+    )
     parser.add_argument(
         "--create",
         action="store_true",
-        help="Create an Apple Distribution certificate and write a .p12 to --out-dir",
+        help="Create a certificate of --type and write a .p12 to --out-dir",
     )
     parser.add_argument(
         "--revoke-others",
@@ -292,7 +307,7 @@ def main() -> int:
     parser.add_argument(
         "--out-dir",
         type=Path,
-        help="Directory for dist.p12, password.txt, and info.json (required with --create)",
+        help="Directory for cert.p12, password.txt, and info.json (required with --create)",
     )
     parser.add_argument(
         "--revoke-existing",
@@ -304,10 +319,12 @@ def main() -> int:
         parser.error("pass --list, --create or --revoke-others")
     if (args.create or args.revoke_others) and not args.out_dir:
         parser.error("--create and --revoke-others require --out-dir")
+    if args.type != "distribution" and (args.revoke_existing or args.revoke_others):
+        parser.error("revoking is only supported for distribution certificates")
 
     tok = token()
-    rows = list_certificates(tok)
-    print_certs(rows)
+    rows = list_certificates(tok, args.type)
+    print_certs(rows, args.type)
 
     if args.revoke_others:
         keep = json.loads((args.out_dir / "info.json").read_text(encoding="utf-8"))["id"]
@@ -333,25 +350,28 @@ def main() -> int:
     os.chmod(password_path, 0o600)
     del password
 
-    key_path, csr_path = generate_key_and_csr(out_dir)
+    key_path, csr_path = generate_key_and_csr(out_dir, args.type)
     csr_pem = csr_path.read_text(encoding="ascii")
 
-    created, status, payload = create_certificate(tok, csr_pem)
+    created, status, payload = create_certificate(tok, csr_pem, args.type)
     if created is None and is_limit_error(payload) and args.revoke_existing:
         tok = token()
-        rows = list_certificates(tok)
+        rows = list_certificates(tok, args.type)
         print("Create hit the certificate limit; current certificates:")
-        print_certs(rows)
+        print_certs(rows, args.type)
         if not rows:
             raise SystemExit(f"Failed to create certificate: HTTP {status} {error_text(payload)}")
         oldest = sorted(rows, key=expiry_sort_key)[0]
         print("Revoking the oldest distribution certificate to make room.")
         revoke(tok, oldest)
         tok = token()
-        created, status, payload = create_certificate(tok, csr_pem)
+        created, status, payload = create_certificate(tok, csr_pem, args.type)
     if created is None:
         if is_limit_error(payload) and not args.revoke_existing:
-            print("Certificate limit reached: revoke one by hand or run with --revoke-existing.")
+            if args.type == "distribution":
+                print("Certificate limit reached: revoke one by hand or run with --revoke-existing.")
+            else:
+                print("Certificate limit reached: revoke an Apple Development certificate by hand.")
         raise SystemExit(f"Failed to create certificate: HTTP {status} {error_text(payload)}")
 
     info = cert_summary(created)
@@ -360,9 +380,9 @@ def main() -> int:
         raise SystemExit("Create response did not include certificateContent")
     import base64
 
-    der_path = out_dir / "dist.der"
+    der_path = out_dir / "cert.der"
     der_path.write_bytes(base64.b64decode(content))
-    p12_path = write_p12(out_dir, key_path, der_path, password_path)
+    p12_path = write_p12(out_dir, key_path, der_path, password_path, args.type)
 
     info_path = out_dir / "info.json"
     info_path.write_text(
@@ -383,7 +403,7 @@ def main() -> int:
     )
 
     # Drop everything except p12, password, and info. The public cert is in Apple's account.
-    for path in (key_path, csr_path, der_path, out_dir / "dist.pem"):
+    for path in (key_path, csr_path, der_path, out_dir / "cert.pem"):
         secure_unlink(path)
 
     print(
